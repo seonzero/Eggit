@@ -17,7 +17,6 @@
   * Filters
   * Boards and backlogs
   * Dashboards
-
 ---
 
 ## 1) Basic Syntax
