@@ -1,0 +1,21 @@
+from sqlalchemy import Column, Integer, String, DateTime, Text, Boolean
+from sqlalchemy.sql import func
+from app.models.base import Base
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    github_id = Column(Integer, unique=True, index=True, nullable=False)
+    username = Column(String(255), nullable=False)
+    email = Column(String(255), nullable=True)
+    avatar_url = Column(String(500), nullable=True)
+    
+    # 깃허브 토큰 설정 추후 보안 생각(평문 저장 예시)
+    github_access_token = Column(Text, nullable=True)
+    github_refresh_token = Column(Text, nullable=True)
+    github_token_expires_at = Column(DateTime, nullable=True)
+    
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=func.now())
+    updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
