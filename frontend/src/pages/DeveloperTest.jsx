@@ -5,22 +5,20 @@ import { useNavigate } from 'react-router-dom';
 // 1. 데이터 설정 (질문 & 결과)
 // ----------------------------------------------------
 
-// 질문 리스트 (총 9개: V/L 3개, B/A 3개, S/G 3개)
+// 질문 리스트 (총 6개: 각 섹션당 2개)
+// weight: 2 (핵심 질문), weight: 1 (보조 질문)
 const questions = [
-    // Section 1: Visual(화면) vs Logic(논리)
-    { id: 1, type: 'VL', q: "내가 개발하면서 더 희열을 느끼는 순간은?", a: "화면의 애니메이션이 기가 막히게 움직일 때 (V)", b: "복잡한 데이터를 0.1초 만에 처리했을 때 (L)" },
-    { id: 2, type: 'VL', q: "친구에게 내가 만든 앱을 자랑한다면?", a: "화면을 보여주며 디자인과 인터랙션을 자랑한다 (V)", b: "이 기능이 얼마나 기술적으로 대단한지 설명한다 (L)" },
-    { id: 3, type: 'VL', q: "선호하는 개발 도구는?", a: "화면을 바로 볼 수 있는 브라우저/Figma (V)", b: "검은 화면에 글자만 있는 터미널/DB (L)" },
+    // Section 1: Visual vs Logic
+    { id: 1, type: 'VL', weight: 2, q: "내가 개발하면서 더 희열을 느끼는 순간은?", a: "화면이 기가 막히게 움직일 때 (V)", b: "복잡한 데이터를 처리했을 때 (L)" },
+    { id: 2, type: 'VL', weight: 1, q: "선호하는 개발 도구는?", a: "브라우저/Figma (V)", b: "터미널/DB (L)" },
 
-    // Section 2: Build(구현) vs Architect(설계)
-    { id: 4, type: 'BA', q: "레고를 조립할 때 나의 스타일은?", a: "설명서 보고 일단 손으로 맞추면서 완성해 나간다 (B)", b: "부품을 종류별로 분류하고, 구조를 먼저 파악한다 (A)" },
-    { id: 5, type: 'BA', q: "예상치 못한 에러가 발생했다!", a: "코드를 이리저리 고쳐보며 해결책을 찾는다 (B)", b: "에러 로그를 분석해서 원인과 가설을 먼저 세운다 (A)" },
-    { id: 6, type: 'BA', q: "폴더 구조를 정할 때?", a: "일단 개발하면서 필요할 때마다 파일을 만든다 (B)", b: "초반에 아키텍처와 폴더 구조를 완벽하게 잡고 시작한다 (A)" },
+    // Section 2: Build vs Architect
+    { id: 3, type: 'BA', weight: 2, q: "에러가 발생했을 때 나의 대처법은?", a: "일단 이리저리 고쳐본다 (B)", b: "원인과 가설을 먼저 세운다 (A)" },
+    { id: 4, type: 'BA', weight: 1, q: "폴더 구조를 정할 때?", a: "필요할 때마다 만든다 (B)", b: "처음에 구조를 잡고 시작한다 (A)" },
 
-    // Section 3: Specialist(전문가) vs Generalist(제너럴리스트)
-    { id: 7, type: 'SG', q: "나의 공부 스타일은?", a: "하나를 파면 끝장을 봐야 한다 (깊게) (S)", b: "이것저것 써보며 연결하는 게 재밌다 (넓게) (G)" },
-    { id: 8, type: 'SG', q: "팀 프로젝트에서 맡고 싶은 역할은?", a: "이 기능은 나한테 맡겨! (특정 파트 담당) (S)", b: "전체적인 흐름은 내가 볼게 (조율 및 통합) (G)" },
-    { id: 9, type: 'SG', q: "새로운 기술이 나왔다!", a: "지금 하는 거나 먼저 완벽하게 마스터하자 (S)", b: "오, 재밌겠다! 일단 튜토리얼부터 해본다 (G)" },
+    // Section 3: Specialist vs Generalist
+    { id: 5, type: 'SG', weight: 2, q: "나의 공부 스타일은?", a: "하나를 파면 끝장을 본다 (S)", b: "이것저것 연결하는 게 재밌다 (G)" },
+    { id: 6, type: 'SG', weight: 1, q: "팀 프로젝트 선호 역할은?", a: "특정 파트 담당 (S)", b: "전체적인 조율 (G)" },
 ];
 
 // 결과 데이터 (8가지 유형)
@@ -46,13 +44,20 @@ const DeveloperTest = () => {
     const [scores, setScores] = useState({ V: 0, L: 0, B: 0, A: 0, S: 0, G: 0 });
 
     // 답변 클릭 시 실행되는 함수
+    // 답변 클릭 시 실행되는 함수
     const handleAnswer = (type, selected) => {
-        // 점수 업데이트 (기존 점수 + 1)
-        const newScores = { ...scores, [selected]: scores[selected] + 1 };
+        // 현재 질문의 가중치를 가져옴
+        const currentWeight = questions[step].weight; // step은 0부터 시작하므로 인덱스로 사용 가능
+
+        // 점수 업데이트 (기존 점수 + 가중치)
+        const newScores = { 
+            ...scores, 
+            [selected]: scores[selected] + currentWeight 
+        };
         setScores(newScores);
 
         // 다음 질문으로 이동
-        if (step < questions.length) {
+        if (step + 1 < questions.length) { // step 로직 약간 수정 (인덱스 기준)
             setStep(step + 1);
         } else {
             setStep(questions.length + 1); // 결과 페이지로 이동
