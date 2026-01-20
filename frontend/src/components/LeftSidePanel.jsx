@@ -1,9 +1,13 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Github, PlusSquare, PenTool, ExternalLink, MessageSquare, Send, Minus, Maximize2, ArrowLeft } from 'lucide-react';
+import useUserStore from '../store/useUserStore';
 import { Panel, ActionButton } from './CommonUI';
 
 // [좌측] 프로필 & 채팅 패널
 const LeftSidePanel = () => {
+    const navigate = useNavigate();
+    const { user } = useUserStore(); // 전역 상태에서 사용자 정보 가져오기
     const [hasBlog, setHasBlog] = useState(true);
 
     // 채팅 패널 상태
@@ -32,7 +36,6 @@ const LeftSidePanel = () => {
     // 메시지 전송 핸들러
     const handleSendMessage = (e) => {
         e.preventDefault();
-        // 실제 구현 시 여기서 메시지 전송 로직 추가
         const input = e.target.elements.msgInput;
         if (input.value.trim()) {
             setMessages([...messages, { id: Date.now(), text: input.value, sender: "me" }]);
@@ -43,27 +46,47 @@ const LeftSidePanel = () => {
     return (
         <div className="flex flex-col h-full space-y-4 overflow-hidden">
 
+            {/* 0. Logo Section (Header 대체) */}
+            <div className="flex-shrink-0 h-14 flex items-center justify-center bg-white border-2 border-gray-200 rounded-xl shadow-sm">
+                <div className="font-black text-2xl tracking-widest text-gray-800 flex items-center gap-2">
+                    <div className="w-8 h-8 bg-gray-900 text-white rounded-lg flex items-center justify-center text-sm">E</div>
+                    <span>EGGIT</span>
+                </div>
+            </div>
+
             {/* 1. Developer Profile (상단 고정) */}
             <Panel title="Developer Profile" className="flex-shrink-0 rounded-xl">
                 <div className="flex flex-col space-y-4">
                     {/* GitHub Info Card */}
                     <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 flex items-center space-x-4">
-                        <div className="w-14 h-14 bg-white border-2 border-gray-300 rounded-full flex items-center justify-center shadow-sm flex-shrink-0">
-                            <Github size={28} className="text-gray-700" />
+                        <div className="w-14 h-14 bg-white border-2 border-gray-300 rounded-full flex items-center justify-center shadow-sm flex-shrink-0 overflow-hidden">
+                            {/* 프로필 이미지 (없는 경우 기본 아이콘) */}
+                            {user?.avatarUrl ? (
+                                <img src={user.avatarUrl} alt="Profile" className="w-full h-full object-cover" />
+                            ) : (
+                                <Github size={28} className="text-gray-700" />
+                            )}
                         </div>
                         <div className="min-w-0">
-                            <div className="text-base font-black text-gray-800 truncate">Dev_User01</div>
+                            <div className="text-base font-black text-gray-800 truncate">{user?.username || "Unknown"}</div>
                             <div className="text-xs text-gray-500 truncate">Lv.3 Senior Developer</div>
                         </div>
                     </div>
-
                     {/* Action Buttons */}
                     <div className="grid grid-cols-2 gap-2">
-                        <ActionButton icon={PlusSquare} label="생성" />
-                        <ActionButton icon={PenTool} label="글쓰기" primary />
+                        <ActionButton icon={PlusSquare} label="생성" onClick={() => navigate('/blog/create-guide')} />
+                        <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => navigate('/blog/post')} />
                     </div>
                     {hasBlog && (
-                        <ActionButton icon={ExternalLink} label="내 블로그" />
+                        <ActionButton
+                            icon={ExternalLink}
+                            label="내 블로그"
+                            onClick={() => {
+                                // GitHub 블로그 주소 (username.github.io)
+                                const blogUrl = `https://${user?.username || 'username'}.github.io`;
+                                window.open(blogUrl, '_blank');
+                            }}
+                        />
                     )}
                 </div>
             </Panel>
@@ -132,8 +155,8 @@ const LeftSidePanel = () => {
                                     {messages.map(msg => (
                                         <div key={msg.id} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
                                             <div className={`max-w-[80%] px-3 py-2 text-sm rounded-lg ${msg.sender === 'me'
-                                                    ? 'bg-blue-600 text-white rounded-br-none'
-                                                    : 'bg-white border border-gray-200 text-gray-800 rounded-bl-none'
+                                                ? 'bg-blue-600 text-white rounded-br-none'
+                                                : 'bg-white border border-gray-200 text-gray-800 rounded-bl-none'
                                                 }`}>
                                                 {msg.text}
                                             </div>

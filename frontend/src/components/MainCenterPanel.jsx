@@ -40,14 +40,7 @@ const MainCenterPanel = () => {
                         </div>
                     </div>
 
-                    {/* Room Controls (Bottom Overlay) */}
-                    <div className="absolute bottom-6 left-0 right-0 flex justify-center space-x-4">
-                        {['밥주기', '쓰다듬기', '청소하기'].map((action, i) => (
-                            <button key={i} className="px-4 py-2 bg-white border-2 border-gray-300 rounded-full shadow-sm hover:scale-105 transition-transform text-sm font-bold text-gray-600">
-                                {action}
-                            </button>
-                        ))}
-                    </div>
+
                 </div>
             </div>
         </Panel>

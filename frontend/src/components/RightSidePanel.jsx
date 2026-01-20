@@ -1,8 +1,10 @@
-import { CheckCircle, BarChart2, MessageCircle, Calendar } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { CheckCircle, BarChart2, MessageCircle, Calendar, Bell, Settings, FileText, Send } from 'lucide-react';
 import { Panel } from './CommonUI';
 
 // [우측] 퀘스트 & 통계 패널
 const RightSidePanel = () => {
+    const navigate = useNavigate();
     const quests = [
         { id: 1, text: "1일 1커밋 달성", exp: 50, done: true },
         { id: 2, text: "기술 문서(Docs) 정리", exp: 100, done: false },
@@ -11,6 +13,26 @@ const RightSidePanel = () => {
 
     return (
         <div className="flex flex-col h-full space-y-4">
+
+            {/* 0. Utility Buttons (Header 대체) */}
+            <div className="flex-shrink-0 h-14 bg-white border-2 border-gray-200 rounded-xl shadow-sm flex items-center justify-around px-2">
+                <button className="p-2 text-gray-500 hover:bg-gray-100 rounded-full transition-colors" title="알림">
+                    <Bell size={20} />
+                </button>
+                <button className="p-2 text-gray-500 hover:bg-gray-100 rounded-full transition-colors" title="설정">
+                    <Settings size={20} />
+                </button>
+                <button className="p-2 text-gray-500 hover:bg-gray-100 rounded-full transition-colors" title="개발자 피드백">
+                    <Send size={20} />
+                </button>
+                <button
+                    onClick={() => navigate('/test')}
+                    className="p-2 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-full transition-colors"
+                    title="개발자 성향 테스트"
+                >
+                    <FileText size={20} />
+                </button>
+            </div>
 
             {/* 1. Quest Board (상단 flex-1을 주어 남는 공간 활용) */}
             <Panel title="Quest Board" className="flex-1 rounded-xl min-h-[300px]">

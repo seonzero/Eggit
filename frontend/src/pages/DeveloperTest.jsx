@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 // ----------------------------------------------------
 // 1. 데이터 설정 (질문 & 결과)
@@ -39,6 +40,7 @@ const resultData = {
 // ----------------------------------------------------
 
 const DeveloperTest = () => {
+    const navigate = useNavigate();
     // 상태 관리 (현재 페이지 번호, 점수)
     const [step, setStep] = useState(0); // 0:시작, 1~9:질문, 10:결과
     const [scores, setScores] = useState({ V: 0, L: 0, B: 0, A: 0, S: 0, G: 0 });
@@ -66,10 +68,13 @@ const DeveloperTest = () => {
         return result; // 예: "VBS"
     };
 
-    // 테스트 다시하기
-    const resetTest = () => {
-        setStep(0);
-        setScores({ V: 0, L: 0, B: 0, A: 0, S: 0, G: 0 });
+    // 테스트 완료 후 메인으로 이동
+    const completeTest = () => {
+        // 1. 테스트 완료 기록 저장 (최초 1회만 DB에 저장되도록, 지금은 로컬 스토리지)
+        localStorage.setItem("hasCompletedTest", "true");
+
+        // 2. 메인 페이지로 이동
+        navigate("/", { replace: true });
     };
 
     // --------------------------------------------------
@@ -79,15 +84,10 @@ const DeveloperTest = () => {
     // [화면 1] 시작 페이지
     if (step === 0) {
         return (
-            <div className="max-w-lg mx-auto mt-12 p-8 text-center rounded-2xl shadow-xl bg-white font-sans">
-                <h1 className="text-2xl font-bold mb-4">💻 개발자 성향 테스트 (D-MBTI)</h1>
-                <p className="text-gray-600 mb-6">나에게 딱 맞는 개발 직무는 무엇일까?</p>
-                <button
-                    className="px-8 py-4 text-lg bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
-                    onClick={() => setStep(1)}
-                >
-                    테스트 시작하기
-                </button>
+            <div style={styles.container}>
+                <h1>💻 개발자 성향 테스트 (D-MBTI)</h1>
+                <p>나에게 딱 맞는 개발 직무는 무엇일까?</p>
+                <button style={styles.button} onClick={() => setStep(1)}>테스트 시작하기</button>
             </div>
         );
     }
@@ -98,29 +98,19 @@ const DeveloperTest = () => {
         const result = resultData[resultCode];
 
         return (
-            <div className="max-w-lg mx-auto mt-12 p-8 text-center rounded-2xl shadow-xl bg-white font-sans">
-                <h2 className="text-lg text-gray-600 mb-2">나의 개발자 유형은?</h2>
-                <h1 className="text-2xl font-bold text-blue-500 mb-4">{result.title}</h1>
-                <p className="text-lg text-gray-700 my-5">{result.desc}</p>
+            <div style={styles.container}>
+                <h2>나의 개발자 유형은?</h2>
+                <h1 style={{ color: '#007BFF' }}>{result.title}</h1>
+                <p style={{ fontSize: '1.2rem', margin: '20px 0' }}>{result.desc}</p>
 
                 {/* 태그 보여주기 */}
-                <div className="mb-5 flex flex-wrap justify-center gap-2">
+                <div style={{ marginBottom: '20px' }}>
                     {result.tags.map((tag, index) => (
-                        <span
-                            key={index}
-                            className="inline-block px-3 py-1 bg-blue-50 text-blue-500 rounded-full text-sm font-bold"
-                        >
-                            {tag}
-                        </span>
+                        <span key={index} style={styles.tag}>{tag}</span>
                     ))}
                 </div>
 
-                <button
-                    className="px-8 py-4 text-lg bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
-                    onClick={resetTest}
-                >
-                    다시 테스트하기
-                </button>
+                <button style={styles.button} onClick={completeTest}>eggit 시작하기</button>
             </div>
         );
     }
@@ -129,36 +119,95 @@ const DeveloperTest = () => {
     const currentQuestion = questions[step - 1];
 
     return (
-        <div className="max-w-lg mx-auto mt-12 p-8 text-center rounded-2xl shadow-xl bg-white font-sans">
-            {/* 프로그레스 바 */}
-            <div className="w-full h-2.5 bg-gray-200 rounded-full mb-8 overflow-hidden">
-                <div
-                    className="h-full bg-blue-500 rounded-full transition-all duration-300"
-                    style={{ width: `${(step / questions.length) * 100}%` }}
-                ></div>
+        <div style={styles.container}>
+            <div style={styles.progressBar}>
+                <div style={{ ...styles.progressFill, width: `${(step / questions.length) * 100}%` }}></div>
             </div>
 
-            <h3 className="text-xl font-medium mb-8">Q{step}. {currentQuestion.q}</h3>
+            <h3 style={{ marginBottom: '30px' }}>Q{step}. {currentQuestion.q}</h3>
 
-            <div className="flex flex-col gap-4">
+            <div style={styles.buttonGroup}>
                 {/* 답변 A 버튼 */}
                 <button
-                    className="p-5 text-base bg-gray-50 border-2 border-gray-200 rounded-xl cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-all"
-                    onClick={() => handleAnswer(currentQuestion.type, currentQuestion.type[0])}
+                    style={styles.optionButton}
+                    onClick={() => handleAnswer(currentQuestion.type, currentQuestion.type[0])} // 첫 글자(V, B, S) 선택
                 >
                     {currentQuestion.a}
                 </button>
 
                 {/* 답변 B 버튼 */}
                 <button
-                    className="p-5 text-base bg-gray-50 border-2 border-gray-200 rounded-xl cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-all"
-                    onClick={() => handleAnswer(currentQuestion.type, currentQuestion.type[1])}
+                    style={styles.optionButton}
+                    onClick={() => handleAnswer(currentQuestion.type, currentQuestion.type[1])} // 두 번째 글자(L, A, G) 선택
                 >
                     {currentQuestion.b}
                 </button>
             </div>
         </div>
     );
+};
+
+// ----------------------------------------------------
+// 4. 스타일 (CSS-in-JS) - 간단하게 꾸밈
+// ----------------------------------------------------
+const styles = {
+    container: {
+        maxWidth: '500px',
+        margin: '50px auto',
+        padding: '30px',
+        textAlign: 'center',
+        borderRadius: '15px',
+        boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
+        backgroundColor: '#fff',
+        fontFamily: 'Arial, sans-serif',
+    },
+    button: {
+        padding: '15px 30px',
+        fontSize: '18px',
+        backgroundColor: '#007BFF',
+        color: '#fff',
+        border: 'none',
+        borderRadius: '8px',
+        cursor: 'pointer',
+        marginTop: '20px',
+    },
+    buttonGroup: {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '15px',
+    },
+    optionButton: {
+        padding: '20px',
+        fontSize: '16px',
+        backgroundColor: '#f8f9fa',
+        border: '2px solid #e9ecef',
+        borderRadius: '10px',
+        cursor: 'pointer',
+        transition: '0.2s',
+    },
+    progressBar: {
+        width: '100%',
+        height: '10px',
+        backgroundColor: '#e9ecef',
+        borderRadius: '5px',
+        marginBottom: '30px',
+        overflow: 'hidden',
+    },
+    progressFill: {
+        height: '100%',
+        backgroundColor: '#007BFF',
+        transition: 'width 0.3s ease',
+    },
+    tag: {
+        display: 'inline-block',
+        padding: '5px 10px',
+        margin: '0 5px',
+        backgroundColor: '#e3f2fd',
+        color: '#007BFF',
+        borderRadius: '20px',
+        fontSize: '14px',
+        fontWeight: 'bold',
+    },
 };
 
 export default DeveloperTest;
