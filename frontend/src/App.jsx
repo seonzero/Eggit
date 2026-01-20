@@ -3,8 +3,7 @@ import MainPage from './pages/MainPage';
 import DeveloperTest from './pages/DeveloperTest';
 
 /**
- * 앱 루트 컴포넌트
- * 라우팅 설정
+ * 앱 루트 컴포넌트 - 라우팅 설정
  */
 function App() {
   return (
