@@ -44,23 +44,20 @@ const DeveloperTest = () => {
     const [scores, setScores] = useState({ V: 0, L: 0, B: 0, A: 0, S: 0, G: 0 });
 
     // 답변 클릭 시 실행되는 함수
-    // 답변 클릭 시 실행되는 함수
     const handleAnswer = (type, selected) => {
-        // 현재 질문의 가중치를 가져옴
-        const currentWeight = questions[step].weight; // step은 0부터 시작하므로 인덱스로 사용 가능
+        // 현재 질문 가져오기 (step은 1부터 시작하므로 -1)
+        const currentQ = questions[step - 1]; 
+        const weight = currentQ.weight || 1; // 혹시 weight 없으면 1점
 
-        // 점수 업데이트 (기존 점수 + 가중치)
-        const newScores = { 
-            ...scores, 
-            [selected]: scores[selected] + currentWeight 
-        };
+        // 점수 업데이트
+        const newScores = { ...scores, [selected]: scores[selected] + weight };
         setScores(newScores);
 
-        // 다음 질문으로 이동
-        if (step + 1 < questions.length) { // step 로직 약간 수정 (인덱스 기준)
+        // 다음 단계
+        if (step < questions.length) {
             setStep(step + 1);
         } else {
-            setStep(questions.length + 1); // 결과 페이지로 이동
+            setStep(questions.length + 1);
         }
     };
 
