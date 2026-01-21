@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import useUserStore from '../store/useUserStore';
@@ -15,7 +15,6 @@ import RightSidePanel from '../components/RightSidePanel';
 const MainPage = () => {
     const navigate = useNavigate();
     const { setUser } = useUserStore();
-    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         const token = localStorage.getItem("token");
@@ -26,42 +25,29 @@ const MainPage = () => {
             return;
         }
 
-        // 2. 사용자 정보 불러오기
-        axios.get(`${import.meta.env.VITE_API_URL}/users/me`, {
-            headers: { Authorization: `Bearer ${token}` }
-        })
-            .then((res) => {
-                const data = res.data;
-                const userData = {
-                    userId: data.id,
-                    username: data.username,
-                    email: data.email,
-                    avatarUrl: data.avatar_url,
-                };
-                setUser(userData);
-                setLoading(false);
-            })
-            .catch((err) => {
-                console.error("User Fetch Error (Prototype Mode):", err);
-                // [프로토타입용] API 실패 시 더미 데이터 사용
-                const dummyUser = {
-                    userId: 999,
-                    username: "Prototype_User",
-                    email: "test@eggit.com",
-                    avatarUrl: null,
-                };
-                setUser(dummyUser);
-                setLoading(false);
-            });
-    }, [navigate, setUser]);
+        // 2. 사용자 정보 설정 (프로토타입: 바로 더미 데이터 사용)
+        // TODO: 백엔드 연동 시 아래 주석 해제
+        // axios.get(`${import.meta.env.VITE_API_URL}/users/me`, {
+        //     headers: { Authorization: `Bearer ${token}` }
+        // }).then((res) => {
+        //     const data = res.data;
+        //     const userData = {
+        //         userId: data.id,
+        //         username: data.username,
+        //         email: data.email,
+        //         avatarUrl: data.avatar_url,
+        //     };
+        //     setUser(userData);
+        // });
 
-    if (loading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-gray-100">
-                <div className="text-xl font-bold text-gray-500">Loading your space...</div>
-            </div>
-        );
-    }
+        const dummyUser = {
+            userId: 999,
+            username: "Prototype_User",
+            email: "test@eggit.com",
+            avatarUrl: null,
+        };
+        setUser(dummyUser);
+    }, [navigate, setUser]);
 
     return (
         <div className="h-screen bg-gray-100 flex flex-col font-sans text-gray-900 overflow-hidden">

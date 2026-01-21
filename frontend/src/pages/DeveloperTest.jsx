@@ -46,7 +46,7 @@ const DeveloperTest = () => {
     // 답변 클릭 시 실행되는 함수
     const handleAnswer = (type, selected) => {
         // 현재 질문 가져오기 (step은 1부터 시작하므로 -1)
-        const currentQ = questions[step - 1]; 
+        const currentQ = questions[step - 1];
         const weight = currentQ.weight || 1; // 혹시 weight 없으면 1점
 
         // 점수 업데이트
@@ -86,10 +86,12 @@ const DeveloperTest = () => {
     // [화면 1] 시작 페이지
     if (step === 0) {
         return (
-            <div style={styles.container}>
-                <h1>💻 개발자 성향 테스트 (D-MBTI)</h1>
-                <p>나에게 딱 맞는 개발 직무는 무엇일까?</p>
-                <button style={styles.button} onClick={() => setStep(1)}>테스트 시작하기</button>
+            <div style={styles.wrapper}>
+                <div style={styles.container}>
+                    <h1>💻 개발자 성향 테스트 (D-MBTI)</h1>
+                    <p>나에게 딱 맞는 개발 직무는 무엇일까?</p>
+                    <button style={styles.button} onClick={() => setStep(1)}>테스트 시작하기</button>
+                </div>
             </div>
         );
     }
@@ -100,19 +102,21 @@ const DeveloperTest = () => {
         const result = resultData[resultCode];
 
         return (
-            <div style={styles.container}>
-                <h2>나의 개발자 유형은?</h2>
-                <h1 style={{ color: '#007BFF' }}>{result.title}</h1>
-                <p style={{ fontSize: '1.2rem', margin: '20px 0' }}>{result.desc}</p>
+            <div style={styles.wrapper}>
+                <div style={styles.container}>
+                    <h2>나의 개발자 유형은?</h2>
+                    <h1 style={{ color: '#007BFF' }}>{result.title}</h1>
+                    <p style={{ fontSize: '1.2rem', margin: '20px 0' }}>{result.desc}</p>
 
-                {/* 태그 보여주기 */}
-                <div style={{ marginBottom: '20px' }}>
-                    {result.tags.map((tag, index) => (
-                        <span key={index} style={styles.tag}>{tag}</span>
-                    ))}
+                    {/* 태그 보여주기 */}
+                    <div style={{ marginBottom: '20px' }}>
+                        {result.tags.map((tag, index) => (
+                            <span key={index} style={styles.tag}>{tag}</span>
+                        ))}
+                    </div>
+
+                    <button style={styles.button} onClick={completeTest}>eggit 시작하기</button>
                 </div>
-
-                <button style={styles.button} onClick={completeTest}>eggit 시작하기</button>
             </div>
         );
     }
@@ -121,29 +125,31 @@ const DeveloperTest = () => {
     const currentQuestion = questions[step - 1];
 
     return (
-        <div style={styles.container}>
-            <div style={styles.progressBar}>
-                <div style={{ ...styles.progressFill, width: `${(step / questions.length) * 100}%` }}></div>
-            </div>
+        <div style={styles.wrapper}>
+            <div style={styles.container}>
+                <div style={styles.progressBar}>
+                    <div style={{ ...styles.progressFill, width: `${(step / questions.length) * 100}%` }}></div>
+                </div>
 
-            <h3 style={{ marginBottom: '30px' }}>Q{step}. {currentQuestion.q}</h3>
+                <h3 style={{ marginBottom: '30px' }}>Q{step}. {currentQuestion.q}</h3>
 
-            <div style={styles.buttonGroup}>
-                {/* 답변 A 버튼 */}
-                <button
-                    style={styles.optionButton}
-                    onClick={() => handleAnswer(currentQuestion.type, currentQuestion.type[0])} // 첫 글자(V, B, S) 선택
-                >
-                    {currentQuestion.a}
-                </button>
+                <div style={styles.buttonGroup}>
+                    {/* 답변 A 버튼 */}
+                    <button
+                        style={styles.optionButton}
+                        onClick={() => handleAnswer(currentQuestion.type, currentQuestion.type[0])} // 첫 글자(V, B, S) 선택
+                    >
+                        {currentQuestion.a}
+                    </button>
 
-                {/* 답변 B 버튼 */}
-                <button
-                    style={styles.optionButton}
-                    onClick={() => handleAnswer(currentQuestion.type, currentQuestion.type[1])} // 두 번째 글자(L, A, G) 선택
-                >
-                    {currentQuestion.b}
-                </button>
+                    {/* 답변 B 버튼 */}
+                    <button
+                        style={styles.optionButton}
+                        onClick={() => handleAnswer(currentQuestion.type, currentQuestion.type[1])} // 두 번째 글자(L, A, G) 선택
+                    >
+                        {currentQuestion.b}
+                    </button>
+                </div>
             </div>
         </div>
     );
@@ -153,10 +159,18 @@ const DeveloperTest = () => {
 // 4. 스타일 (CSS-in-JS) - 간단하게 꾸밈
 // ----------------------------------------------------
 const styles = {
+    wrapper: {
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#f8f9fa',
+        padding: '20px',
+    },
     container: {
         maxWidth: '500px',
-        margin: '50px auto',
-        padding: '30px',
+        width: '100%',
+        padding: '40px',
         textAlign: 'center',
         borderRadius: '15px',
         boxShadow: '0 4px 15px rgba(0,0,0,0.1)',

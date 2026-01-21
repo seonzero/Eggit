@@ -74,7 +74,7 @@ const LeftSidePanel = () => {
                     </div>
                     {/* Action Buttons */}
                     <div className="grid grid-cols-2 gap-2">
-                        <ActionButton icon={PlusSquare} label="생성" onClick={() => navigate('/blog/create-guide')} />
+                        <ActionButton icon={PlusSquare} label="생성" onClick={() => navigate('/blog/create')} />
                         <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => navigate('/blog/post')} />
                     </div>
                     {hasBlog && (
