@@ -1,7 +1,11 @@
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.v1.api import api_router
+
+app = FastAPI()
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 def get_application():
     _app = FastAPI(
