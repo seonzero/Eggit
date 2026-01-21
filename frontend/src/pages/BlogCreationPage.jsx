@@ -15,12 +15,6 @@ export default function BlogCreationPage() {
 
     const themeColor = `hsl(${themeHue}, 70%, 50%)`;
 
-    const handleCreateBlog = () => {
-        // TODO: 백엔드 API 연동
-        // POST /blog/create
-        console.log('Creating blog...', { repositoryName, blogTemplate, blogTitle });
-    };
-
     return (
         <>
             <FloatingBackButton />
@@ -30,9 +24,6 @@ export default function BlogCreationPage() {
                     setRepositoryName={setRepositoryName}
                     blogTemplate={blogTemplate}
                     setBlogTemplate={setBlogTemplate}
-                    themeHue={themeHue}
-                    setThemeHue={setThemeHue}
-                    themeColor={themeColor}
                     nickname={nickname}
                     setNickname={setNickname}
                     blogTitle={blogTitle}
@@ -47,8 +38,10 @@ export default function BlogCreationPage() {
                     blogTitle={blogTitle}
                     blogDescription={blogDescription}
                     themeColor={themeColor}
+                    themeHue={themeHue}
+                    setThemeHue={setThemeHue}
                     blogExists={blogExists}
-                    onCreateBlog={handleCreateBlog}
+                    onCreateBlog={() => console.log('Creating blog...')}
                 />
             </div>
         </>

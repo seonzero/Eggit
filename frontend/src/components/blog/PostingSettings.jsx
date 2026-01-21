@@ -1,3 +1,6 @@
+import { useState, useEffect } from 'react';
+import axios from 'axios';
+
 export default function PostingSettings({
     repository,
     setRepository,
@@ -6,24 +9,48 @@ export default function PostingSettings({
     savePath,
     setSavePath
 }) {
-    // TODO: 백엔드 API 연동
-    // GET /blog/repositories - 블로그 레포지토리 목록
-    // GET /commits?period={filterPeriod} - 커밋 히스토리
+    const [repositories, setRepositories] = useState([]);
+    const [commits, setCommits] = useState([]);
 
-    const commits = [
-        { hash: "a3f2c1b", message: "Add user authentication feature", date: "2 hours ago" },
-        { hash: "b5e8d4a", message: "Fix navigation bug in sidebar", date: "5 hours ago" },
-        { hash: "c9a7f2e", message: "Update README documentation", date: "1 day ago" },
-        { hash: "d1b4c8f", message: "Refactor API endpoint handlers", date: "1 day ago" },
-        { hash: "e6d2a9c", message: "Add unit tests for auth module", date: "2 days ago" },
-        { hash: "f4c1e7b", message: "Optimize database queries", date: "2 days ago" },
-        { hash: "g8a3d5f", message: "Update dependencies", date: "3 days ago" },
-    ];
+    useEffect(() => {
+        // TODO: 백엔드 API 연동 - 레포지토리 목록
+        // axios.get(`${import.meta.env.VITE_API_URL}/api/blog/repositories`, {
+        //     headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+        // })
+        // .then(res => setRepositories(res.data.repositories));
+
+        // 프로토타입: 더미 데이터
+        setRepositories([
+            { id: 1, name: "my-tech-blog" },
+            { id: 2, name: "project-docs" },
+            { id: 3, name: "coding-journal" }
+        ]);
+    }, []);
+
+    useEffect(() => {
+        if (!repository || !filterPeriod) return;
+
+        // TODO: 백엔드 API 연동 - 커밋 히스토리
+        // axios.get(`${import.meta.env.VITE_API_URL}/api/commits?period=${filterPeriod}&repository=${repository}`, {
+        //     headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+        // })
+        // .then(res => setCommits(res.data.commits));
+
+        // 프로토타입: 더미 데이터
+        setCommits([
+            { hash: "a3f2c1b", message: "Add user authentication feature", date: "2 hours ago" },
+            { hash: "b5e8d4a", message: "Fix navigation bug in sidebar", date: "5 hours ago" },
+            { hash: "c9a7f2e", message: "Update README documentation", date: "1 day ago" },
+            { hash: "d1b4c8f", message: "Refactor API endpoint handlers", date: "1 day ago" },
+            { hash: "e6d2a9c", message: "Add unit tests for auth module", date: "2 days ago" },
+            { hash: "f4c1e7b", message: "Optimize database queries", date: "2 days ago" },
+            { hash: "g8a3d5f", message: "Update dependencies", date: "3 days ago" },
+        ]);
+    }, [repository, filterPeriod]);
 
     return (
         <div className="w-80 bg-gray-50 p-4 flex flex-col gap-4 overflow-hidden">
 
-            {/* Repository Selection Card */}
             <div className="bg-white rounded-xl p-4 shadow-md border border-gray-200">
                 <h3 className="font-bold text-base mb-3 text-gray-800">Repository</h3>
                 <select
@@ -32,13 +59,12 @@ export default function PostingSettings({
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                 >
                     <option value="">선택하세요</option>
-                    <option value="my-tech-blog">my-tech-blog</option>
-                    <option value="project-docs">project-docs</option>
-                    <option value="coding-journal">coding-journal</option>
+                    {repositories.map((repo) => (
+                        <option key={repo.id} value={repo.id}>{repo.name}</option>
+                    ))}
                 </select>
             </div>
 
-            {/* Filtering Card */}
             <div className="bg-white rounded-xl p-4 shadow-md border border-gray-200">
                 <h3 className="font-bold text-base mb-3 text-gray-800">Filter Period</h3>
                 <select
@@ -52,7 +78,6 @@ export default function PostingSettings({
                 </select>
             </div>
 
-            {/* Commit History Card - 확장 */}
             <div className="flex-1 bg-white rounded-xl p-4 shadow-md border border-gray-200 flex flex-col min-h-0">
                 <h3 className="font-bold text-base mb-3 text-gray-800">Commit History</h3>
                 <div className="flex-1 border border-gray-300 rounded-lg overflow-hidden bg-gray-50">
@@ -71,7 +96,6 @@ export default function PostingSettings({
                 </div>
             </div>
 
-            {/* Save Path Card */}
             <div className="bg-white rounded-xl p-4 shadow-md border border-gray-200">
                 <h3 className="font-bold text-base mb-3 text-gray-800">Save Path</h3>
                 <input

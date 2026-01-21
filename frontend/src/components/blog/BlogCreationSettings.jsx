@@ -3,9 +3,6 @@ export default function BlogCreationSettings({
     setRepositoryName,
     blogTemplate,
     setBlogTemplate,
-    themeHue,
-    setThemeHue,
-    themeColor,
     nickname,
     setNickname,
     blogTitle,
@@ -20,7 +17,7 @@ export default function BlogCreationSettings({
     // POST /blog/create - 블로그 생성
 
     return (
-        <div className="w-96 bg-gray-50 p-6 flex flex-col gap-4 overflow-y-auto">
+        <div className="w-80 bg-gray-50 p-6 flex flex-col gap-4 overflow-y-auto">
 
             {/* Repository Settings Card */}
             <div className="bg-white rounded-xl p-5 shadow-md border border-gray-200">
@@ -62,42 +59,6 @@ export default function BlogCreationSettings({
                             />
                             <span className="text-sm">Project Documentation (Docs)</span>
                         </label>
-                    </div>
-                </div>
-            </div>
-
-            {/* Theme Settings Card */}
-            <div className="bg-white rounded-xl p-5 shadow-md border border-gray-200">
-                <h3 className="font-bold text-lg mb-4 text-gray-800">Theme Settings</h3>
-
-                <div>
-                    <label className="block text-sm font-medium mb-2 text-gray-700">Theme Color</label>
-                    <div className="flex items-center gap-3">
-                        <div className="flex-1 relative">
-                            <div
-                                className="h-6 rounded-full relative"
-                                style={{
-                                    background: 'linear-gradient(to right, hsl(0, 70%, 50%), hsl(60, 70%, 50%), hsl(120, 70%, 50%), hsl(180, 70%, 50%), hsl(240, 70%, 50%), hsl(300, 70%, 50%), hsl(360, 70%, 50%))'
-                                }}
-                            >
-                                <input
-                                    type="range"
-                                    min="0"
-                                    max="360"
-                                    value={themeHue}
-                                    onChange={(e) => setThemeHue(parseInt(e.target.value))}
-                                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                                />
-                                <div
-                                    className="absolute top-1/2 -translate-y-1/2 w-4 h-4 bg-white border-2 border-gray-800 rounded-full pointer-events-none shadow-md"
-                                    style={{ left: `calc(${(themeHue / 360) * 100}% - 8px)` }}
-                                />
-                            </div>
-                        </div>
-                        <div
-                            className="w-10 h-10 rounded-lg border-2 border-gray-300 flex-shrink-0 shadow-sm"
-                            style={{ backgroundColor: themeColor }}
-                        />
                     </div>
                 </div>
             </div>

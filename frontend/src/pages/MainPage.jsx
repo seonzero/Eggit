@@ -52,6 +52,13 @@ const MainPage = () => {
     return (
         <div className="h-screen bg-gray-100 flex flex-col font-sans text-gray-900 overflow-hidden">
 
+            {/* 배율 안내 메시지 */}
+            {/* <div className="bg-blue-50 border-b border-blue-200 px-4 py-2 text-center">
+                <p className="text-sm text-blue-800">
+                    💡 <strong>최적의 사용 환경:</strong> 브라우저 배율 <strong>80-90%</strong>를 권장합니다 (Ctrl + 마우스 휠)
+                </p>
+            </div> */}
+
             {/* Main Content (No Header) */}
             <main className="flex-1 w-full p-4 overflow-hidden">
 
