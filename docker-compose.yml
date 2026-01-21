@@ -25,7 +25,9 @@ services:
     build: ./backend
     container_name: my-backend
     # ▼▼▼ [중요] 도커파일에 CMD가 없으므로 여기서 반드시 지정해야 함 ▼▼▼
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: >
+          sh -c "alembic upgrade head &&
+                uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     env_file:
       - .env
     volumes:
