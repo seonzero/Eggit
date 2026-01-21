@@ -13,39 +13,28 @@ export default function PostingSettings({
     const [commits, setCommits] = useState([]);
 
     useEffect(() => {
-        // TODO: 백엔드 API 연동 - 레포지토리 목록
-        // axios.get(`${import.meta.env.VITE_API_URL}/api/blog/repositories`, {
-        //     headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        // })
-        // .then(res => setRepositories(res.data.repositories));
+        const token = localStorage.getItem('token');
+        if (!token) return;
 
-        // 프로토타입: 더미 데이터
-        setRepositories([
-            { id: 1, name: "my-tech-blog" },
-            { id: 2, name: "project-docs" },
-            { id: 3, name: "coding-journal" }
-        ]);
+        // 백엔드 API 연동 - 레포지토리 목록
+        axios.get(`${import.meta.env.VITE_API_URL}/blog/repositories`, {
+            headers: { Authorization: `Bearer ${token}` }
+        })
+            .then(res => setRepositories(res.data.repositories))
+            .catch(err => console.error("Repository load failed", err));
     }, []);
 
     useEffect(() => {
         if (!repository || !filterPeriod) return;
+        const token = localStorage.getItem('token');
 
-        // TODO: 백엔드 API 연동 - 커밋 히스토리
-        // axios.get(`${import.meta.env.VITE_API_URL}/api/commits?period=${filterPeriod}&repository=${repository}`, {
-        //     headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        // })
-        // .then(res => setCommits(res.data.commits));
-
-        // 프로토타입: 더미 데이터
-        setCommits([
-            { hash: "a3f2c1b", message: "Add user authentication feature", date: "2 hours ago" },
-            { hash: "b5e8d4a", message: "Fix navigation bug in sidebar", date: "5 hours ago" },
-            { hash: "c9a7f2e", message: "Update README documentation", date: "1 day ago" },
-            { hash: "d1b4c8f", message: "Refactor API endpoint handlers", date: "1 day ago" },
-            { hash: "e6d2a9c", message: "Add unit tests for auth module", date: "2 days ago" },
-            { hash: "f4c1e7b", message: "Optimize database queries", date: "2 days ago" },
-            { hash: "g8a3d5f", message: "Update dependencies", date: "3 days ago" },
-        ]);
+        // 백엔드 API 연동 - 커밋 히스토리
+        axios.get(`${import.meta.env.VITE_API_URL}/commits`, {
+            params: { period: filterPeriod, repository },
+            headers: { Authorization: `Bearer ${token}` }
+        })
+            .then(res => setCommits(res.data.commits))
+            .catch(err => console.error("Commit load failed", err));
     }, [repository, filterPeriod]);
 
     return (

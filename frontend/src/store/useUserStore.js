@@ -7,22 +7,22 @@ import { mockUserData, GROWTH_STAGES } from '../data/mockData';
  */
 const useUserStore = create((set, get) => ({
     // 사용자 정보
-    user: mockUserData.user,
+    user: null, // 초기값 null (로그인 안됨)
 
     // 캐릭터 정보 (다마고찌)
-    avatar: mockUserData.avatar,
+    avatar: null,
 
     // 블로그 정보
-    blog: mockUserData.blog,
+    blog: null,
 
     // 오늘의 커밋 수
-    todayCommits: mockUserData.todayCommits,
+    todayCommits: 0,
 
     // 경험치 활동 내역
-    expHistory: mockUserData.expHistory,
+    expHistory: [],
 
     // 친구 채팅 메시지
-    chatMessages: mockUserData.chatMessages,
+    chatMessages: [],
 
     // === 액션 ===
 

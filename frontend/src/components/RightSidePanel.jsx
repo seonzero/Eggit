@@ -12,17 +12,24 @@ const RightSidePanel = () => {
     const [toast, setToast] = useState({ show: false, message: '', icon: '' });
 
     useEffect(() => {
-        // TODO: 백엔드 API 연동
-        setQuests([
-            { id: 1, text: "1일 1커밋 달성", exp: 50, done: true },
-            { id: 2, text: "기술 문서(Docs) 정리", exp: 100, done: false },
-            { id: 3, text: "블로그 포스팅 작성", exp: 200, done: false },
-        ]);
-        setAnalytics({ totalCommits: 1240, totalPosts: 42 });
-        setActivity(Array.from({ length: 14 }, (_, i) => ({
-            date: new Date(Date.now() - i * 86400000).toISOString().split('T')[0],
-            level: Math.floor(Math.random() * 5)
-        })));
+        const token = localStorage.getItem('token');
+        if (!token) return;
+
+        const endpoints = [
+            `${import.meta.env.VITE_API_URL}/quests`,
+            `${import.meta.env.VITE_API_URL}/analytics`,
+            `${import.meta.env.VITE_API_URL}/activity`
+        ];
+
+        Promise.all(endpoints.map(url =>
+            axios.get(url, { headers: { Authorization: `Bearer ${token}` } }).catch(e => ({ data: null }))
+        ))
+            .then(([questsRes, analyticsRes, activityRes]) => {
+                if (questsRes?.data) setQuests(questsRes.data);
+                if (analyticsRes?.data) setAnalytics(analyticsRes.data);
+                if (activityRes?.data) setActivity(activityRes.data);
+            })
+            .catch(err => console.error("RightPanel API Error:", err));
     }, []);
 
     const showToast = (message, icon) => {

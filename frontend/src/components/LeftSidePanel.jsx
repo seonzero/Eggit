@@ -9,7 +9,7 @@ import TitleLogo from '../assets/images/TitleLogo.png';
 const LeftSidePanel = () => {
     const navigate = useNavigate();
     const { user } = useUserStore();
-    const [hasBlog, setHasBlog] = useState(true);
+    const [hasBlog, setHasBlog] = useState(false);
     const [isMinimized, setIsMinimized] = useState(false);
     const [activeChat, setActiveChat] = useState(null);
     const [friendsList, setFriendsList] = useState([]);
@@ -17,12 +17,18 @@ const LeftSidePanel = () => {
     const messagesEndRef = useRef(null);
 
     useEffect(() => {
-        // TODO: 백엔드 API 연동
-        setFriendsList([
-            { id: 1, username: "FrontMaster", status: "online" },
-            { id: 2, username: "BackendKing", status: "offline" },
-            { id: 3, username: "Algo_God", status: "online" },
-        ]);
+        const token = localStorage.getItem('token');
+        if (!token) return;
+
+        // 친구 목록 & 블로그 상태 확인
+        axios.get(`${import.meta.env.VITE_API_URL}/friends`, {
+            headers: { Authorization: `Bearer ${token}` }
+        }).then(res => setFriendsList(res.data)).catch(e => console.error(e));
+
+        axios.get(`${import.meta.env.VITE_API_URL}/blog/check`, {
+            headers: { Authorization: `Bearer ${token}` }
+        }).then(res => setHasBlog(res.data.exists)).catch(e => setHasBlog(false));
+
     }, []);
 
     // 메시지가 추가될 때마다 아래로 스크롤
@@ -33,19 +39,34 @@ const LeftSidePanel = () => {
     const handleStartChat = (friend) => {
         setActiveChat(friend);
         setIsMinimized(false);
-        setMessages([
-            { id: 1, text: "오늘 커밋 완료!", sender: "friend", timestamp: new Date() },
-            { id: 2, text: "오 고생했어 👍", sender: "me", timestamp: new Date() },
-        ]);
+        const token = localStorage.getItem('token');
+
+        // 채팅 내역 불러오기
+        axios.get(`${import.meta.env.VITE_API_URL}/chat/${friend.id}/messages`, {
+            headers: { Authorization: `Bearer ${token}` }
+        }).then(res => setMessages(res.data)).catch(e => setMessages([])); // 실패시 빈 채팅
     };
 
     const handleSendMessage = (e) => {
         e.preventDefault();
         const input = e.target.elements.msgInput;
-        if (input.value.trim() && activeChat) {
-            const newMessage = { id: Date.now(), text: input.value, sender: "me", timestamp: new Date() };
-            setMessages([...messages, newMessage]);
+        const text = input.value.trim();
+        const token = localStorage.getItem('token');
+
+        if (text && activeChat) {
+            // 낙관적 업데이트 (Optimistic Update)
+            const tempMessage = { id: Date.now(), text, sender: "me", timestamp: new Date() };
+            setMessages(prev => [...prev, tempMessage]);
             input.value = "";
+
+            // API 전송
+            axios.post(`${import.meta.env.VITE_API_URL}/chat/send`,
+                { friendId: activeChat.id, text },
+                { headers: { Authorization: `Bearer ${token}` } }
+            ).catch(err => {
+                console.error("Message send failed:", err);
+                // 실패 시 롤백 로직이 필요하지만 간단하게 에러 로그만
+            });
         }
     };
 
@@ -66,8 +87,8 @@ const LeftSidePanel = () => {
                         {user?.avatarUrl ? <img src={user.avatarUrl} alt="avatar" className="rounded-full" /> : '👤'}
                     </div>
                     <div>
-                        <div className="font-bold text-gray-800">{user?.username || 'Username'}</div>
-                        <div className="text-xs text-gray-500">{user?.email || 'email@example.com'}</div>
+                        <div className="font-bold text-gray-800">{user?.username || 'Guest'}</div>
+                        <div className="text-xs text-gray-500">{user?.email || 'No public email'}</div>
                     </div>
                 </div>
 
@@ -76,13 +97,18 @@ const LeftSidePanel = () => {
                     <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => navigate('/blog/post')} />
                 </div>
 
-                {hasBlog && (
-                    <button onClick={() => user?.username && window.open(`https://${user.username}.github.io`, '_blank')}
-                        className="w-full py-4 bg-gray-50 hover:bg-gray-100 rounded-lg border-2 border-gray-300 text-base font-bold text-gray-700 transition-colors flex items-center justify-center gap-2 hover:border-gray-400">
-                        <span>내 블로그</span>
-                        <ExternalLink size={20} />
-                    </button>
-                )}
+                <button
+                    onClick={() => user?.username && window.open(`https://${user.username}.github.io`, '_blank')}
+                    disabled={!hasBlog}
+                    className={`w-full py-4 rounded-lg border-2 text-base font-bold transition-colors flex items-center justify-center gap-2
+                        ${hasBlog
+                            ? 'bg-gray-50 hover:bg-gray-100 border-gray-300 text-gray-700 hover:border-gray-400 cursor-pointer'
+                            : 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-70'
+                        }`}
+                >
+                    <span>내 블로그</span>
+                    <ExternalLink size={20} />
+                </button>
             </Panel>
 
             {/* Chat Panel */}

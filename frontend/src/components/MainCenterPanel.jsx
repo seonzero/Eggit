@@ -8,31 +8,22 @@ const MainCenterPanel = () => {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        // TODO: 백엔드 API 연동
-        // axios.get(`${import.meta.env.VITE_API_URL}/api/avatar`, {
-        //     headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        // })
-        // .then(res => {
-        //     setAvatarData(res.data);
-        //     setLoading(false);
-        // })
-        // .catch(err => {
-        //     console.error('Avatar API Error:', err);
-        //     setLoading(false);
-        // });
+        const token = localStorage.getItem('token');
+        if (!token) return;
 
-        // 프로토타입: 더미 데이터
-        setTimeout(() => {
-            setAvatarData({
-                level: 3,
-                exp: 65,
-                maxExp: 100,
-                stage: 'BABY',
-                statusMessage: '오늘 커밋은 정말 멋졌어! 🎉',
-                todayExp: 15
+        // 실제 API 호출
+        axios.get(`${import.meta.env.VITE_API_URL}/avatar`, {
+            headers: { Authorization: `Bearer ${token}` }
+        })
+            .then(res => {
+                setAvatarData(res.data);
+                setLoading(false);
+            })
+            .catch(err => {
+                console.error('Avatar API Error:', err);
+                // 백엔드가 404를 주면 여기로 옴 (아직 미구현 상태)
+                setLoading(false);
             });
-            setLoading(false);
-        }, 500);
     }, []);
 
     if (loading) {

@@ -25,28 +25,16 @@ const MainPage = () => {
             return;
         }
 
-        // 2. 사용자 정보 설정 (프로토타입: 바로 더미 데이터 사용)
-        // TODO: 백엔드 연동 시 아래 주석 해제
-        // axios.get(`${import.meta.env.VITE_API_URL}/users/me`, {
-        //     headers: { Authorization: `Bearer ${token}` }
-        // }).then((res) => {
-        //     const data = res.data;
-        //     const userData = {
-        //         userId: data.id,
-        //         username: data.username,
-        //         email: data.email,
-        //         avatarUrl: data.avatar_url,
-        //     };
-        //     setUser(userData);
-        // });
-
-        const dummyUser = {
-            userId: 999,
-            username: "Prototype_User",
-            email: "test@eggit.com",
-            avatarUrl: null,
-        };
-        setUser(dummyUser);
+        // 2. 사용자 정보 설정 (API 호출)
+        axios.get(`${import.meta.env.VITE_API_URL}/users/me`, {
+            headers: { Authorization: `Bearer ${token}` }
+        }).then((res) => {
+            setUser(res.data);
+        }).catch((err) => {
+            console.error("사용자 정보 로드 실패:", err);
+            localStorage.removeItem("token");
+            navigate("/login", { replace: true });
+        });
     }, [navigate, setUser]);
 
     return (

@@ -6,20 +6,7 @@ import FloatingBackButton from "../components/FloatingBackButton";
 
 export default function BlogPostingPage() {
     const [postTitle, setPostTitle] = useState("");
-    const [markdownContent, setMarkdownContent] = useState(`# Introduction
-
-\`\`\`
-Sample code block
-begin
-  airi = "-+" czrd
-  text content
-\`\`\`
-
-## suggestion block
-
-samplex= frame
-
-text content`);
+    const [markdownContent, setMarkdownContent] = useState("");
     const [repository, setRepository] = useState("");
     const [category, setCategory] = useState("");
     const [savePath, setSavePath] = useState("");
@@ -28,11 +15,12 @@ text content`);
     const [userPrompt, setUserPrompt] = useState("");
     const [isEditMode, setIsEditMode] = useState(false);
 
-    const handleGenerateContent = () => {
-        // TODO: 백엔드 AI API 호출
-        // POST /ai/generate
-        console.log('Generating content with AI...', { aiPromptTemplate, userPrompt });
-        // AI 응답을 markdownContent에 추가 또는 대체
+    const handleGenerateContent = (prompt) => {
+        // 백엔드 AI API 호출
+        const token = localStorage.getItem('token');
+        // axios.post(`${import.meta.env.VITE_API_URL}/ai/generate`, { ... })
+        console.log('Generating content with AI...', { aiPromptTemplate, userPrompt: prompt || userPrompt });
+        // NOTE: 실제 AI API는 비용 문제로 구현이 지연될 수 있음. 일단은 로그만 남김.
     };
 
     return (

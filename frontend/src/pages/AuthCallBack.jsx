@@ -37,18 +37,9 @@ export default function AuthCallback() {
                     }
                 })
                 .catch((err) => {
-                    console.error("로그인 에러 (백엔드 없음?):", err);
-                    // [프로토타입용] 백엔드 없어도 통과시키기
-                    console.log("⚠️ 프로토타입 모드: 임시 토큰으로 로그인 처리합니다.");
-                    localStorage.setItem("token", "prototype-temp-token");
-
-                    // 프로토타입에서도 테스트 여부 체크
-                    const hasTested = localStorage.getItem("hasCompletedTest");
-                    if (hasTested) {
-                        navigate("/", { replace: true });
-                    } else {
-                        navigate("/test", { replace: true });
-                    }
+                    console.error("로그인 에러:", err);
+                    alert("로그인에 실패했습니다. 서버 상태를 확인해주세요.");
+                    navigate("/login", { replace: true });
                 });
         }
     }, [searchParams, navigate]);
