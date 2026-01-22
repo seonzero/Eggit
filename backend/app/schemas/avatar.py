@@ -15,7 +15,7 @@ class AvatarResponse(BaseModel):
     
     # 도감 정보 (이름, 이미지)
     avatar_name: str
-    image_url: Optional[str] = None 
+    match_type: str
 
     class Config:
         from_attributes = True

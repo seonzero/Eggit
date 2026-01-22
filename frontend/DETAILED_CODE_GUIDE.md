@@ -1,490 +1,155 @@
-# 📘 EGGIT 코드 상세 가이드
+# EGGIT 상세 코드 가이드 (COMPREHENSIVE EDITION)
 
-이 문서는 eggit 프로젝트의 **모든 파일**을 하나씩 설명하며, 사용된 언어, 문법, 함수, 예약어의 의미를 구체적으로 설명합니다.
-
----
-
-## 🗂️ 목차
-
-1. [설정 파일](#1-설정-파일)
-2. [페이지 컴포넌트](#2-페이지-컴포넌트)
-3. [UI 컴포넌트](#3-ui-컴포넌트)
-4. [상태 관리](#4-상태-관리)
-5. [데이터](#5-데이터)
+이 문서는 EGGIT 프로젝트를 구성하는 **모든 코드, 파일, 라이브러리, 그리고 설계 철학**을 아주 상세하게 설명합니다. 개발자가 이 문서만 보고도 프로젝트를 처음부터 끝까지 이해하고 재구현할 수 있도록 돕는 것이 목표입니다.
 
 ---
 
-## 1. 설정 파일
+## 1. 기술 스택 & 라이브러리 (Why & How)
 
-### 📄 `index.html`
+이 프로젝트에서 사용된 주요 기술들과 선택 이유입니다.
 
-**언어**: HTML5  
-**역할**: 웹 애플리케이션의 진입점. 브라우저가 가장 먼저 읽는 파일.
+### 1-1. Core (핵심)
+*   **React (v18)**: 사용자 인터페이스를 만들기 위한 라이브러리입니다. 컴포넌트 기반으로 UI를 재사용 가능하게 쪼개서 개발합니다.
+*   **Vite**: 매우 빠른 빌드 도구입니다. CRA(Create React App)보다 훨씬 가볍고 빠르며, 개발 서버 구동 속도가 획기적입니다.
 
-```html
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>eggit</title>
-</head>
-<body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-</body>
-</html>
-```
+### 1-2. Styling (스타일링)
+*   **Tailwind CSS**: 유틸리티 퍼스트 CSS 프레임워크입니다.
+    *   **장점**: 클래스 이름 짓기 고민(`wrapper-div` 같은..)을 안 해도 되고, CSS 파일 왔다 갔다 할 필요 없이 JSX 안에서 스타일링이 끝납니다.
+    *   **예시**: `flex flex-col h-full bg-white` -> 플렉스 박스 적용, 세로 정렬, 높이 꽉 채움, 배경 흰색.
+*   **Lucide React**: 깔끔하고 가벼운 아이콘 라이브러리입니다 (`icon={User}`, `size={20}` 등으로 쉽게 사용).
+*   **Vanilla CSS Animation**: Tailwind로 부족한 세밀한 애니메이션(`@keyframes`)은 `index.css`에 직접 작성했습니다.
 
-**핵심 코드 설명**:
-- `<!DOCTYPE html>`: HTML5 문서임을 선언
-- `<meta charset="UTF-8">`: 문자 인코딩을 UTF-8로 설정 (한글 지원)
-- `<meta name="viewport" ...>`: 모바일 반응형을 위한 설정
-- `<div id="root">`: React 앱이 렌더링될 컨테이너
-- `<script type="module">`: ES6 모듈 방식으로 JavaScript 로드
+### 1-3. State Management (상태 관리)
+*   **Zustand**: Redux보다 훨씬 간단하고 가벼운 전역 상태 관리 라이브러리입니다.
+    *   `useUserStore` 등을 만들어 사용자 정보, 로그인 상태 등을 어디서든 쉽게 꺼내 쓸 수 있습니다.
+    *   **사용법**: `const { user } = useUserStore();` 한 줄이면 끝!
 
----
+### 1-4. Data Fetching (데이터 통신)
+*   **Axios**: `fetch` API보다 더 강력한 HTTP 클라이언트입니다.
+    *   자동으로 JSON 변환을 해주며, 요청 취소나 타임아웃 설정, 인터셉터(요청 가로채기) 등의 기능이 있습니다.
 
-### 📄 `vite.config.js`
-
-**언어**: JavaScript (Node.js 환경)  
-**역할**: Vite 빌드 도구의 설정 파일
-
-```javascript
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
-
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-})
-```
-
-**핵심 코드 설명**:
-- `import`: ES6 모듈 가져오기 문법
-- `defineConfig`: Vite가 제공하는 설정 함수 (TypeScript 자동완성 지원)
-- `plugins`: 사용할 플러그인 배열
-  - `react()`: JSX를 JavaScript로 변환
-  - `tailwindcss()`: Tailwind CSS 컴파일
+### 1-5. Markdown (마크다운)
+*   **react-markdown**: 마크다운 텍스트를 HTML로 변환해줍니다.
+*   **remark-gfm**: GitHub Flavored Markdown(표, 체크박스 등)을 지원하기 위한 플러그인입니다.
+*   **react-syntax-highlighter**: 코드 블럭(` ```js ... ``` `)에 예쁜 색상(구문 강조)을 입혀줍니다.
 
 ---
 
-### 📄 `src/main.jsx`
+## 2. 프로젝트 파일 구조 상세
 
-**언어**: JavaScript + JSX  
-**역할**: React 애플리케이션의 시작점
-
-```javascript
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.jsx'
-
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
 ```
-
-**핵심 코드 설명**:
-- `import { StrictMode } from 'react'`: React 핵심 기능 가져오기
-  - `StrictMode`: 개발 모드에서 잠재적 문제를 경고해주는 도구
-- `createRoot`: React 18의 새로운 렌더링 API
-- `document.getElementById('root')`: HTML의 `<div id="root">`를 찾음
-- `.render(...)`: React 컴포넌트를 실제 DOM에 그림
-- `<App />`: JSX 문법 (JavaScript 안에서 HTML처럼 쓰는 React 문법)
-
----
-
-### 📄 `src/App.jsx`
-
-**언어**: JavaScript + JSX  
-**역할**: 라우팅(페이지 전환) 설정
-
-```javascript
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import MainPage from './pages/MainPage';
-// ... 다른 페이지들
-
-function App() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<MainPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        {/* ... */}
-      </Routes>
-    </BrowserRouter>
-  );
-}
-
-export default App;
-```
-
-**핵심 코드 설명**:
-- `BrowserRouter`: URL을 관리하는 최상위 컴포넌트
-- `Routes`: 여러 `Route`를 감싸는 컨테이너
-- `Route`: 특정 경로(`path`)와 컴포넌트(`element`)를 연결
-  - 예: `path="/"` → 메인 페이지 (`MainPage`)
-- `function App() {}`: JavaScript 함수 선언
-- `export default`: 이 파일의 기본 내보내기 (다른 파일에서 `import App`으로 사용)
-
----
-
-### 📄 `src/index.css`
-
-**언어**: CSS (with Tailwind)  
-**역할**: 전역 스타일 설정
-
-```css
-@import "tailwindcss";
-
-:root {
-  font-family: 'Noto Sans KR', system-ui, sans-serif;
-}
-
-body {
-  min-height: 100vh;
-}
-```
-
-**핵심 코드 설명**:
-- `@import "tailwindcss"`: Tailwind CSS의 모든 유틸리티 클래스를 가져옴
-- `:root`: HTML 문서의 최상위 요소 (CSS 변수 정의에 주로 사용)
-- `font-family`: 폰트 우선순위 지정
-- `min-height: 100vh`: 최소 높이를 화면 높이(viewport height)로 설정
-
----
-
-## 2. 페이지 컴포넌트
-
-### 📄 `src/pages/MainPage.jsx`
-
-**언어**: JavaScript + JSX  
-**역할**: 메인 대시보드 (인증 확인 + 레이아웃)
-
-```javascript
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import axios from "axios";
-
-const MainPage = () => {
-  const navigate = useNavigate();
-  const { setUser } = useUserStore();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      navigate("/login", { replace: true });
-      return;
-    }
-    // ... API 호출
-  }, [navigate, setUser]);
-
-  // ...
-}
-```
-
-**핵심 개념 설명**:
-
-#### 1. **React Hooks**
-- `useState(초기값)`: 컴포넌트 상태를 관리
-  - 반환: `[현재값, 업데이트함수]`
-  - 예: `const [loading, setLoading] = useState(true)`
-- `useEffect(함수, 의존성배열)`: 컴포넌트가 그려진 후 실행
-  - 빈 배열 `[]`: 최초 1회만 실행
-  - `[변수]`: 변수가 바뀔 때마다 실행
-
-#### 2. **구조 분해 할당 (Destructuring)**
-```javascript
-const { setUser } = useUserStore(); 
-// useUserStore()가 반환한 객체에서 setUser만 꺼내옴
-```
-
-#### 3. **화살표 함수**
-```javascript
-const MainPage = () => { ... }
-// function MainPage() { ... }와 동일하지만 더 간결
-```
-
-#### 4. **조건부 렌더링**
-```javascript
-if (loading) {
-  return <div>Loading...</div>
-}
-return <div>메인 화면</div>
-```
-
-#### 5. **localStorage**
-- 브라우저에 데이터를 영구 저장
-- `getItem("key")`: 값 가져오기
-- `setItem("key", "value")`: 값 저장
-
-#### 6. **axios**
-- HTTP 요청을 보내는 라이브러리
-- `axios.get(url, config)`: GET 요청
-- `.then(res => ...)`: 성공 시 실행
-- `.catch(err => ...)`: 실패 시 실행
-
----
-
-### 📄 `src/pages/LoginPage.jsx`
-
-**언어**: JavaScript + JSX  
-**역할**: GitHub OAuth 로그인 버튼 제공
-
-```javascript
-const handleLogin = () => {
-  window.location.href = `https://github.com/login/oauth/authorize?client_id=${CLIENT_ID}`;
-};
-```
-
-**핵심 코드 설명**:
-- `window.location.href`: 브라우저의 현재 주소를 변경 (페이지 이동)
-- **템플릿 리터럴**: `` `문자열 ${변수}` `` (백틱 안에서 변수 삽입 가능)
-
----
-
-### 📄 `src/pages/AuthCallback.jsx`
-
-**언어**: JavaScript + JSX  
-**역할**: GitHub 로그인 후 돌아왔을 때 처리
-
-```javascript
-const [searchParams] = useSearchParams();
-const code = searchParams.get("code");
-
-axios.post(url, null, { params: { code } })
-  .then(res => {
-    localStorage.setItem("token", res.data.access_token);
-    navigate("/");
-  })
-```
-
-**핵심 코드 설명**:
-- `useSearchParams()`: URL의 쿼리 파라미터(?code=...)를 읽음
-- `axios.post(url, body, config)`: POST 요청
-- `res.data`: 서버 응답의 데이터 부분
-
----
-
-### 📄 `src/pages/DeveloperTest.jsx`
-
-**언어**: JavaScript + JSX  
-**역할**: 9문항 성향 테스트
-
-```javascript
-const [step, setStep] = useState(0);
-const [scores, setScores] = useState({ V: 0, L: 0, ... });
-
-const handleAnswer = (type, selected) => {
-  const newScores = { ...scores, [selected]: scores[selected] + 1 };
-  setScores(newScores);
-  setStep(step + 1);
-};
-```
-
-**핵심 문법 설명**:
-
-#### 1. **Spread 연산자 (`...`)**
-```javascript
-const newScores = { ...scores, V: 5 }
-// scores 객체를 복사한 후 V 값만 5로 변경
-```
-
-#### 2. **계산된 속성 이름**
-```javascript
-{ [selected]: scores[selected] + 1 }
-// selected가 "V"라면 { V: 이전값 + 1 }
-```
-
-#### 3. **조건부 렌더링 (if문)**
-```javascript
-if (step === 0) return <시작화면 />;
-if (step > 9) return <결과화면 />;
-return <질문화면 />;
+src/
+├── assets/images/      # 정적 이미지 파일 (TitleLogo.png 등)
+├── components/         # 재사용 가능한 UI 조각들
+│   ├── blog/           # 블로그 기능과 관련된 컴포넌트 폴더
+│   ├── CommonUI.jsx    # 버튼, 패널 등 앱 전반에 쓰이는 공통 UI
+│   ├── FloatingBackButton.jsx # 둥둥 떠다니는 뒤로가기 버튼
+│   ├── LeftSidePanel.jsx   # 왼쪽: 프로필, 네비게이션, 채팅
+│   ├── MainCenterPanel.jsx # 중앙: 캐릭터, 경험치바
+│   └── RightSidePanel.jsx  # 오른쪽: 퀘스트, 통계, 알림
+├── pages/              # 실제 라우팅되는 페이지들
+│   ├── MainPage.jsx        # 메인 대시보드 (3단 레이아웃)
+│   ├── BlogCreationPage.jsx # 블로그 생성 화면
+│   ├── BlogPostingPage.jsx  # 글쓰기/에디터 화면
+│   └── DeveloperTest.jsx    # 성향 테스트 화면
+├── store/              # Zustand 스토어 파일 (데이터 저장소)
+├── data/               # 더미 데이터나 상수값
+├── App.jsx             # 라우팅(경로) 설정의 중심
+└── index.css           # 전역 스타일 및 애니메이션 정의
 ```
 
 ---
 
-### 📄 `src/pages/BlogCreateGuide.jsx` & `BlogPostEditor.jsx`
+## 3. 핵심 컴포넌트 코드 분석 (Deep Dive)
 
-**언어**: JavaScript + JSX  
-**역할**: 블로그 가이드 & 포스팅 에디터 (와이어프레임)
+### 3-1. `src/components/LeftSidePanel.jsx` (채팅 패널의 비밀)
+이 컴포넌트는 **애니메이션과 레이아웃**이 가장 중요합니다.
 
-```javascript
-<input 
-  type="text"
-  value={title}
-  onChange={(e) => setTitle(e.target.value)}
-/>
-```
+*   **로고 섹션**:
+    *   텍스트 대신 `TitleLogo.png` 이미지를 사용합니다.
+    *   `transition-transform hover:scale-105`: 마우스를 올리면 1.05배 커지는 효과로 "클릭 가능함"을 암시합니다.
+    *   `navigate('/')`: 로고 클릭 시 항상 메인으로 돌아갑니다.
 
-**핵심 개념**:
-- **제어 컴포넌트 (Controlled Component)**
-  - `value={title}`: React 상태로 값 관리
-  - `onChange`: 사용자 입력 시 상태 업데이트
-  - `e.target.value`: input 태그의 현재 값
+*   **채팅 패널 애니메이션 (Flex Layout)**:
+    이 부분이 기술적으로 가장 흥미롭습니다.
+    ```javascript
+    // isMinimized 상태에 따라 className이 바뀝니다.
+    // 1. 최소화됨: 'h-14 flex-none' -> 높이가 56px로 고정되고 늘어나지 않음.
+    // 2. 펼쳐짐: 'flex-1 min-h-0' -> 남은 공간을 모두 차지(flex-1)하고,
+    //    내부 컨텐츠가 많아도 부모를 뚫고 나가지 않게 축소 허용(min-h-0).
+    <div className={`transition-all duration-500 ... ${
+        isMinimized ? 'h-14 flex-none' : 'flex-1 min-h-0'
+    }`}>
+    ```
+    *   `messagesEndRef.current?.scrollIntoView()`: 새 메시지가 오면 자동으로 스크롤을 맨 아래로 내리는 훅(`useEffect`)이 있습니다.
 
----
+### 3-2. `src/components/RightSidePanel.jsx` (토스트와 조건부 렌더링)
+*   **퀘스트(Quest) 렌더링**:
+    *   배열 `map` 함수를 사용하여 퀘스트 목록을 뿌려줍니다.
+    *   **조건부 스타일링**: `${q.done ? 'bg-green-50 ...' : 'bg-white ...'}`
+        *   완료된 퀘스트는 초록색 배경과 체크 아이콘이 렌더링됩니다.
+        *   아직 안 된 퀘스트는 기본 흰색 배경입니다.
+*   **토스트 알림 (Toast Notification)**:
+    *   `alert()` 창은 너무 못생기고 사용자 흐름을 끊습니다. 대신 화면 중앙에 "스르륵" 뜨는 토스트를 만들었습니다.
+    *   `showToast` 함수: 상태를 `true`로 바꾸고 3초 뒤에 다시 `false`로 바꾸는 타이머(`setTimeout`)를 실행합니다.
+    *   애니메이션: `index.css`에 정의된 `.animate-fade-in`을 사용합니다.
 
-## 3. UI 컴포넌트
+### 3-3. `src/components/blog/MarkdownEditor.jsx` (에디터 구현 원리)
+*   **단축키 (Shortcuts)**:
+    *   `Ctrl+B`(볼드) 등을 구현할 때 `document`에 이벤트를 걸면 다른 곳에서도 작동할 수 있어 위험합니다.
+    *   **해결책**: `textareaRef.current.addEventListener`를 사용하여 오직 **입력창 내부에서만** 단축키가 먹히도록 했습니다.
+    *   **Undo/Redo**: `Ctrl+Z`, `Ctrl+Y` 같은 기본 브라우저 기능은 `e.preventDefault()`를 하지 않음으로써 살려두었습니다.
+*   **텍스트 삽입 로직**:
+    *   단순히 뒤에 붙이는 게 아니라, 현재 커서(`selectionStart`) 위치를 찾아서 그 사이에 문자열을 끼워 넣습니다.
+    *   **미리보기(Preview)**: 왼쪽 입력창(`textarea`)의 내용이 바뀌면 `ReactMarkdown` 컴포넌트가 즉시 오른쪽에서 HTML로 렌더링합니다.
 
-### 📄 `src/components/CommonUI.jsx`
-
-**언어**: JavaScript + JSX  
-**역할**: 재사용 가능한 공통 UI
-
-```javascript
-export const Panel = ({ title, children, className = "", headerAction }) => (
-  <div className={`bg-white border-2 ${className}`}>
-    {title && <div>{title}</div>}
-    <div>{children}</div>
-  </div>
-);
-```
-
-**핵심 개념**:
-
-#### 1. **Props (속성)**
-- `{ title, children, className }`: 부모에서 받은 데이터
-- `className = ""`: 기본값 (전달 안 되면 빈 문자열)
-
-#### 2. **`children`**
-- 컴포넌트 사이에 넣은 내용
-- `<Panel>이 내용이 children</Panel>`
-
-#### 3. **조건부 렌더링 (`&&`)**
-```javascript
-{title && <div>{title}</div>}
-// title이 있을 때만 렌더링
-```
-
-#### 4. **템플릿 리터럴 (className 결합)**
-```javascript
-className={`bg-white border-2 ${className}`}
-// 기본 클래스 + 추가 클래스 결합
-```
+### 3-4. `src/components/blog/BlogPreview.jsx` (드롭다운 패널)
+*   **테마 설정**:
+    *   처음에는 모달(화면 덮는 팝업)이었으나, 프리뷰를 보면서 수정하기 불편하여 **드롭다운 패널**로 변경했습니다.
+    *   `Theme` 버튼 바로 아래에 `absolute` 포지션으로 패널을 띄웁니다.
+    *   배경 클릭 시 닫히도록 투명한 `div`(`fixed inset-0`)를 뒤에 깔아두는 트릭을 사용했습니다.
 
 ---
 
-### 📄 `src/components/LeftSidePanel.jsx`
+## 4. 페이지별 상세 설명
 
-**언어**: JavaScript + JSX  
-**역할**: 좌측 패널 (로고 + 프로필 + 채팅)
+### 4-1. `pages/MainPage.jsx`
+*   가장 상위 레이아웃입니다. 화면을 3등분(`Left`, `Center`, `Right`)합니다.
+*   `h-screen overflow-hidden`: 페이지 전체에는 스크롤이 안 생기게 막습니다. 대신 각 패널 내부에서 스크롤(`overflow-y-auto`)이 생기도록 하여, 마치 앱(App) 같은 느낌을 줍니다.
+*   반응형: 화면이 좁아지면 레이아웃이 깨질 수 있으므로 "브라우저 배율 80% 권장" 안내를 넣는 방법을 고려했습니다.
 
-```javascript
-const [activeChat, setActiveChat] = useState(null);
+### 4-2. `pages/BlogCreationPage.jsx`
+*   **상태 끌어올리기 (Lifting State Up)**:
+    *   `Setting` 패널에서 입력한 값(제목, 설명 등)이 `Preview` 패널에도 보여야 합니다.
+    *   따라서 `state`(제목 등)를 부모 페이지인 `BlogCreationPage`가 가지고 있고, 두 자식 컴포넌트에게 각각 `props`로 내려줍니다.
 
-const handleStartChat = (friend) => {
-  setActiveChat(friend);
-};
-
-{!activeChat ? <친구목록 /> : <채팅방 />}
-```
-
-**핵심 패턴**:
-- **조건부 렌더링 (삼항 연산자)**
-  ```javascript
-  조건 ? 참일때 : 거짓일때
-  ```
-
-- **이벤트 핸들러**
-  ```javascript
-  onClick={() => handleStartChat(friend)}
-  // 클릭 시 함수 실행
-  ```
+### 4-3. `pages/BlogPostingPage.jsx`
+*   글을 쓰는 페이지입니다. `MarkdownEditor` 컴포넌트를 전체 화면(`flex-1`)으로 사용합니다.
+*   **FloatingBackButton**: 어디서든 뒤로 갈 수 있게 우측 상단에 떠 있는 버튼을 배치했습니다.
 
 ---
 
-## 4. 상태 관리
+## 5. 공통 컴포넌트 (`src/components/CommonUI.jsx`)
 
-### 📄 `src/store/useUserStore.js`
-
-**언어**: JavaScript  
-**역할**: Zustand를 사용한 전역 상태 관리
-
-```javascript
-import { create } from 'zustand';
-
-const useUserStore = create((set) => ({
-  user: null,
-  setUser: (userData) => set({ user: userData }),
-}));
-
-export default useUserStore;
-```
-
-**핵심 개념**:
-
-#### 1. **Zustand**
-- Redux보다 간단한 상태 관리 라이브러리
-- `create(함수)`: 스토어 생성
-- `set({ ... })`: 상태 업데이트
-
-#### 2. **사용법**
-```javascript
-// 컴포넌트에서
-const { user, setUser } = useUserStore();
-```
+반복되는 디자인(흰색 박스, 테두리, 그림자 등)을 미리 만들어둔 것입니다.
+*   **Panel**: 제목과 내용, 헤더의 버튼 등을 표준화한 컨테이너입니다.
+*   **ActionButton**: 아이콘과 텍스트가 같이 있는 큰 버튼입니다. `primary`(검은색) 옵션을 줄 수 있습니다.
 
 ---
 
-## 5. 데이터
+## 6. 개발자가 알아야 할 팁 (Tips for Developers)
 
-### 📄 `src/data/mockData.js`
-
-**언어**: JavaScript  
-**역할**: 개발용 더미 데이터
-
-```javascript
-export const mockUserData = {
-  userId: 1,
-  username: "devUser",
-  // ...
-};
-```
-
-**핵심 개념**:
-- `export`: 다른 파일에서 import 가능하게 내보내기
-- `const`: 재할당 불가능한 상수 선언
+1.  **새로운 페이지를 만들 때**:
+    *   `src/pages/` 안에 파일을 만드세요.
+    *   `App.jsx`에 라우트(`<Route path="..." element={...} />`)를 추가하세요.
+2.  **API 연동할 때**:
+    *   `// TODO: 백엔드 API 연동` 주석이 있는 곳을 찾으세요. (`useEffect` 내부)
+    *   `axios.get(...)` 형태로 코드를 작성하고, 데이터를 `setState`에 넣으면 됩니다.
+    *   자세한 API 목록은 `API_INTEGRATION_GUIDE.md`를 참고하세요.
+3.  **스타일 수정할 때**:
+    *   CSS 파일 수정 대신 `className`에 Tailwind 클래스를 추가/삭제하세요.
+    *   예: 버튼 색을 파란색으로 바꾸고 싶으면 `bg-gray-800` -> `bg-blue-600`으로 변경.
 
 ---
 
-## 📚 주요 용어 사전
-
-### JavaScript 예약어
-- `const`: 재할당 불가 변수
-- `let`: 재할당 가능 변수
-- `import/export`: 모듈 시스템
-- `async/await`: 비동기 처리
-- `return`: 함수 반환값
-
-### React 개념
-- **컴포넌트**: UI를 구성하는 독립적인 블록
-- **JSX**: JavaScript + HTML 혼합 문법
-- **Props**: 부모→자식 데이터 전달
-- **State**: 컴포넌트 내부 데이터
-- **Hook**: `use`로 시작하는 특수 함수
-
-### Tailwind CSS
-- `className`: HTML의 `class` 속성
-- `flex`, `grid`: 레이아웃
-- `p-4`, `m-2`: padding, margin (4 = 1rem = 16px)
-- `text-xl`, `font-bold`: 글자 크기, 굵기
-- `bg-gray-100`: 배경색
-
----
-
-## 🎓 학습 순서 추천
-
-1. **HTML/CSS 기초** → Tailwind CSS 문서
-2. **JavaScript 기초** → ES6 문법 (화살표 함수, 구조분해, spread)
-3. **React 기초** → 공식 문서 Tutorial
-4. **React Router** → 라우팅 개념
-5. **Zustand** → 상태 관리
-6. **Axios** → API 통신
-
-궁금한 부분이 있으면 언제든 질문하세요! 🚀
+이 가이드는 프로젝트의 **모든 것**을 담고 있습니다. 코드를 보다가 이해가 안 가는 부분이 있다면 이 문서의 해당 컴포넌트 설명을 다시 읽어보세요. EGGIT과 함께 성장하시길 바랍니다! 🚀

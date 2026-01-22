@@ -5,6 +5,8 @@ from app.crud import crud_avatar
 from app.schemas.avatar import AvatarCreate, AvatarResponse
 from app.models.user import User
 from app.models.avatar import GrowthStage
+from app.services import avatar_service 
+
 
 router = APIRouter()
 
@@ -15,6 +17,12 @@ def create_my_avatar(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_user),
 ):
+    
+    # 이미 아바타가 존재하는지 체크
+    existing_avatar = crud_avatar.get_avatar_by_user_id(db, current_user.id)
+    if existing_avatar:
+        raise HTTPException(status_code=400, detail="이미 아바타가 존재합니다.")
+
     new_avatar = crud_avatar.create_user_avatar(db, current_user.id, avatar_in)
     
     return AvatarResponse(
@@ -23,8 +31,7 @@ def create_my_avatar(
         exp=new_avatar.exp,
         growth_stage=new_avatar.growth_stage,
         avatar_name=new_avatar.meta.name,
-        image_url=new_avatar.meta.image_egg # 초기 생성시 알 이미지
-    )
+        match_type=new_avatar.meta.match_type)
 
 
 # 내 아바타 조회 (GET /api/v1/avatar/me)
@@ -37,22 +44,32 @@ def read_my_avatar(
     if not avatar:
         raise HTTPException(status_code=404, detail="아바타가 존재하지 않습니다.")
     
-    # 성장 단계별 이미지 매핑
-    image_url = None
-    if avatar.growth_stage == GrowthStage.EGG:
-        image_url = avatar.meta.image_egg
-    elif avatar.growth_stage == GrowthStage.CHILD:
-        image_url = avatar.meta.image_child
-    elif avatar.growth_stage == GrowthStage.ADULT:
-        image_url = avatar.meta.image_adult
-    elif avatar.growth_stage == GrowthStage.MASTER:
-        image_url = avatar.meta.image_master
-
     return AvatarResponse(
         id=avatar.id,
         level=avatar.level,
         exp=avatar.exp,
         growth_stage=avatar.growth_stage,
         avatar_name=avatar.meta.name,
-        image_url=image_url
     )
+
+# 경험치 수동 지급 API (이게 Integration!)
+@router.post("/gain-exp")
+def gain_experience(
+    amount: int, 
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+):
+    # 1. 내 아바타 찾기
+    avatar = crud_avatar.get_avatar_by_user_id(db, current_user.id)
+    if not avatar:
+         raise HTTPException(status_code=404, detail="아바타가 없음")
+
+    # 2. ★ 네가 만든 로직 연결! (이게 핵심) ★
+    updated_avatar = avatar_service.add_experience(db, avatar, amount)
+
+    return {
+        "message": f"{amount} EXP 획득 성공!",
+        "current_level": updated_avatar.level,
+        "current_exp": updated_avatar.exp,
+        "growth_stage": updated_avatar.growth_stage
+    }
