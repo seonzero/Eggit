@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import useUserStore from '../store/useUserStore';
@@ -15,7 +15,6 @@ import RightSidePanel from '../components/RightSidePanel';
 const MainPage = () => {
     const navigate = useNavigate();
     const { setUser } = useUserStore();
-    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         const token = localStorage.getItem("token");
@@ -26,45 +25,27 @@ const MainPage = () => {
             return;
         }
 
-        // 2. 사용자 정보 불러오기
+        // 2. 사용자 정보 설정 (API 호출)
         axios.get(`${import.meta.env.VITE_API_URL}/users/me`, {
             headers: { Authorization: `Bearer ${token}` }
-        })
-            .then((res) => {
-                const data = res.data;
-                const userData = {
-                    userId: data.id,
-                    username: data.username,
-                    email: data.email,
-                    avatarUrl: data.avatar_url,
-                };
-                setUser(userData);
-                setLoading(false);
-            })
-            .catch((err) => {
-                console.error("User Fetch Error (Prototype Mode):", err);
-                // [프로토타입용] API 실패 시 더미 데이터 사용
-                const dummyUser = {
-                    userId: 999,
-                    username: "Prototype_User",
-                    email: "test@eggit.com",
-                    avatarUrl: null,
-                };
-                setUser(dummyUser);
-                setLoading(false);
-            });
+        }).then((res) => {
+            setUser(res.data);
+        }).catch((err) => {
+            console.error("사용자 정보 로드 실패:", err);
+            localStorage.removeItem("token");
+            navigate("/login", { replace: true });
+        });
     }, [navigate, setUser]);
-
-    if (loading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-gray-100">
-                <div className="text-xl font-bold text-gray-500">Loading your space...</div>
-            </div>
-        );
-    }
 
     return (
         <div className="h-screen bg-gray-100 flex flex-col font-sans text-gray-900 overflow-hidden">
+
+            {/* 배율 안내 메시지 */}
+            {/* <div className="bg-blue-50 border-b border-blue-200 px-4 py-2 text-center">
+                <p className="text-sm text-blue-800">
+                    💡 <strong>최적의 사용 환경:</strong> 브라우저 배율 <strong>80-90%</strong>를 권장합니다 (Ctrl + 마우스 휠)
+                </p>
+            </div> */}
 
             {/* Main Content (No Header) */}
             <main className="flex-1 w-full p-4 overflow-hidden">

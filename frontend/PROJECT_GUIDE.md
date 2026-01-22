@@ -1,129 +1,98 @@
-# 🥚 EGGIT 프로젝트 개발 가이드
+# EGGIT 프로젝트 가이드
 
-이 문서는 eggit 프로젝트의 프론트엔드 구조, 기술 스택, 그리고 컴포넌트 설계 방식을 설명하여 개발자가 독립적으로 프로젝트를 파악하고 개발할 수 있도록 돕습니다.
+## 1. 프로젝트 개요
+**EGGIT**은 개발자를 위한 성장형 블로그 플랫폼입니다. 개발자의 활동(커밋, 포스팅, 퀘스트)을 시각화하여 "알에서 깨어나는" 성장의 재미를 제공합니다.
+
+### 핵심 가치
+- **Gamification**: 퀘스트와 경험치 시스템으로 개발 동기 부여 (다마고치 컨셉)
+- **Visualization**: GitHub 커밋 내역과 블로그 활동의 시각적 분석
+- **Interactivity**: 친구들과의 실시간 소통 및 경쟁, 살아있는 UI 경험
 
 ---
 
-## 1. 📂 프로젝트 구조 (Project Structure)
+## 2. 기술 스택
+- **Frontend**: React (Vite), JavaScript
+- **State Management**: Zustand (전역 상태), React Context (테마 등)
+- **Data Fetching**: Axios
+- **Styling**: Tailwind CSS, Vanilla CSS (애니메이션)
+- **Markdown**: react-markdown, remark-gfm, react-syntax-highlighter
+- **Icons**: Lucide React
 
-현재 구현된 최신 파일 구조입니다.
+---
 
-```bash
-frontend/
-├── index.html                 # 웹페이지 진입점
-├── .env                       # 환경 변수 (API URL, GitHub Client ID 등)
-├── vite.config.js             # Vite 설정
-├── src/
-│   ├── main.jsx               # React 앱의 시작점
-│   ├── App.jsx                # 라우팅(Routing) 설정
-│   ├── index.css              # 전역 스타일 (Tailwind CSS)
-│   │
-│   ├── pages/                 # 페이지 단위 컴포넌트
-│   │   ├── MainPage.jsx       # 메인 대시보드 (인증 보호)
-│   │   ├── LoginPage.jsx      # GitHub OAuth 로그인
-│   │   ├── AuthCallback.jsx   # 로그인 콜백 처리
-│   │   ├── DeveloperTest.jsx  # 개발자 성향 테스트 (9문항)
-│   │   ├── BlogCreateGuide.jsx # 블로그 생성 가이드
-│   │   └── BlogPostEditor.jsx  # 블로그 포스팅 에디터
-│   │
-│   ├── components/            # UI 컴포넌트 모음
-│   │   ├── CommonUI.jsx       # 공통 UI (Panel, ActionButton)
-│   │   ├── LeftSidePanel.jsx  # 좌측 패널 (로고 + 프로필 + 채팅)
-│   │   ├── MainCenterPanel.jsx # 중앙 패널 (캐릭터 룸)
-│   │   └── RightSidePanel.jsx # 우측 패널 (유틸 버튼 + 퀘스트 + 통계)
-│   │
-│   ├── store/                 # 상태 관리
-│   │   └── useUserStore.js    # Zustand 스토어 (전역 유저 데이터)
-│   │
-│   └── data/                  # Mock 데이터
-│       └── mockData.js        # 초기 개발용 더미 데이터
+## 3. 프로젝트 구조 (v1.1)
+
+```
+src/
+├── assets/             # 정적 자원 (이미지, 폰트 등)
+│   └── images/         # 로고(TitleLogo.png) 및 아이콘
+├── components/         # 재사용 가능한 UI 컴포넌트
+│   ├── blog/           # 블로그 관련 (Editor, Preview, Settings)
+│   ├── CommonUI.jsx    # 공통 패널, 버튼 컴포넌트
+│   ├── FloatingBackButton.jsx # 네비게이션 버튼
+│   ├── LeftSidePanel.jsx   # 프로필, 채팅, 네비게이션
+│   ├── MainCenterPanel.jsx # 메인 캐릭터, 성장 상태
+│   └── RightSidePanel.jsx  # 퀘스트, 통계, 알림/설정
+├── pages/              # 라우트 페이지
+│   ├── MainPage.jsx        # 메인 대시보드
+│   ├── BlogCreationPage.jsx # 초기 블로그 생성
+│   ├── BlogPostingPage.jsx  # 글 작성 (Markdown Editor)
+│   └── DeveloperTest.jsx    # 개발자 성향 테스트
+├── store/              # Zustand 스토어 (useUserStore 등)
+├── data/               # 목업 데이터 및 상수
+├── App.jsx             # 라우팅 설정
+└── index.css           # Tailwind 및 커스텀 애니메이션(Toast, Bounce)
 ```
 
 ---
 
-## 2. 🔑 인증 시스템 (Authentication)
+## 4. 페이지 및 컴포넌트 상세 기능
 
-현재 **프로토타입 모드**로 동작 중입니다.
+### 🏠 Main Page (대시보드)
+3단 레이아웃 구조로 개발자의 모든 정보를 한눈에 파악합니다.
 
-### 1) 현재 동작 방식 (백엔드 없을 때)
-1. 사용자가 `LoginPage`에서 "GitHub로 로그인" 클릭
-2. GitHub 인증 페이지 승인 후 `AuthCallback`으로 복귀
-3. **백엔드 API 호출이 실패하더라도 임시 토큰 발급**
-4. `hasCompletedTest` 확인:
-   - ❌ 안 했으면 → `/test` (개발자 성향 테스트)
-   - ✅ 했으면 → `/` (메인 대시보드)
+1.  **Left Panel (Navigation & Social)**:
+    - **Logo**: 인터랙티브 이미지 로고 (클릭 시 홈 이동).
+    - **My Profile**: 프로필 요약, 블로그 생성/글쓰기/이동 버튼.
+    - **Chat Panel**:
+        - 친구 목록 및 실시간 채팅 UI.
+        - **스마트 최소화**: 부드러운 Flex 애니메이션으로 공간 최적화.
+        - **자동 스크롤**: 새 메시지 수신 시 자동 스크롤 하단 이동.
 
-### 2) 백엔드 연동 시 수정할 점
-- **`src/pages/AuthCallback.jsx`**: `catch` 블록의 강제 통과 로직 제거
-- **`src/pages/MainPage.jsx`**: `catch` 블록의 더미 데이터 설정 로직 제거
+2.  **Center Panel (Growth)**:
+    - **Character**: 레벨과 상태에 따라 변화하는 메인 캐릭터.
+    - **Status**: 현재 기분과 상태 메시지 표시.
+    - **Experience**: 경험치 바(EXP)를 통한 직관적인 성장 확인.
+    - **Interaction**: 캐릭터 클릭 시 반응 및 랜덤 대사.
 
----
+3.  **Right Panel (Activity & Quest)**:
+    - **Utility**: 알림, 설정, 피드백 토스트 알림 기능.
+    - **Quest Board**:
+        - 일일 미션 리스트.
+        - 완료 시 초록색 하이라이트 및 체크(✓) 아이콘 표시.
+    - **Analytics**: GitHub 커밋 수, 포스팅 수 통계.
+    - **Activity Map**: 잔디 심기(히트맵) 스타일의 활동 로그.
 
-## 3. 🎯 라우팅 설계 (Routes)
+### 📝 Blog Creation Page (블로그 설정)
+블로그를 처음 개설할 때 사용하는 페이지입니다.
+- **Settings**: 깃허브 레포지토리 연결, 닉네임, 제목 설정.
+- **Live Preview**: 설정 변경 사항을 실시간으로 미리보기.
+- **Theme Customization**: 드롭다운 색상 선택기로 테마 색상(Hue) 즉시 적용.
+- **Validation**: 블로그 중복 생성 방지 및 경고 메시지.
 
-| 경로 | 페이지 | 설명 |
-|------|--------|------|
-| `/` | MainPage | 메인 대시보드 (인증 필요) |
-| `/login` | LoginPage | GitHub 로그인 |
-| `/auth/callback` | AuthCallback | OAuth 콜백 처리 |
-| `/test` | DeveloperTest | 성향 테스트 (최초 1회) |
-| `/blog/create-guide` | BlogCreateGuide | 블로그 생성 가이드 |
-| `/blog/post` | BlogPostEditor | 블로그 포스팅 작성 |
-
----
-
-## 4. 🧩 컴포넌트 설계
-
-### MainPage.jsx (3분할 Grid 레이아웃)
-```jsx
-<div className="grid grid-cols-12 gap-4 h-full">
-  {/* 좌측 (25%): 로고 + 프로필 + 채팅 */}
-  <div className="col-span-3"> <LeftSidePanel /> </div>
-
-  {/* 중앙 (50%): 캐릭터 룸 */}
-  <div className="col-span-6"> <MainCenterPanel /> </div>
-
-  {/* 우측 (25%): 유틸 + 퀘스트 + 통계 */}
-  <div className="col-span-3"> <RightSidePanel /> </div>
-</div>
-```
-
-### LeftSidePanel 주요 기능
-1. **로고**: 상단에 EGGIT 로고 표시
-2. **프로필**: GitHub 정보 + 레벨 표시
-3. **블로그 액션**:
-   - "생성" → `/blog/create-guide` 이동
-   - "글쓰기" → `/blog/post` 이동
-   - "내 블로그" → `username.github.io` 새 탭에서 열기
-4. **채팅**: 친구 목록 + 채팅방 (최소화 가능)
-
-### RightSidePanel 주요 기능
-1. **유틸 버튼** (상단):
-   - 알림, 설정, 피드백
-   - **성향 테스트** → `/test` 이동
-2. **퀘스트 보드**: 일일 미션 목록
-3. **통계**: 커밋 수, 포스트 수, 활동 그래프
+### ✍️ Blog Posting Page (에디터)
+Markdown 기반의 강력한 글쓰기 도구입니다.
+- **Toolbar**: 볼드, 이탤릭, 코딩, 리스트, 링크, 이미지 등 서식 도구.
+- **Shortcuts**: `Ctrl+B`, `Ctrl+I`, `Ctrl+E` 등 익숙한 단축키 지원. (`Ctrl+Z` undo 지원)
+- **Dual View**: Code(작성) 모드와 Preview(미리보기) 모드 즉시 전환.
+- **AI Assistant**: 글감 추천 및 자동 완성 (API 연동 예정).
+- **Posting Settings**: 커밋 메시지 작성 및 발행 설정.
 
 ---
 
-## 5. 🚀 개발 팁
-
-### 프로토타입 테스트 방법
-**신규 유저 시나리오**:
-```javascript
-localStorage.clear(); // 브라우저 콘솔
-// 그리고 /login 접속
-```
-
-**기존 유저 시나리오**:
-```javascript
-localStorage.setItem('hasCompletedTest', 'true');
-localStorage.setItem('token', 'prototype-temp-token');
-// 그리고 / 접속
-```
-
-### 추후 작업 예정
-- 블로그 생성/포스팅 페이지 디자인 적용
-- 패널 크기 조절 기능 (CSS resize 또는 다른 라이브러리)
-- 백엔드 API 연동
-- 실제 캐릭터 에셋 적용
+## 5. 최신 업데이트 내역 (2026-01-21)
+- **UI/UX 개선**: 채팅 패널의 유동적인 높이 조절 및 애니메이션 적용.
+- **에디터 고도화**: `textarea` 이벤트 바인딩으로 단축키 사용성 개선.
+- **시각적 완성도**: 로고 이미지 적용, 토스트 알림(Toast Notification) 구현.
+- **설정 편의성**: 블로그 프리뷰 페이지 내 테마 설정 드롭다운 패널화.
+- **가이드 문서화**: 상세 코드 가이드 및 API 연동 문서 최신화.
