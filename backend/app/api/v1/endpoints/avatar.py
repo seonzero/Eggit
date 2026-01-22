@@ -5,6 +5,8 @@ from app.crud import crud_avatar
 from app.schemas.avatar import AvatarCreate, AvatarResponse
 from app.models.user import User
 from app.models.avatar import GrowthStage
+from app.services import avatar_service 
+
 
 router = APIRouter()
 
@@ -49,3 +51,25 @@ def read_my_avatar(
         growth_stage=avatar.growth_stage,
         avatar_name=avatar.meta.name,
     )
+
+# 경험치 수동 지급 API (이게 Integration!)
+@router.post("/gain-exp")
+def gain_experience(
+    amount: int, 
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+):
+    # 1. 내 아바타 찾기
+    avatar = crud_avatar.get_avatar_by_user_id(db, current_user.id)
+    if not avatar:
+         raise HTTPException(status_code=404, detail="아바타가 없음")
+
+    # 2. ★ 네가 만든 로직 연결! (이게 핵심) ★
+    updated_avatar = avatar_service.add_experience(db, avatar, amount)
+
+    return {
+        "message": f"{amount} EXP 획득 성공!",
+        "current_level": updated_avatar.level,
+        "current_exp": updated_avatar.exp,
+        "growth_stage": updated_avatar.growth_stage
+    }
