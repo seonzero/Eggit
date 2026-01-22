@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     GITHUB_CLIENT_SECRET: str 
     ENCRYPTION_KEY: str  # GitHub 토큰 암호화용 키
 
+    # Celery & Redis
+    CELERY_BROKER_URL: str = "redis://redis:6379/0"
+    CELERY_RESULT_BACKEND: str = "redis://redis:6379/0"
+
     class Config:
         env_file = ".env"
 

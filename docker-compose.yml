@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  # 1. MySQL (DB)
+  db:
+    image: mysql:8.0
+    container_name: my-db
+    restart: always
+    env_file:
+      - .env
+    ports:
+      - "3307:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+
+  # 2. Redis
+  redis:
+    image: redis:alpine
+    container_name: my-redis
+    ports:
+      - "6379:6379"
+
+  # 3. Backend (FastAPI) - [필수] 실행 명령어 복구
+  backend:
+    build: ./backend
+    container_name: my-backend
+    # ▼▼▼ [중요] 도커파일에 CMD가 없으므로 여기서 반드시 지정해야 함 ▼▼▼
+    command: >
+          sh -c "alembic upgrade head &&
+                uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    env_file:
+      - .env
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+    restart: on-failure
+
+  # 4. Celery Worker - [필수] 실행 명령어 복구
+  celery_worker:
+    build: ./backend
+    container_name: my-celery
+    # ▼▼▼ [중요] 워커 실행 명령 ▼▼▼
+    command: celery -A app.worker.celery_app worker --loglevel=info
+    env_file:
+      - .env
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - backend
+      - redis
+
+  # 5. Frontend (React/Vite)
+  frontend:
+    build: ./frontend
+    container_name: my-frontend
+    # ▼▼▼ [권장] 도커파일에 있지만, 확실하게 외부 접속 허용(--host)을 위해 명시 ▼▼▼
+    command: npm run dev -- --host
+    env_file:
+      - .env
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    stdin_open: true
+    tty: true
+
+volumes:
+  db_data:
