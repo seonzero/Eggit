@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Integer, String, DateTime, Text, Boolean
 from sqlalchemy.sql import func
 from app.models.base import Base
+from sqlalchemy.orm import relationship
 
 class User(Base):
     __tablename__ = "users"
@@ -10,7 +11,9 @@ class User(Base):
     username = Column(String(255), nullable=False)
     email = Column(String(255), nullable=True)
     avatar_url = Column(String(500), nullable=True)
-    
+
+    avatar = relationship("Avatar", uselist=False, back_populates="user")
+
     # 깃허브 토큰 설정 추후 보안 생각(평문 저장 예시)
     github_access_token = Column(Text, nullable=True)
     github_refresh_token = Column(Text, nullable=True)
