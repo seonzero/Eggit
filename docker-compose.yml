@@ -44,7 +44,7 @@ services:
     build: ./backend
     container_name: my-celery
     # ▼▼▼ [중요] 워커 실행 명령 ▼▼▼
-    command: celery -A app.core.celery_app worker --loglevel=info
+    command: celery -A app.worker.celery_app worker --loglevel=info
     env_file:
       - .env
     volumes:
