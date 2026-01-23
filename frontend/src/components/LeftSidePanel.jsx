@@ -159,9 +159,10 @@ const LeftSidePanel = () => {
                                                     const username = e.target.username.value.trim();
                                                     if (username) {
                                                         const token = localStorage.getItem('token');
-                                                        axios.post(`${import.meta.env.VITE_API_URL}/friends/request/${username}`, {}, {
-                                                            headers: { Authorization: `Bearer ${token}` }
-                                                        })
+                                                        axios.post(`${import.meta.env.VITE_API_URL}/friends/request`,
+                                                            { target_username: username },
+                                                            { headers: { Authorization: `Bearer ${token}` } }
+                                                        )
                                                             .then(() => {
                                                                 alert("친구 요청을 보냈습니다!");
                                                                 setShowAddFriend(false);
