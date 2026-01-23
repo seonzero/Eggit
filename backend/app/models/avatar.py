@@ -3,7 +3,7 @@ from sqlalchemy.orm import relationship
 from app.models.base import Base
 import enum
 
-# 1. [신규 추가] 성향 타입 Enum (고정된 9가지 타입)
+# 1. 성향 타입 Enum (고정된 9가지 타입)
 class MatchType(str, enum.Enum):
     VBS = "VBS"
     LBS = "LBS"
@@ -15,7 +15,7 @@ class MatchType(str, enum.Enum):
     VAS = "VAS"
     DEFAULT = "DEFAULT"
 
-# 2. 성장 단계 Enum (기존 유지)
+# 2. 성장 단계 Enum
 class GrowthStage(str, enum.Enum):
     EGG = "EGG"
     CHILD = "CHILD"
@@ -27,12 +27,9 @@ class AvatarMeta(Base):
     __tablename__ = "avatar_metas"
 
     id = Column(Integer, primary_key=True, index=True)
-    
-    # [수정됨] String -> Enum(MatchType)으로 변경
-    # 이제 위에서 정의한 9개 문자열 외에는 저장이 불가능해집니다.
     match_type = Column(SqEnum(MatchType), nullable=False, unique=True)
-    
     name = Column(String(50), nullable=False)
+
 
 # 4. 내 아바타 테이블 (Avatar)
 class Avatar(Base):

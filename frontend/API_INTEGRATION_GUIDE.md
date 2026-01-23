@@ -9,7 +9,7 @@
 
 ### 1. 사용자 로그인/정보
 - **GET** `/users/me`: 현재 로그인한 사용자 정보 (LeftSidePanel)
-- **GET** `/avatar`: 메인 캐릭터 상태 정보 (MainCenterPanel)
+- **GET** `/avatar/me`: 메인 캐릭터 상태 정보 (MainCenterPanel)
     - **응답**: `level`, `exp`, `statusMessage` ('기분 좋음' 등)
 
 ---
