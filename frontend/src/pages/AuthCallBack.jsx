@@ -23,7 +23,7 @@ export default function AuthCallback() {
                     console.log("로그인 성공:", res.data);
 
                     // 1. 토큰 저장
-                    localStorage.setItem("token", res.data.access_token);
+                    localStorage.setItem("access_token", res.data.access_token);
 
                     // 2. [수정됨] 성향 테스트 완료 여부 확인
                     // 실제로는 백엔드에서 user.has_tested 정보를 받아와야 함

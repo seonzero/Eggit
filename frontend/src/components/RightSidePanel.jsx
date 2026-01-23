@@ -12,7 +12,7 @@ const RightSidePanel = () => {
     const [toast, setToast] = useState({ show: false, message: '', icon: '' });
 
     useEffect(() => {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('access_token');
         if (!token) return;
 
         const endpoints = [
