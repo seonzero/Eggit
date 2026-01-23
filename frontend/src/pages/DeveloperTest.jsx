@@ -169,20 +169,8 @@ const DeveloperTest = () => {
                 }
             );
 
-            // 4. 알 깨지는 연출 (시간차)
-            setTimeout(() => {
-                setAnimState('cracking'); // 금 가는 효과
-                setTimeout(() => {
-                    setAnimState('hatched'); // 캐릭터 등장
-
-                    // 5. 잠시 후 메인으로 이동
-                    setTimeout(() => {
-                        localStorage.setItem("hasCompletedTest", "true");
-                        navigate("/", { replace: true });
-                    }, 2500); // 캐릭터 감상 시간
-
-                }, 1500);
-            }, 1000);
+            // 4. 알이 등장한 후, 사용자 클릭을 기다림 (자동 깨짐 제거)
+            // 클릭 핸들러는 아래 UI에서 처리
 
         } catch (error) {
             console.error("아바타 처리 실패:", error);
@@ -190,6 +178,23 @@ const DeveloperTest = () => {
             localStorage.setItem("hasCompletedTest", "true");
             navigate("/", { replace: true });
         }
+    };
+
+    // 알 클릭 핸들러 (사용자가 알을 클릭하면 깨지기 시작)
+    const handleEggClick = () => {
+        if (animState !== 'egg') return; // 알 상태일 때만 작동
+
+        setAnimState('cracking'); // 금 가는 효과
+        setTimeout(() => {
+            setAnimState('hatched'); // 캐릭터 등장
+
+            // 잠시 후 메인으로 이동
+            setTimeout(() => {
+                localStorage.setItem("hasCompletedTest", "true");
+                navigate("/", { replace: true });
+            }, 2500); // 캐릭터 감상 시간
+
+        }, 1500);
     };
 
     // --------------------------------------------------
@@ -217,13 +222,21 @@ const DeveloperTest = () => {
                     <div className="relative w-64 h-64 mx-auto flex items-center justify-center">
                         {/* Egg Image */}
                         {(animState === 'egg' || animState === 'cracking') && (
-                            <img
-                                src={eggImage}
-                                alt="Egg"
-                                className={`w-48 h-auto transition-transform duration-300
-                                    ${animState === 'egg' ? 'animate-bounce-slow' : 'animate-shake'}
-                                `}
-                            />
+                            <div className="relative flex flex-col items-center">
+                                <img
+                                    src={eggImage}
+                                    alt="Egg"
+                                    onClick={handleEggClick}
+                                    className={`w-48 h-auto transition-transform duration-300 cursor-pointer hover:scale-110
+                                        ${animState === 'egg' ? 'animate-bounce-slow' : 'animate-shake'}
+                                    `}
+                                />
+                                {animState === 'egg' && (
+                                    <div className="mt-4 text-center animate-pulse">
+                                        <p className="text-lg font-bold text-blue-600">👆 알을 클릭해서 깨보세요!</p>
+                                    </div>
+                                )}
+                            </div>
                         )}
 
                         {/* Hatched Character Image */}
