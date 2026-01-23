@@ -5,7 +5,7 @@ import { Navigate } from 'react-router-dom';
  * 토큰이 없으면 로그인 페이지로 강제 리다이렉트합니다.
  */
 const ProtectedRoute = ({ children }) => {
-    const token = localStorage.getItem("token");
+    const token = localStorage.getItem("access_token");
 
     if (!token) {
         // 토큰이 없으면 로그인으로

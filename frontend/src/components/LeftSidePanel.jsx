@@ -13,23 +13,33 @@ const LeftSidePanel = () => {
     const [isMinimized, setIsMinimized] = useState(false);
     const [activeChat, setActiveChat] = useState(null);
     const [friendsList, setFriendsList] = useState([]);
+    const [pendingRequests, setPendingRequests] = useState([]); // 받은 친구 요청
     const [messages, setMessages] = useState([]);
     const [showAddFriend, setShowAddFriend] = useState(false); // 친구 추가 입력창 표시 여부
     const messagesEndRef = useRef(null);
 
-    useEffect(() => {
+    const loadFriendData = () => {
         const token = localStorage.getItem('token');
         if (!token) return;
 
-        // 친구 목록 & 블로그 상태 확인
+        // 친구 목록 불러오기
         axios.get(`${import.meta.env.VITE_API_URL}/friends`, {
             headers: { Authorization: `Bearer ${token}` }
         }).then(res => setFriendsList(res.data)).catch(e => console.error(e));
 
+        // 받은 친구 요청 불러오기
+        axios.get(`${import.meta.env.VITE_API_URL}/friends/pending`, {
+            headers: { Authorization: `Bearer ${token}` }
+        }).then(res => setPendingRequests(res.data)).catch(e => console.error(e));
+
+        // 블로그 상태 확인
         axios.get(`${import.meta.env.VITE_API_URL}/blog/check`, {
             headers: { Authorization: `Bearer ${token}` }
         }).then(res => setHasBlog(res.data.exists)).catch(e => setHasBlog(false));
+    };
 
+    useEffect(() => {
+        loadFriendData();
     }, []);
 
     // 메시지가 추가될 때마다 아래로 스크롤
@@ -69,6 +79,38 @@ const LeftSidePanel = () => {
                 // 실패 시 롤백 로직이 필요하지만 간단하게 에러 로그만
             });
         }
+    };
+
+    // 친구 요청 수락
+    const handleAcceptRequest = (friendshipId) => {
+        const token = localStorage.getItem('token');
+        axios.put(`${import.meta.env.VITE_API_URL}/friends/${friendshipId}/accept`, {}, {
+            headers: { Authorization: `Bearer ${token}` }
+        })
+            .then(() => {
+                alert("친구 요청을 수락했습니다!");
+                loadFriendData(); // 친구 목록 및 요청 목록 새로고침
+            })
+            .catch(err => {
+                console.error("친구 수락 에러:", err);
+                alert("친구 수락 실패: " + (err.response?.data?.detail || "알 수 없는 오류"));
+            });
+    };
+
+    // 친구 요청 거절
+    const handleRejectRequest = (friendshipId) => {
+        const token = localStorage.getItem('token');
+        axios.delete(`${import.meta.env.VITE_API_URL}/friends/${friendshipId}/reject`, {
+            headers: { Authorization: `Bearer ${token}` }
+        })
+            .then(() => {
+                alert("친구 요청을 거절했습니다.");
+                loadFriendData(); // 요청 목록 새로고침
+            })
+            .catch(err => {
+                console.error("친구 거절 에러:", err);
+                alert("친구 거절 실패: " + (err.response?.data?.detail || "알 수 없는 오류"));
+            });
     };
 
     return (
@@ -202,10 +244,42 @@ const LeftSidePanel = () => {
                                         </div>
                                     )}
 
-                                    <p className="text-xs text-gray-400 mt-2 text-center">
-                                        백엔드 merge 후 사용 가능
-                                    </p>
                                 </div>
+
+                                {/* Pending Friend Requests Section */}
+                                {pendingRequests.length > 0 && (
+                                    <div className="pb-3 border-b-2 border-gray-200">
+                                        <h4 className="text-xs font-bold text-gray-600 uppercase mb-3 tracking-wide">📬 받은 친구 요청</h4>
+                                        <div className="space-y-2">
+                                            {pendingRequests.map((request) => (
+                                                <div key={request.friendship_id} className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                                                    <div className="flex items-center justify-between mb-2">
+                                                        <span className="font-bold text-sm text-gray-800">
+                                                            {request.requester_username}
+                                                        </span>
+                                                        <span className="text-xs text-gray-500">
+                                                            {new Date(request.created_at).toLocaleDateString()}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex space-x-2">
+                                                        <button
+                                                            onClick={() => handleAcceptRequest(request.friendship_id)}
+                                                            className="flex-1 py-2 px-3 bg-green-500 text-white text-sm font-bold rounded-lg hover:bg-green-600 transition-colors"
+                                                        >
+                                                            ✅ 수락
+                                                        </button>
+                                                        <button
+                                                            onClick={() => handleRejectRequest(request.friendship_id)}
+                                                            className="flex-1 py-2 px-3 bg-red-500 text-white text-sm font-bold rounded-lg hover:bg-red-600 transition-colors"
+                                                        >
+                                                            ❌ 거절
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
 
                                 {/* Friends List */}
                                 <div>
