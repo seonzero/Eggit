@@ -50,6 +50,7 @@ def read_my_avatar(
         exp=avatar.exp,
         growth_stage=avatar.growth_stage,
         avatar_name=avatar.meta.name,
+        match_type=avatar.meta.match_type,
     )
 
 # 경험치 수동 지급 API (이게 Integration!)

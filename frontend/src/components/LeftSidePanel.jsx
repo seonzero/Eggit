@@ -14,6 +14,7 @@ const LeftSidePanel = () => {
     const [activeChat, setActiveChat] = useState(null);
     const [friendsList, setFriendsList] = useState([]);
     const [messages, setMessages] = useState([]);
+    const [showAddFriend, setShowAddFriend] = useState(false); // 친구 추가 입력창 표시 여부
     const messagesEndRef = useRef(null);
 
     useEffect(() => {
@@ -131,45 +132,131 @@ const LeftSidePanel = () => {
                     </div>
                 </div>
 
-                {/* Content */}
-                <div className={`flex-1 flex flex-col min-h-0 transition-opacity duration-300 ${isMinimized ? 'opacity-0 invisible' : 'opacity-100 visible'}`}>
-                    {!activeChat ? (
-                        <div className="flex-1 overflow-y-auto p-5 space-y-2">
-                            {friendsList.map((friend) => (
-                                <div key={friend.id} onClick={() => handleStartChat(friend)}
-                                    className="p-3 bg-gray-50 hover:bg-gray-100 rounded-lg cursor-pointer transition-colors flex items-center justify-between group">
-                                    <div className="flex items-center space-x-2">
-                                        <div className={`w-2 h-2 rounded-full ${friend.status === 'online' ? 'bg-green-500' : 'bg-gray-300'}`}></div>
-                                        <span className="font-medium text-sm">{friend.username}</span>
-                                    </div>
-                                    <MessageSquare size={16} className="text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <>
-                            <div className="flex-1 overflow-y-auto p-5 space-y-2 pr-2">
-                                {messages.map((msg) => (
-                                    <div key={msg.id} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
-                                        <div className={`max-w-[70%] px-3 py-2 rounded-lg text-sm ${msg.sender === 'me' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-800'}`}>
-                                            {msg.text}
+                {/* Content - Always render friend list when not in chat */}
+                {!isMinimized && (
+                    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+                        {!activeChat ? (
+                            /* Friend List View */
+                            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                                {/* Friend Requests Section */}
+                                <div className="pb-3 border-b-2 border-gray-200">
+                                    <h4 className="text-xs font-bold text-gray-600 uppercase mb-3 tracking-wide">👥 친구 관리</h4>
+
+                                    {!showAddFriend ? (
+                                        // 친구 추가 버튼
+                                        <button
+                                            onClick={() => setShowAddFriend(true)}
+                                            className="w-full py-3 px-4 bg-blue-500 text-white text-sm font-bold rounded-lg hover:bg-blue-600 active:bg-blue-700 transition-colors shadow-sm"
+                                        >
+                                            ➕ 친구 추가
+                                        </button>
+                                    ) : (
+                                        // 친구 추가 입력 폼
+                                        <div className="space-y-2 animate-fade-in">
+                                            <form
+                                                onSubmit={(e) => {
+                                                    e.preventDefault();
+                                                    const username = e.target.username.value.trim();
+                                                    if (username) {
+                                                        const token = localStorage.getItem('token');
+                                                        axios.post(`${import.meta.env.VITE_API_URL}/friends/request/${username}`, {}, {
+                                                            headers: { Authorization: `Bearer ${token}` }
+                                                        })
+                                                            .then(() => {
+                                                                alert("친구 요청을 보냈습니다!");
+                                                                setShowAddFriend(false);
+                                                                e.target.reset();
+                                                            })
+                                                            .catch(err => {
+                                                                console.error("친구 요청 에러:", err);
+                                                                alert("친구 요청 실패: " + (err.response?.data?.detail || "백엔드 API 미구현"));
+                                                            });
+                                                    }
+                                                }}
+                                                className="space-y-2"
+                                            >
+                                                <input
+                                                    type="text"
+                                                    name="username"
+                                                    placeholder="사용자 이름 입력..."
+                                                    autoFocus
+                                                    className="w-full px-3 py-2 border-2 border-blue-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                                />
+                                                <div className="flex space-x-2">
+                                                    <button
+                                                        type="submit"
+                                                        className="flex-1 py-2 px-3 bg-blue-500 text-white text-sm font-bold rounded-lg hover:bg-blue-600 transition-colors"
+                                                    >
+                                                        보내기
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setShowAddFriend(false)}
+                                                        className="flex-1 py-2 px-3 bg-gray-200 text-gray-700 text-sm font-bold rounded-lg hover:bg-gray-300 transition-colors"
+                                                    >
+                                                        취소
+                                                    </button>
+                                                </div>
+                                            </form>
                                         </div>
-                                    </div>
-                                ))}
-                                <div ref={messagesEndRef} />
+                                    )}
+
+                                    <p className="text-xs text-gray-400 mt-2 text-center">
+                                        백엔드 merge 후 사용 가능
+                                    </p>
+                                </div>
+
+                                {/* Friends List */}
+                                <div>
+                                    <h4 className="text-xs font-bold text-gray-600 uppercase mb-3 tracking-wide">💬 친구 목록</h4>
+                                    {friendsList.length === 0 ? (
+                                        <div className="text-center text-gray-400 text-sm py-8 bg-gray-50 rounded-lg border-2 border-dashed border-gray-200">
+                                            <div className="text-3xl mb-2">👋</div>
+                                            <div>아직 친구가 없습니다</div>
+                                            <div className="text-xs mt-1">위 버튼으로 친구를 추가해보세요!</div>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            {friendsList.map((friend) => (
+                                                <div key={friend.id} onClick={() => handleStartChat(friend)}
+                                                    className="p-3 bg-gray-50 hover:bg-gray-100 rounded-lg cursor-pointer transition-colors flex items-center justify-between group">
+                                                    <div className="flex items-center space-x-2">
+                                                        <div className={`w-2 h-2 rounded-full ${friend.status === 'online' ? 'bg-green-500' : 'bg-gray-300'}`}></div>
+                                                        <span className="font-medium text-sm">{friend.username}</span>
+                                                    </div>
+                                                    <MessageSquare size={16} className="text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
-                            <div className="p-5 pt-0 mt-auto">
-                                <form onSubmit={handleSendMessage} className="flex space-x-2">
-                                    <input name="msgInput" placeholder="메시지 입력..."
-                                        className="flex-1 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                                    <button type="submit" className="p-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">
-                                        <Send size={18} />
-                                    </button>
-                                </form>
-                            </div>
-                        </>
-                    )}
-                </div>
+                        ) : (
+                            /* Chat View */
+                            <>
+                                <div className="flex-1 overflow-y-auto p-5 space-y-2 pr-2">
+                                    {messages.map((msg) => (
+                                        <div key={msg.id} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
+                                            <div className={`max-w-[70%] px-3 py-2 rounded-lg text-sm ${msg.sender === 'me' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-800'}`}>
+                                                {msg.text}
+                                            </div>
+                                        </div>
+                                    ))}
+                                    <div ref={messagesEndRef} />
+                                </div>
+                                <div className="p-5 pt-0 mt-auto">
+                                    <form onSubmit={handleSendMessage} className="flex space-x-2">
+                                        <input name="msgInput" placeholder="메시지 입력..."
+                                            className="flex-1 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                                        <button type="submit" className="p-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">
+                                            <Send size={18} />
+                                        </button>
+                                    </form>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                )}
             </div>
         </div>
     );
