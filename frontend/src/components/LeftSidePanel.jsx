@@ -19,7 +19,7 @@ const LeftSidePanel = () => {
     const messagesEndRef = useRef(null);
 
     const loadFriendData = () => {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('access_token');
         if (!token) return;
 
         // 친구 목록 불러오기
@@ -50,7 +50,7 @@ const LeftSidePanel = () => {
     const handleStartChat = (friend) => {
         setActiveChat(friend);
         setIsMinimized(false);
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('access_token');
 
         // 채팅 내역 불러오기
         axios.get(`${import.meta.env.VITE_API_URL}/chat/${friend.id}/messages`, {
@@ -62,7 +62,7 @@ const LeftSidePanel = () => {
         e.preventDefault();
         const input = e.target.elements.msgInput;
         const text = input.value.trim();
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('access_token');
 
         if (text && activeChat) {
             // 낙관적 업데이트 (Optimistic Update)
@@ -83,7 +83,7 @@ const LeftSidePanel = () => {
 
     // 친구 요청 수락
     const handleAcceptRequest = (friendshipId) => {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('access_token');
         axios.put(`${import.meta.env.VITE_API_URL}/friends/${friendshipId}/accept`, {}, {
             headers: { Authorization: `Bearer ${token}` }
         })
@@ -99,7 +99,7 @@ const LeftSidePanel = () => {
 
     // 친구 요청 거절
     const handleRejectRequest = (friendshipId) => {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('access_token');
         axios.delete(`${import.meta.env.VITE_API_URL}/friends/${friendshipId}/reject`, {
             headers: { Authorization: `Bearer ${token}` }
         })
@@ -200,7 +200,7 @@ const LeftSidePanel = () => {
                                                     e.preventDefault();
                                                     const username = e.target.username.value.trim();
                                                     if (username) {
-                                                        const token = localStorage.getItem('token');
+                                                        const token = localStorage.getItem('access_token');
                                                         axios.post(`${import.meta.env.VITE_API_URL}/friends/request`,
                                                             { target_username: username },
                                                             { headers: { Authorization: `Bearer ${token}` } }

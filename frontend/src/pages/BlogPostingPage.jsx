@@ -17,7 +17,7 @@ export default function BlogPostingPage() {
 
     const handleGenerateContent = (prompt) => {
         // 백엔드 AI API 호출
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('access_token');
         // axios.post(`${import.meta.env.VITE_API_URL}/ai/generate`, { ... })
         console.log('Generating content with AI...', { aiPromptTemplate, userPrompt: prompt || userPrompt });
         // NOTE: 실제 AI API는 비용 문제로 구현이 지연될 수 있음. 일단은 로그만 남김.

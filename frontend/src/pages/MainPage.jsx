@@ -17,7 +17,7 @@ const MainPage = () => {
     const { setUser } = useUserStore();
 
     useEffect(() => {
-        const token = localStorage.getItem("token");
+        const token = localStorage.getItem("access_token");
 
         // 1. 토큰 없으면 로그인 페이지로
         if (!token) {
@@ -32,7 +32,7 @@ const MainPage = () => {
             setUser(res.data);
         }).catch((err) => {
             console.error("사용자 정보 로드 실패:", err);
-            localStorage.removeItem("token");
+            localStorage.removeItem("access_token");
             navigate("/login", { replace: true });
         });
     }, [navigate, setUser]);

@@ -112,7 +112,7 @@ const DeveloperTest = () => {
         const result = resultData[resultCode];
 
         try {
-            const token = localStorage.getItem("token");
+            const token = localStorage.getItem("access_token");
             if (!token) {
                 alert("로그인 정보가 없습니다. 다시 로그인해주세요.");
                 navigate("/login");

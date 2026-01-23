@@ -13,7 +13,7 @@ export default function PostingSettings({
     const [commits, setCommits] = useState([]);
 
     useEffect(() => {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('access_token');
         if (!token) return;
 
         // 백엔드 API 연동 - 레포지토리 목록
@@ -26,7 +26,7 @@ export default function PostingSettings({
 
     useEffect(() => {
         if (!repository || !filterPeriod) return;
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('access_token');
 
         // 백엔드 API 연동 - 커밋 히스토리
         axios.get(`${import.meta.env.VITE_API_URL}/commits`, {
