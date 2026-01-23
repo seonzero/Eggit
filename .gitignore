@@ -99,7 +99,19 @@ htmlcov/
 .idea/
 
 # --------------------------------------------------------------------
-# 7. Docker (Optional)
+# 7. Frontend (Node.js / React)
+# --------------------------------------------------------------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+dist/
+build/
+.eslintcache
+
+# --------------------------------------------------------------------
+# 8. Docker (Optional)
 # --------------------------------------------------------------------
 # 로컬 오버라이드 설정은 개인별로 다를 수 있으므로 제외
 docker-compose.override.yml
