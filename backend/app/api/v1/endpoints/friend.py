@@ -166,3 +166,29 @@ def get_pending_requests(
             ))
     
     return result
+
+
+# 친구 삭제 (DELETE /api/v1/friends/{friend_user_id})
+@router.delete("/{friend_user_id}")
+def delete_friend(
+    friend_user_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+):
+    # 1. 친구 관계 조회 (양방향 확인)
+    friendship = db.query(Friendship).filter(
+        Friendship.status == FriendStatus.ACCEPTED,
+        or_(
+            (Friendship.requester_id == current_user.id) & (Friendship.addressee_id == friend_user_id),
+            (Friendship.requester_id == friend_user_id) & (Friendship.addressee_id == current_user.id)
+        )
+    ).first()
+    
+    if not friendship:
+        raise HTTPException(status_code=404, detail="친구 관계를 찾을 수 없습니다.")
+    
+    # 2. 친구 관계 삭제
+    db.delete(friendship)
+    db.commit()
+    
+    return {"message": "친구가 삭제되었습니다."}
