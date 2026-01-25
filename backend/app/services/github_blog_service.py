@@ -3,9 +3,8 @@ import shutil
 import subprocess
 import uuid
 import requests
-import yaml
 import logging
-from typing import Dict, Optional, Any
+from typing import Dict, Optional
 
 CHIRPY_TEMPLATE_PATH = "./templates/eggit_blog_theme"
 DOCS_TEMPLATE_PATH = "./templates/eggit_docs_theme"
@@ -21,163 +20,124 @@ logger.propagate = False
 
 
 class BlogDeployService:
+    """블로그 배포 서비스 - Chirpy & Just-the-Docs"""
+    
     def __init__(self, user_token: str):
         self.user_token = user_token
 
-    def _run_cmd(self, cmd: str, cwd: str) -> str:
-        """명령어 실행"""
-        result = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=120)
+    def _run_git(self, cmd: str, cwd: str) -> str:
+        """Git 명령 실행"""
+        result = subprocess.run(
+            cmd, 
+            shell=True, 
+            cwd=cwd, 
+            capture_output=True, 
+            text=True, 
+            timeout=120
+        )
         if result.returncode != 0:
-            raise Exception(f"Command failed: {result.stderr}")
+            raise Exception(f"Git command failed: {result.stderr}")
         return result.stdout
 
-    def _make_scss(self, settings: dict) -> str:
-        """SCSS 파일 내용 생성 - 템플릿 없이 직접 하드코딩"""
+    def _generate_scss(self, settings: dict) -> str:
+        """SCSS 내용 생성"""
         
-        # settings가 Pydantic 모델이면 dict로 변환
+        # Pydantic 모델 → dict 변환
         if hasattr(settings, 'dict'):
             settings = settings.dict()
-        elif hasattr(settings, '__dict__'):
-            settings = settings.__dict__
         
-        # 값 추출 (기본값 설정)
-        main_bg = settings.get('main_bg') or '#ffffff'
-        sidebar_bg = settings.get('sidebar_bg') or '#f5f6fa'  
-        accent = settings.get('sidebar_active_color') or '#7253ed'
-        font_url = settings.get('font_import_url') or ''
-        font_family = settings.get('font_family_base') or ''
+        # 값 추출
+        main_bg = settings.get('main_bg', '#ffffff')
+        sidebar_bg = settings.get('sidebar_bg', '#f5f6fa')
+        accent = settings.get('sidebar_active_color', '#7253ed')
+        font_url = settings.get('font_import_url', '')
+        font_family = settings.get('font_family_base', '')
         
-        # SCSS 직접 생성
-        lines = [
+        # SCSS 생성
+        scss = [
             "/* Eggit Custom Color Scheme */",
             ""
         ]
         
         if font_url:
-            lines.append(f"@import url('{font_url}');")
-            lines.append("")
+            scss.append(f"@import url('{font_url}');")
+            scss.append("")
         
         if font_family:
-            lines.append(f"$base-font-family: {font_family}, -apple-system, sans-serif;")
+            scss.append(f"$base-font: {font_family}, sans-serif;")
+            scss.append("")
         
-        lines.extend([
-            "",
-            f"$body-background: {main_bg};",
-            f"$sidebar-background: {sidebar_bg};",
-            f"$link-color: {accent};",
+        scss.extend([
+            f"$body-bg: {main_bg};",
+            f"$sidebar-bg: {sidebar_bg};",
+            f"$accent: {accent};",
             "",
             ":root {",
             f"  --main-bg: {main_bg};",
             f"  --sidebar-bg: {sidebar_bg};",
             f"  --accent: {accent};",
             "}",
-            "",
-            "body {",
-            f"  background-color: {main_bg};",
-            "}",
-            "",
-            ".sidebar {",
-            f"  background-color: {sidebar_bg};",
-            "}",
-            "",
-            "a:hover, .active {",
-            f"  color: {accent};",
-            "}",
             ""
         ])
         
-        return "\n".join(lines)
+        return "\n".join(scss)
 
-    def _write_scss(self, work_dir: str, scss_content: str) -> str:
+    def _write_scss_file(self, work_dir: str, scss_content: str):
         """SCSS 파일 작성"""
+        scss_path = os.path.join(work_dir, '_sass', 'color_schemes', 'eggit_custom.scss')
+        os.makedirs(os.path.dirname(scss_path), exist_ok=True)
         
-        # 경로 생성
-        scss_dir = os.path.join(work_dir, '_sass', 'color_schemes')
-        os.makedirs(scss_dir, exist_ok=True)
-        
-        scss_file = os.path.join(scss_dir, 'eggit_custom.scss')
-        
-        # 파일 쓰기
-        with open(scss_file, 'w', encoding='utf-8') as f:
+        with open(scss_path, 'w', encoding='utf-8') as f:
             f.write(scss_content)
         
-        # 검증
-        size = os.path.getsize(scss_file)
-        logger.info(f"SCSS 작성: {scss_file} ({size} bytes)")
-        
-        if size == 0:
-            raise Exception("SCSS 파일 크기가 0!")
-        
-        return scss_file
+        logger.info(f"✅ SCSS 생성: {len(scss_content)} bytes")
 
-    def _update_config(self, work_dir: str, replacements: dict):
+    def _update_config(self, config_path: str, replacements: dict):
         """_config.yml 업데이트"""
-        config_file = os.path.join(work_dir, '_config.yml')
-        
-        with open(config_file, 'r', encoding='utf-8') as f:
+        with open(config_path, 'r', encoding='utf-8') as f:
             content = f.read()
         
         for key, value in replacements.items():
             content = content.replace(key, str(value or ''))
         
-        with open(config_file, 'w', encoding='utf-8') as f:
+        with open(config_path, 'w', encoding='utf-8') as f:
             f.write(content)
 
-    def _add_color_scheme_to_config(self, work_dir: str):
-        """_config.yml에 color_scheme 추가"""
-        config_file = os.path.join(work_dir, '_config.yml')
-        
-        with open(config_file, 'r', encoding='utf-8') as f:
+    def _set_color_scheme(self, config_path: str, scheme_name: str):
+        """_config.yml에 color_scheme 설정"""
+        with open(config_path, 'r', encoding='utf-8') as f:
             lines = f.readlines()
         
-        # color_scheme 라인 찾기
         new_lines = []
         found = False
+        
         for line in lines:
             if line.strip().startswith('color_scheme:'):
-                new_lines.append('color_scheme: eggit_custom\n')
+                new_lines.append(f'color_scheme: {scheme_name}\n')
                 found = True
             else:
                 new_lines.append(line)
         
         if not found:
-            new_lines.append('\ncolor_scheme: eggit_custom\n')
+            new_lines.append(f'\ncolor_scheme: {scheme_name}\n')
         
-        with open(config_file, 'w', encoding='utf-8') as f:
+        with open(config_path, 'w', encoding='utf-8') as f:
             f.writelines(new_lines)
 
-    def _git_push(self, work_dir: str, repo_url: str, branch: str):
-        """Git commit & push"""
+    def _git_deploy(self, work_dir: str, repo_url: str, branch: str):
+        """Git 초기화, 커밋, 푸시"""
+        self._run_git("git init", work_dir)
+        self._run_git(f"git checkout -b {branch}", work_dir)
+        self._run_git("git config user.name 'Eggit Bot'", work_dir)
+        self._run_git("git config user.email 'bot@eggit.io'", work_dir)
+        self._run_git("git add -A", work_dir)
+        self._run_git("git commit -m 'Deploy by Eggit'", work_dir)
+        self._run_git(f"git remote add origin {repo_url}", work_dir)
+        self._run_git(f"git push origin {branch} --force", work_dir)
         
-        self._run_cmd("git init", work_dir)
-        self._run_cmd(f"git checkout -b {branch}", work_dir)
-        self._run_cmd("git config user.name 'Eggit Bot'", work_dir)
-        self._run_cmd("git config user.email 'bot@eggit.io'", work_dir)
-        self._run_cmd("git add -A", work_dir)
-        
-        # 커밋 전 확인
-        status = self._run_cmd("git status --short", work_dir)
-        logger.info(f"Git status:\n{status}")
-        
-        self._run_cmd("git commit -m 'Deploy'", work_dir)
-        
-        # 커밋 후 확인
-        files = self._run_cmd("git ls-tree -r HEAD --name-only", work_dir)
-        
-        if 'eggit_custom.scss' in files:
-            logger.info("✅ SCSS 파일이 커밋됨")
-            # 내용 확인
-            content = self._run_cmd("git show HEAD:_sass/color_schemes/eggit_custom.scss", work_dir)
-            logger.info(f"커밋된 SCSS: {len(content)} bytes")
-            if len(content) == 0:
-                raise Exception("❌ 커밋된 SCSS가 비어있음!")
-        else:
-            raise Exception("❌ SCSS 파일이 커밋 안됨!")
-        
-        self._run_cmd(f"git remote add origin {repo_url}", work_dir)
-        self._run_cmd(f"git push origin {branch} --force", work_dir)
+        logger.info("✅ Git push 완료")
 
-    def _enable_pages(self, owner: str, repo: str, branch: str, build_type: str):
+    def _enable_github_pages(self, owner: str, repo: str, branch: str, build_type: str):
         """GitHub Pages 활성화"""
         url = f"https://api.github.com/repos/{owner}/{repo}/pages"
         headers = {
@@ -186,32 +146,49 @@ class BlogDeployService:
             "X-GitHub-Api-Version": "2022-11-28"
         }
         
-        payload = {"build_type": "workflow"} if build_type == "workflow" else {"source": {"branch": branch, "path": "/"}}
+        payload = (
+            {"build_type": "workflow"} if build_type == "workflow" 
+            else {"source": {"branch": branch, "path": "/"}}
+        )
         
         try:
             res = requests.post(url, headers=headers, json=payload)
-            if res.status_code == 409:
+            if res.status_code == 409:  # 이미 존재
                 requests.put(url, headers=headers, json=payload)
+            logger.info("✅ GitHub Pages 활성화")
         except Exception as e:
-            logger.warning(f"Pages: {e}")
+            logger.warning(f"Pages 설정 실패: {e}")
+
+    # =================================================================
+    # Public 메서드
+    # =================================================================
 
     def deploy_chirpy_blog(self, repo_name: str, user_info: dict):
-        """Chirpy 블로그 배포"""
-        work_dir = None
+        """
+        Chirpy 기술 블로그 배포
+        
+        Args:
+            repo_name: 레포지토리 이름 (예: 'username.github.io')
+            user_info: {
+                'github_username': str,
+                'blog_title': str,
+                'blog_tagline': str,
+                'description': str,
+                'author_name': str,
+                'author_email': str
+            }
+        """
+        work_dir = f"/tmp/eggit_{uuid.uuid4()}"
+        
         try:
-            work_dir = f"/tmp/eggit_{uuid.uuid4()}"
-            os.makedirs(work_dir, exist_ok=True)
+            logger.info(f"🚀 Chirpy 배포 시작: {repo_name}")
             
-            # 템플릿 복사
-            template = os.path.abspath(CHIRPY_TEMPLATE_PATH)
-            shutil.copytree(template, work_dir, dirs_exist_ok=True)
+            # 1. 템플릿 복사
+            template_path = os.path.abspath(CHIRPY_TEMPLATE_PATH)
+            shutil.copytree(template_path, work_dir)
             
-            # .gitignore 삭제
-            for root, dirs, files in os.walk(work_dir):
-                if '.gitignore' in files:
-                    os.remove(os.path.join(root, '.gitignore'))
-            
-            # Config 업데이트
+            # 2. Config 업데이트
+            config_path = os.path.join(work_dir, '_config.yml')
             replacements = {
                 '__BLOG_TITLE__': user_info.get('blog_title', ''),
                 '__BLOG_TAGLINE__': user_info.get('blog_tagline', ''),
@@ -220,67 +197,76 @@ class BlogDeployService:
                 '__AUTHOR_NAME__': user_info.get('author_name', user_info['github_username']),
                 '__AUTHOR_EMAIL__': user_info.get('author_email', ''),
             }
-            self._update_config(work_dir, replacements)
+            self._update_config(config_path, replacements)
             
-            # Git push
+            # 3. Git 배포
             repo_url = f"https://{self.user_token}@github.com/{user_info['github_username']}/{repo_name}.git"
-            self._git_push(work_dir, repo_url, 'main')
-            self._enable_pages(user_info['github_username'], repo_name, 'main', 'workflow')
+            self._git_deploy(work_dir, repo_url, 'main')
             
-            logger.info("🎉 Chirpy 완료")
+            # 4. GitHub Pages 활성화
+            self._enable_github_pages(user_info['github_username'], repo_name, 'main', 'workflow')
+            
+            logger.info("🎉 Chirpy 배포 완료")
             
         finally:
-            if work_dir and os.path.exists(work_dir):
+            if os.path.exists(work_dir):
                 shutil.rmtree(work_dir, ignore_errors=True)
 
     def deploy_docs_site(self, target_repo_full_name: str, project_info: dict):
-        """Docs 사이트 배포"""
+        """
+        Just-the-Docs 문서 사이트 배포
+        
+        Args:
+            target_repo_full_name: "owner/repo" 형식
+            project_info: {
+                'project_name': str,
+                'description': str,
+                'theme_settings': dict (optional) - {
+                    'main_bg': str,
+                    'sidebar_bg': str,
+                    'sidebar_active_color': str,
+                    'font_import_url': str,
+                    'font_family_base': str
+                }
+            }
+        """
         owner, repo = target_repo_full_name.split('/')
-        work_dir = None
+        work_dir = f"/tmp/eggit_{uuid.uuid4()}"
         
         try:
-            work_dir = f"/tmp/eggit_{uuid.uuid4()}"
-            os.makedirs(work_dir, exist_ok=True)
+            logger.info(f"🚀 Docs 배포 시작: {target_repo_full_name}")
             
-            # 템플릿 복사
-            template = os.path.abspath(DOCS_TEMPLATE_PATH)
-            shutil.copytree(template, work_dir, dirs_exist_ok=True)
+            # 1. 템플릿 복사
+            template_path = os.path.abspath(DOCS_TEMPLATE_PATH)
+            shutil.copytree(template_path, work_dir)
             
-            # .gitignore 완전 삭제
-            for root, dirs, files in os.walk(work_dir):
-                if '.gitignore' in files:
-                    os.remove(os.path.join(root, '.gitignore'))
-            
-            # Config 업데이트
+            # 2. Config 업데이트
+            config_path = os.path.join(work_dir, '_config.yml')
             replacements = {
                 '__DOCS_TITLE__': project_info.get('project_name', repo),
                 '__DOCS_DESCRIPTION__': project_info.get('description', 'Documentation'),
                 '__GITHUB_USERNAME__': owner,
                 '__REPO_NAME__': repo,
             }
-            self._update_config(work_dir, replacements)
+            self._update_config(config_path, replacements)
             
-            # SCSS 생성 (theme_settings가 있으면)
+            # 3. 테마 설정 (있는 경우만)
             if project_info.get('theme_settings'):
-                logger.info("테마 설정 발견")
+                logger.info("🎨 커스텀 테마 적용")
                 
-                # SCSS 내용 생성
-                scss_content = self._make_scss(project_info['theme_settings'])
-                logger.info(f"SCSS 생성: {len(scss_content)} bytes")
-                
-                # SCSS 파일 쓰기
-                self._write_scss(work_dir, scss_content)
-                
-                # Config에 color_scheme 추가
-                self._add_color_scheme_to_config(work_dir)
+                scss_content = self._generate_scss(project_info['theme_settings'])
+                self._write_scss_file(work_dir, scss_content)
+                self._set_color_scheme(config_path, 'eggit_custom')
             
-            # Git push
+            # 4. Git 배포
             repo_url = f"https://{self.user_token}@github.com/{target_repo_full_name}.git"
-            self._git_push(work_dir, repo_url, 'gh-pages')
-            self._enable_pages(owner, repo, 'gh-pages', 'legacy')
+            self._git_deploy(work_dir, repo_url, 'gh-pages')
             
-            logger.info("🎉 Docs 완료")
+            # 5. GitHub Pages 활성화
+            self._enable_github_pages(owner, repo, 'gh-pages', 'legacy')
+            
+            logger.info("🎉 Docs 배포 완료")
             
         finally:
-            if work_dir and os.path.exists(work_dir):
+            if os.path.exists(work_dir):
                 shutil.rmtree(work_dir, ignore_errors=True)
