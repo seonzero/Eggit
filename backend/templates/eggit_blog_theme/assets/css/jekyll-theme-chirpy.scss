@@ -9,3 +9,59 @@
 ';
 
 /* append your custom style below */
+/* 1. 웹폰트 Import (사용자가 URL을 입력했을 경우에만) */
+{% if site.user_custom_theme.font_import_url %}
+  @import url('{{ site.user_custom_theme.font_import_url }}');
+{% endif %}
+
+
+/* 2. CSS 변수 오버라이딩 */
+/* :root와 다크모드 선택자 모두에 적용하여 강제로 사용자 스타일 유지 */
+:root, html[data-mode="dark"] {
+
+  /* --- [폰트] --- */
+  {% if site.user_custom_theme.font_family_base %}
+    /* Chirpy의 기본 산세리프 폰트 변수를 덮어씁니다 */
+    --font-family-sans: {{ site.user_custom_theme.font_family_base }};
+    /* 본문과 제목 모두에 적용 */
+    --font-family-heading: var(--font-family-sans); 
+  {% endif %}
+
+
+  /* --- [메인 영역] --- */
+  {% if site.user_custom_theme.main_bg %}
+    --body-bg: {{ site.user_custom_theme.main_bg }};
+    --card-bg: {{ site.user_custom_theme.main_bg }}; /* 카드 배경도 통일 */
+  {% endif %}
+
+  {% if site.user_custom_theme.text_color %}
+    --text-color: {{ site.user_custom_theme.text_color }};
+  {% endif %}
+
+  {% if site.user_custom_theme.heading_color %}
+    --heading-color: {{ site.user_custom_theme.heading_color }};
+    --text-bold-color: {{ site.user_custom_theme.heading_color }}; /* 굵은 글씨도 제목색 따름 */
+  {% endif %}
+  
+  {% if site.user_custom_theme.link_color %}
+    --link-color: {{ site.user_custom_theme.link_color }};
+  {% endif %}
+
+
+  /* --- [사이드바 영역] --- */
+  {% if site.user_custom_theme.sidebar_bg %}
+    --sidebar-bg: {{ site.user_custom_theme.sidebar_bg }};
+    --topbar-wrapper-bg: {{ site.user_custom_theme.sidebar_bg }};
+    --search-wrapper-bg: {{ site.user_custom_theme.sidebar_bg }};
+  {% endif %}
+
+  {% if site.user_custom_theme.sidebar_text %}
+    --sidebar-text: {{ site.user_custom_theme.sidebar_text }};
+    --nav-cursor-color: {{ site.user_custom_theme.sidebar_text }}; /* 호버 시 커서 색상 */
+  {% endif %}
+
+  {% if site.user_custom_theme.sidebar_active_color %}
+    --sidebar-active-color: {{ site.user_custom_theme.sidebar_active_color }};
+  {% endif %}
+  
+}

@@ -9,36 +9,37 @@ theme: jekyll-theme-chirpy
 lang: en
 
 # Change to your timezone › https://zones.arilyn.cc
-timezone: Asia/Shanghai
+timezone: Asia/Seoul
 
 # jekyll-seo-tag settings › https://github.com/jekyll/jekyll-seo-tag/blob/master/docs/usage.md
 # ↓ --------------------------
 
-title: __BLOG_TITLE__ # the main title
+title: __BLOG_TITLE__       # Pydantic: blog_title
 
-tagline: __BLOG_TAGLINE__ # it will display as the subtitle
+tagline: __BLOG_TAGLINE__   # Pydantic: blog_tagline
 
-description: >- # used by seo meta and the atom feed
-  __DESCRIPTION__
+description: >-             # Pydantic: description SEO
+  __BLOG_DESCRIPTION__
 
 # Fill in the protocol & hostname for your site.
 # E.g. 'https://username.github.io', note that it does not end with a '/'.
-url: "https://__GITHUB_USERNAME__.github.io"
+
+url: "https://__GITHUB_USERNAME__.github.io" # Pydantic: github_username
 
 github:
-  username: __GITHUB_USERNAME__ # change to your GitHub username
+  username: __GITHUB_USERNAME__ # Pydantic: github_username
 
 
 social:
   # Change to your full name.
   # It will be displayed as the default author of the posts and the copyright owner in the Footer
-  name: your_full_name
-  email: example@domain.com # change to your email address
+  name: __AUTHOR_NAME__     # Pydantic: author_name
+  email: __AUTHOR_EMAIL__   # Pydantic: author_email
   fediverse_handle: # fill in your fediverse handle. E.g. "@username@domain.com"
   links:
     # The first element serves as the copyright owner's link
-    - https://twitter.com/username # change to your Twitter homepage
-    - https://github.com/username # change to your GitHub homepage
+    # - https://twitter.com/username # change to your Twitter homepage
+    - https://github.com/__GITHUB_USERNAME__
     # Uncomment below to add more social links
     # - https://www.facebook.com/username
     # - https://www.linkedin.com/in/username
@@ -94,10 +95,10 @@ theme_mode: # [light | dark]
 # will be added to all media resources (site avatar, posts' images, audio and video files) paths starting with '/'
 #
 # e.g. 'https://cdn.com'
-cdn: "https://chirpy-img.netlify.app"
+# cdn: ""
 
 # the avatar on sidebar, support local or CORS resources
-avatar: "/commons/avatar.jpg"
+avatar: "/assets/img/avatar.png"
 
 # The URL of the site-wide social preview image used in SEO `og:image` meta tag.
 # It can be overridden by a customized `page.image` in front matter.
@@ -223,3 +224,21 @@ jekyll-archives:
   permalinks:
     tag: /tags/:name/
     category: /categories/:name/
+
+# [TEST] 사용자 커스텀 테마 설정
+# 사용자 커스텀 테마 설정
+user_custom_theme:
+  # 폰트: 나눔고딕
+  font_import_url: "https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap"
+  font_family_base: "'Nanum Gothic', sans-serif"
+  
+  # [라이트 모드 전용 디자인]
+  # 메인: 아주 연한 파란색 배경
+  main_bg: "#f0f8ff"
+  text_color: "#333333"
+  heading_color: "#000000"
+  
+  # 사이드바: 짙은 남색 배경 + 흰색 글씨
+  sidebar_bg: "#2c3e50"
+  sidebar_text: "#ffffff"
+  sidebar_active_color: "#00d2d3"
