@@ -1,4 +1,4 @@
-from typing import List, Dict
+from typing import List, Dict, Set
 from fastapi import WebSocket
 from collections import defaultdict
 
@@ -8,6 +8,10 @@ class ConnectionManager:
         # 방(room) 별로 연결된 웹소켓들을 관리
         # Key: room_id (str), Value: List of (user_id, websocket) tuples
         self.rooms: Dict[str, List[tuple]] = defaultdict(list)
+        
+        # 사용자별 활성 연결 추적 (온라인 상태 확인용)
+        # Key: user_id (int), Value: Set of WebSocket connections
+        self.user_connections: Dict[int, Set[WebSocket]] = defaultdict(set)
 
     def get_room_id(self, user_id: int, friend_id: int) -> str:
         """두 유저 간의 고유한 room_id 생성 (항상 같은 ID가 되도록 정렬)"""
@@ -39,6 +43,30 @@ class ConnectionManager:
                 await websocket.send_text(message)
             except Exception as e:
                 print(f"Error sending message to user {uid}: {e}")
+    
+    # === 온라인 상태 추적 메서드 ===
+    
+    def add_user_connection(self, user_id: int, websocket: WebSocket):
+        """사용자의 WebSocket 연결 추가 (온라인 상태 추적)"""
+        self.user_connections[user_id].add(websocket)
+        print(f"User {user_id} connected. Total connections: {len(self.user_connections[user_id])}")
+    
+    def remove_user_connection(self, user_id: int, websocket: WebSocket):
+        """사용자의 WebSocket 연결 제거"""
+        if user_id in self.user_connections:
+            self.user_connections[user_id].discard(websocket)
+            # 연결이 모두 끊기면 사전에서 제거
+            if not self.user_connections[user_id]:
+                del self.user_connections[user_id]
+            print(f"User {user_id} disconnected. Remaining connections: {len(self.user_connections.get(user_id, []))}")
+    
+    def is_user_online(self, user_id: int) -> bool:
+        """사용자가 온라인 상태인지 확인"""
+        return user_id in self.user_connections and len(self.user_connections[user_id]) > 0
+    
+    def get_online_users(self) -> List[int]:
+        """현재 온라인 상태인 모든 사용자 ID 목록 반환"""
+        return list(self.user_connections.keys())
 
 
 manager = ConnectionManager()

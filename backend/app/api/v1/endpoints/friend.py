@@ -124,6 +124,9 @@ def get_friend_list(
         )
     ).all()
     
+    # ConnectionManager를 사용하여 온라인 상태 확인
+    from app.core.socket_manager import manager
+    
     friends = []
     for fs in friendships:
         # 상대방의 user_id 찾기
@@ -134,7 +137,8 @@ def get_friend_list(
             friends.append(FriendInfo(
                 user_id=friend_user.id,
                 username=friend_user.username,
-                nickname=getattr(friend_user, 'nickname', None)
+                nickname=getattr(friend_user, 'nickname', None),
+                is_online=manager.is_user_online(friend_user.id)  # 온라인 상태 확인
             ))
     
     return friends

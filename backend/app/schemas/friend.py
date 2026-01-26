@@ -22,6 +22,7 @@ class FriendInfo(BaseModel):
     user_id: int
     username: str
     nickname: Optional[str] = None
+    is_online: bool = False  # 온라인 상태 표시
     
     class Config:
         from_attributes = True

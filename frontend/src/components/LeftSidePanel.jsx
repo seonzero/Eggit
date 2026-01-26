@@ -18,7 +18,8 @@ const LeftSidePanel = () => {
     const [messages, setMessages] = useState([]);
     const [showAddFriend, setShowAddFriend] = useState(false); // 친구 추가 입력창 표시 여부
     const [editMode, setEditMode] = useState(false); // 친구 관리 편집 모드
-    const [ws, setWs] = useState(null); // WebSocket 연결
+    const [ws, setWs] = useState(null); // WebSocket 연결 (채팅용)
+    const [presenceWs, setPresenceWs] = useState(null); // WebSocket 연결 (온라인 상태용)
     const messagesEndRef = useRef(null);
 
     const loadFriendData = () => {
@@ -53,6 +54,68 @@ const LeftSidePanel = () => {
         const interval = setInterval(loadFriendData, 10000);
 
         return () => clearInterval(interval);
+    }, []);
+
+    // Presence WebSocket 연결 (온라인 상태 추적)
+    useEffect(() => {
+        const token = localStorage.getItem('access_token');
+        if (!token) return;
+
+        const presenceWsUrl = `ws://localhost:8000/api/v1/presence/ws?token=${token}`;
+        console.log('[Presence] WebSocket 연결 시도:', presenceWsUrl);
+        const presenceWebsocket = new WebSocket(presenceWsUrl);
+
+        presenceWebsocket.onopen = () => {
+            console.log('[Presence] WebSocket 연결 성공!');
+        };
+
+        presenceWebsocket.onmessage = (event) => {
+            console.log('[Presence] 메시지 수신:', event.data);
+            try {
+                const data = JSON.parse(event.data);
+
+                if (data.type === 'initial_status') {
+                    // 초기 온라인 친구 목록
+                    console.log('[Presence] 초기 온라인 친구:', data.online_friends);
+                    setFriendsList(prev => prev.map(friend => ({
+                        ...friend,
+                        is_online: data.online_friends.includes(friend.user_id)
+                    })));
+                } else if (data.type === 'user_online') {
+                    // 친구가 온라인 상태로 변경
+                    console.log('[Presence] 친구 온라인:', data.user_id);
+                    setFriendsList(prev => prev.map(friend =>
+                        friend.user_id === data.user_id
+                            ? { ...friend, is_online: true }
+                            : friend
+                    ));
+                } else if (data.type === 'user_offline') {
+                    // 친구가 오프라인 상태로 변경
+                    console.log('[Presence] 친구 오프라인:', data.user_id);
+                    setFriendsList(prev => prev.map(friend =>
+                        friend.user_id === data.user_id
+                            ? { ...friend, is_online: false }
+                            : friend
+                    ));
+                }
+            } catch (e) {
+                console.error('[Presence] 메시지 파싱 에러:', e);
+            }
+        };
+
+        presenceWebsocket.onerror = (error) => {
+            console.error('[Presence] WebSocket 에러:', error);
+        };
+
+        presenceWebsocket.onclose = () => {
+            console.log('[Presence] WebSocket 연결 종료');
+        };
+
+        setPresenceWs(presenceWebsocket);
+
+        return () => {
+            presenceWebsocket.close();
+        };
     }, []);
 
     // 메시지가 추가될 때마다 아래로 스크롤
@@ -462,7 +525,7 @@ const LeftSidePanel = () => {
                                                 <div key={friend.user_id} onClick={() => handleStartChat(friend)}
                                                     className="p-3 bg-gray-50 hover:bg-gray-100 rounded-lg cursor-pointer transition-colors flex items-center justify-between group">
                                                     <div className="flex items-center space-x-2">
-                                                        <div className={`w-2 h-2 rounded-full ${friend.status === 'online' ? 'bg-green-500' : 'bg-gray-300'}`}></div>
+                                                        <div className={`w-2 h-2 rounded-full ${friend.is_online ? 'bg-green-500' : 'bg-gray-300'}`}></div>
                                                         <span className="font-medium text-sm">{friend.username}</span>
                                                     </div>
                                                     <div className="flex items-center space-x-2">
