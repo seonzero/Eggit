@@ -14,9 +14,12 @@ const LeftSidePanel = () => {
     const [activeChat, setActiveChat] = useState(null);
     const [friendsList, setFriendsList] = useState([]);
     const [pendingRequests, setPendingRequests] = useState([]); // 받은 친구 요청
+    const [sentRequests, setSentRequests] = useState([]); // 보낸 친구 요청
     const [messages, setMessages] = useState([]);
     const [showAddFriend, setShowAddFriend] = useState(false); // 친구 추가 입력창 표시 여부
-    const [ws, setWs] = useState(null); // WebSocket 연결
+    const [editMode, setEditMode] = useState(false); // 친구 관리 편집 모드
+    const [ws, setWs] = useState(null); // WebSocket 연결 (채팅용)
+    const [presenceWs, setPresenceWs] = useState(null); // WebSocket 연결 (온라인 상태용)
     const messagesEndRef = useRef(null);
 
     const loadFriendData = () => {
@@ -33,6 +36,11 @@ const LeftSidePanel = () => {
             headers: { Authorization: `Bearer ${token}` }
         }).then(res => setPendingRequests(res.data)).catch(e => console.error(e));
 
+        // 보낸 친구 요청 불러오기
+        axios.get(`${import.meta.env.VITE_API_URL}/friends/sent`, {
+            headers: { Authorization: `Bearer ${token}` }
+        }).then(res => setSentRequests(res.data)).catch(e => console.error(e));
+
         // 블로그 상태 확인
         axios.get(`${import.meta.env.VITE_API_URL}/blog/check`, {
             headers: { Authorization: `Bearer ${token}` }
@@ -41,6 +49,73 @@ const LeftSidePanel = () => {
 
     useEffect(() => {
         loadFriendData();
+
+        // 10초마다 데이터 폴링 (실시간성 확보)
+        const interval = setInterval(loadFriendData, 10000);
+
+        return () => clearInterval(interval);
+    }, []);
+
+    // Presence WebSocket 연결 (온라인 상태 추적)
+    useEffect(() => {
+        const token = localStorage.getItem('access_token');
+        if (!token) return;
+
+        const presenceWsUrl = `ws://localhost:8000/api/v1/presence/ws?token=${token}`;
+        console.log('[Presence] WebSocket 연결 시도:', presenceWsUrl);
+        const presenceWebsocket = new WebSocket(presenceWsUrl);
+
+        presenceWebsocket.onopen = () => {
+            console.log('[Presence] WebSocket 연결 성공!');
+        };
+
+        presenceWebsocket.onmessage = (event) => {
+            console.log('[Presence] 메시지 수신:', event.data);
+            try {
+                const data = JSON.parse(event.data);
+
+                if (data.type === 'initial_status') {
+                    // 초기 온라인 친구 목록
+                    console.log('[Presence] 초기 온라인 친구:', data.online_friends);
+                    setFriendsList(prev => prev.map(friend => ({
+                        ...friend,
+                        is_online: data.online_friends.includes(friend.user_id)
+                    })));
+                } else if (data.type === 'user_online') {
+                    // 친구가 온라인 상태로 변경
+                    console.log('[Presence] 친구 온라인:', data.user_id);
+                    setFriendsList(prev => prev.map(friend =>
+                        friend.user_id === data.user_id
+                            ? { ...friend, is_online: true }
+                            : friend
+                    ));
+                } else if (data.type === 'user_offline') {
+                    // 친구가 오프라인 상태로 변경
+                    console.log('[Presence] 친구 오프라인:', data.user_id);
+                    setFriendsList(prev => prev.map(friend =>
+                        friend.user_id === data.user_id
+                            ? { ...friend, is_online: false }
+                            : friend
+                    ));
+                }
+            } catch (e) {
+                console.error('[Presence] 메시지 파싱 에러:', e);
+            }
+        };
+
+        presenceWebsocket.onerror = (error) => {
+            console.error('[Presence] WebSocket 에러:', error);
+        };
+
+        presenceWebsocket.onclose = () => {
+            console.log('[Presence] WebSocket 연결 종료');
+        };
+
+        setPresenceWs(presenceWebsocket);
+
+        return () => {
+            presenceWebsocket.close();
+        };
     }, []);
 
     // 메시지가 추가될 때마다 아래로 스크롤
@@ -89,9 +164,9 @@ const LeftSidePanel = () => {
                 const data = JSON.parse(event.data);
                 const newMessage = {
                     id: data.id,
-                    text: data.text,  // 백엔드에서 "text" 필드 전송
-                    sender: data.sender,  // 백엔드에서 "sender" 필드 전송
-                    timestamp: new Date(data.timestamp)  // 백엔드에서 "timestamp" 필드 전송
+                    text: data.text || data.message, // text 또는 message 필드 지원
+                    sender: data.sender || (data.sender_id === activeChat.user_id ? 'friend' : 'me'),
+                    timestamp: new Date(data.timestamp || data.created_at || data.create_at) // 여러 시간 필드 지원
                 };
                 setMessages(prev => [...prev, newMessage]);
             } catch (e) {
@@ -158,12 +233,54 @@ const LeftSidePanel = () => {
             headers: { Authorization: `Bearer ${token}` }
         })
             .then(() => {
-                alert("친구 요청을 거절했습니다.");
+                // 거절 메시지 표시하지 않고 조용히 목록에서 제거
                 loadFriendData(); // 요청 목록 새로고침
             })
             .catch(err => {
                 console.error("친구 거절 에러:", err);
                 alert("친구 거절 실패: " + (err.response?.data?.detail || "알 수 없는 오류"));
+            });
+    };
+
+    // 보낸 친구 요청 취소
+    const handleCancelRequest = (friendshipId) => {
+        const token = localStorage.getItem('access_token');
+        // 보낸 친구 요청 취소 (DELETE /api/v1/friends/{id}/cancel)
+        axios.delete(`${import.meta.env.VITE_API_URL}/friends/${friendshipId}/cancel`, {
+            headers: { Authorization: `Bearer ${token}` }
+        })
+            .then(() => {
+                // 취소 성공 - 조용히 목록에서 제거
+                setSentRequests(prev => prev.filter(req => req.friendship_id !== friendshipId));
+            })
+            .catch(err => {
+                console.error("친구 요청 취소 에러:", err);
+                alert("요청 취소 실패: " + (err.response?.data?.detail || "알 수 없는 오류"));
+            });
+    };
+
+    // 친구 삭제
+    const handleDeleteFriend = (friend) => {
+        if (!confirm(`정말 ${friend.username}님을 친구 목록에서 삭제하시겠습니까?`)) {
+            return;
+        }
+
+        const token = localStorage.getItem('access_token');
+
+        // 백엔드 요청된 엔드포인트: DELETE /api/v1/friends/{friend_user_id}
+        axios.delete(`${import.meta.env.VITE_API_URL}/friends/${friend.user_id}`, {
+            headers: { Authorization: `Bearer ${token}` }
+        })
+            .then(() => {
+                loadFriendData(); // 친구 목록 새로고침
+                // 채팅 중이던 친구를 삭제한 경우 채팅 닫기
+                if (activeChat && activeChat.user_id === friend.user_id) {
+                    setActiveChat(null);
+                }
+            })
+            .catch(err => {
+                console.error("친구 삭제 에러:", err);
+                alert("친구 삭제 실패: " + (err.response?.data?.detail || "알 수 없는 오류"));
             });
     };
 
@@ -236,102 +353,160 @@ const LeftSidePanel = () => {
                             <div className="flex-1 overflow-y-auto p-5 space-y-4">
                                 {/* Friend Requests Section */}
                                 <div className="pb-3 border-b-2 border-gray-200">
-                                    <h4 className="text-xs font-bold text-gray-600 uppercase mb-3 tracking-wide">👥 친구 관리</h4>
-
-                                    {!showAddFriend ? (
-                                        // 친구 추가 버튼
+                                    <div className="flex items-center justify-between mb-3">
+                                        <h4 className="text-xs font-bold text-gray-600 uppercase tracking-wide">👥 친구 관리</h4>
                                         <button
-                                            onClick={() => setShowAddFriend(true)}
-                                            className="w-full py-3 px-4 bg-blue-500 text-white text-sm font-bold rounded-lg hover:bg-blue-600 active:bg-blue-700 transition-colors shadow-sm"
+                                            onClick={() => {
+                                                setEditMode(!editMode);
+                                                if (!editMode) setShowAddFriend(true); // 편집 모드 ON → 친구 추가 폼 자동 펼침
+                                            }}
+                                            className={`px-3 py-1 text-xs font-bold rounded-full transition-all ${editMode
+                                                ? 'bg-blue-500 text-white'
+                                                : 'bg-gray-200 text-gray-600 hover:bg-gray-300'
+                                                }`}
                                         >
-                                            ➕ 친구 추가
+                                            {editMode ? '✅ 완료' : '✏️ 편집'}
                                         </button>
-                                    ) : (
-                                        // 친구 추가 입력 폼
-                                        <div className="space-y-2 animate-fade-in">
-                                            <form
-                                                onSubmit={(e) => {
-                                                    e.preventDefault();
-                                                    const username = e.target.username.value.trim();
-                                                    if (username) {
-                                                        const token = localStorage.getItem('access_token');
-                                                        axios.post(`${import.meta.env.VITE_API_URL}/friends/request`,
-                                                            { target_username: username },
-                                                            { headers: { Authorization: `Bearer ${token}` } }
-                                                        )
-                                                            .then(() => {
-                                                                alert("친구 요청을 보냈습니다!");
-                                                                setShowAddFriend(false);
-                                                                e.target.reset();
-                                                            })
-                                                            .catch(err => {
-                                                                console.error("친구 요청 에러:", err);
-                                                                alert("친구 요청 실패: " + (err.response?.data?.detail || "백엔드 API 미구현"));
-                                                            });
-                                                    }
-                                                }}
-                                                className="space-y-2"
+                                    </div>
+
+                                    {/* 편집 모드에서만 친구 추가 UI 표시 */}
+                                    {editMode && (
+                                        !showAddFriend ? (
+                                            // 친구 추가 버튼
+                                            <button
+                                                onClick={() => setShowAddFriend(true)}
+                                                className="w-full py-3 px-4 bg-blue-500 text-white text-sm font-bold rounded-lg hover:bg-blue-600 active:bg-blue-700 transition-colors shadow-sm"
                                             >
-                                                <input
-                                                    type="text"
-                                                    name="username"
-                                                    placeholder="사용자 이름 입력..."
-                                                    autoFocus
-                                                    className="w-full px-3 py-2 border-2 border-blue-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                                                />
-                                                <div className="flex space-x-2">
-                                                    <button
-                                                        type="submit"
-                                                        className="flex-1 py-2 px-3 bg-blue-500 text-white text-sm font-bold rounded-lg hover:bg-blue-600 transition-colors"
-                                                    >
-                                                        보내기
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setShowAddFriend(false)}
-                                                        className="flex-1 py-2 px-3 bg-gray-200 text-gray-700 text-sm font-bold rounded-lg hover:bg-gray-300 transition-colors"
-                                                    >
-                                                        취소
-                                                    </button>
-                                                </div>
-                                            </form>
-                                        </div>
+                                                ➕ 친구 추가
+                                            </button>
+                                        ) : (
+                                            // 친구 추가 입력 폼
+                                            <div className="space-y-2 animate-fade-in">
+                                                <form
+                                                    onSubmit={(e) => {
+                                                        e.preventDefault();
+                                                        const username = e.target.username.value.trim();
+                                                        if (username) {
+                                                            const token = localStorage.getItem('access_token');
+                                                            axios.post(`${import.meta.env.VITE_API_URL}/friends/request`,
+                                                                { target_username: username },
+                                                                { headers: { Authorization: `Bearer ${token}` } }
+                                                            )
+                                                                .then(() => {
+                                                                    alert("친구 요청을 보냈습니다!");
+                                                                    setShowAddFriend(false);
+                                                                    e.target.reset();
+                                                                    loadFriendData(); // 목록 새로고침
+                                                                })
+                                                                .catch(err => {
+                                                                    console.error("친구 요청 에러:", err);
+                                                                    alert("친구 요청 실패: " + (err.response?.data?.detail || "백엔드 API 미구현"));
+                                                                });
+                                                        }
+                                                    }}
+                                                    className="space-y-2"
+                                                >
+                                                    <input
+                                                        type="text"
+                                                        name="username"
+                                                        placeholder="사용자 이름 입력..."
+                                                        autoFocus
+                                                        className="w-full px-3 py-2 border-2 border-blue-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                                    />
+                                                    <div className="flex space-x-2">
+                                                        <button
+                                                            type="submit"
+                                                            className="flex-1 py-2 px-3 bg-blue-500 text-white text-sm font-bold rounded-lg hover:bg-blue-600 transition-colors"
+                                                        >
+                                                            보내기
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowAddFriend(false)}
+                                                            className="flex-1 py-2 px-3 bg-gray-200 text-gray-700 text-sm font-bold rounded-lg hover:bg-gray-300 transition-colors"
+                                                        >
+                                                            취소
+                                                        </button>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        )
                                     )}
+
 
                                 </div>
 
-                                {/* Pending Friend Requests Section */}
-                                {pendingRequests.length > 0 && (
+                                {/* Sent Friend Requests Section - 내가 보낸 친구 요청 */}
+                                {(sentRequests.length > 0 || editMode) && (
+                                    <div className="pb-3 border-b-2 border-gray-200">
+                                        <h4 className="text-xs font-bold text-gray-600 uppercase mb-3 tracking-wide">📤 보낸 친구 요청</h4>
+                                        {sentRequests.length > 0 ? (
+                                            <div className="space-y-2">
+                                                {sentRequests.map((request) => (
+                                                    <div key={request.friendship_id} className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                                                        <div className="flex items-center justify-between">
+                                                            <div>
+                                                                <span className="font-bold text-sm text-gray-800">
+                                                                    {request.addressee_username}
+                                                                </span>
+                                                                <p className="text-xs text-gray-500 mt-1">대기 중...</p>
+                                                            </div>
+                                                            <button
+                                                                onClick={() => handleCancelRequest(request.friendship_id)}
+                                                                className="py-1 px-3 bg-gray-400 text-white text-xs font-bold rounded-lg hover:bg-gray-500 transition-colors"
+                                                            >
+                                                                취소
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="text-center py-2 text-xs text-gray-400 bg-gray-50 rounded-lg border border-dashed border-gray-200">
+                                                보낸 요청이 없습니다.
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Pending Friend Requests Section - 받은 친구 요청 */}
+                                {(pendingRequests.length > 0 || editMode) && (
                                     <div className="pb-3 border-b-2 border-gray-200">
                                         <h4 className="text-xs font-bold text-gray-600 uppercase mb-3 tracking-wide">📬 받은 친구 요청</h4>
-                                        <div className="space-y-2">
-                                            {pendingRequests.map((request) => (
-                                                <div key={request.friendship_id} className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                                                    <div className="flex items-center justify-between mb-2">
-                                                        <span className="font-bold text-sm text-gray-800">
-                                                            {request.requester_username}
-                                                        </span>
-                                                        <span className="text-xs text-gray-500">
-                                                            {new Date(request.created_at).toLocaleDateString()}
-                                                        </span>
+                                        {pendingRequests.length > 0 ? (
+                                            <div className="space-y-2">
+                                                {pendingRequests.map((request) => (
+                                                    <div key={request.friendship_id} className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                                                        <div className="flex items-center justify-between mb-2">
+                                                            <span className="font-bold text-sm text-gray-800">
+                                                                {request.requester_username}
+                                                            </span>
+                                                            <span className="text-xs text-gray-500">
+                                                                {new Date(request.created_at).toLocaleDateString()}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex space-x-2">
+                                                            <button
+                                                                onClick={() => handleAcceptRequest(request.friendship_id)}
+                                                                className="flex-1 py-2 px-3 bg-green-500 text-white text-sm font-bold rounded-lg hover:bg-green-600 transition-colors"
+                                                            >
+                                                                ✅ 수락
+                                                            </button>
+                                                            <button
+                                                                onClick={() => handleRejectRequest(request.friendship_id)}
+                                                                className="flex-1 py-2 px-3 bg-red-500 text-white text-sm font-bold rounded-lg hover:bg-red-600 transition-colors"
+                                                            >
+                                                                ❌ 거절
+                                                            </button>
+                                                        </div>
                                                     </div>
-                                                    <div className="flex space-x-2">
-                                                        <button
-                                                            onClick={() => handleAcceptRequest(request.friendship_id)}
-                                                            className="flex-1 py-2 px-3 bg-green-500 text-white text-sm font-bold rounded-lg hover:bg-green-600 transition-colors"
-                                                        >
-                                                            ✅ 수락
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleRejectRequest(request.friendship_id)}
-                                                            className="flex-1 py-2 px-3 bg-red-500 text-white text-sm font-bold rounded-lg hover:bg-red-600 transition-colors"
-                                                        >
-                                                            ❌ 거절
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="text-center py-2 text-xs text-gray-400 bg-gray-50 rounded-lg border border-dashed border-gray-200">
+                                                받은 요청이 없습니다.
+                                            </div>
+                                        )}
                                     </div>
                                 )}
 
@@ -347,13 +522,30 @@ const LeftSidePanel = () => {
                                     ) : (
                                         <div className="space-y-2">
                                             {friendsList.map((friend) => (
-                                                <div key={friend.id} onClick={() => handleStartChat(friend)}
+                                                <div key={friend.user_id} onClick={() => handleStartChat(friend)}
                                                     className="p-3 bg-gray-50 hover:bg-gray-100 rounded-lg cursor-pointer transition-colors flex items-center justify-between group">
                                                     <div className="flex items-center space-x-2">
-                                                        <div className={`w-2 h-2 rounded-full ${friend.status === 'online' ? 'bg-green-500' : 'bg-gray-300'}`}></div>
+                                                        <div className={`w-2 h-2 rounded-full ${friend.is_online ? 'bg-green-500' : 'bg-gray-300'}`}></div>
                                                         <span className="font-medium text-sm">{friend.username}</span>
                                                     </div>
-                                                    <MessageSquare size={16} className="text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                                    <div className="flex items-center space-x-2">
+                                                        <MessageSquare
+                                                            size={16}
+                                                            className="text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                        />
+                                                        {editMode && (
+                                                            <button
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation(); // 채팅 시작 방지
+                                                                    handleDeleteFriend(friend);
+                                                                }}
+                                                                className="text-red-500 transition-opacity hover:bg-red-100 p-1 rounded"
+                                                                title="친구 삭제"
+                                                            >
+                                                                ❌
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             ))}
                                         </div>
@@ -365,10 +557,13 @@ const LeftSidePanel = () => {
                             <>
                                 <div className="flex-1 overflow-y-auto p-5 space-y-2 pr-2">
                                     {messages.map((msg, index) => (
-                                        <div key={msg.id || index} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
-                                            <div className={`max-w-[70%] px-3 py-2 rounded-lg text-sm ${msg.sender === 'me' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-800'}`}>
+                                        <div key={msg.id || index} className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}>
+                                            <div className={`max-w-[80%] px-3 py-2 rounded-lg text-sm ${msg.sender === 'me' ? 'bg-blue-500 text-white rounded-br-none' : 'bg-gray-200 text-gray-800 rounded-bl-none'}`}>
                                                 {msg.text || msg.message}
                                             </div>
+                                            <span className="text-[10px] text-gray-400 mt-0.5 px-1">
+                                                {msg.timestamp || msg.created_at ? new Date(msg.timestamp || msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                                            </span>
                                         </div>
                                     ))}
                                     <div ref={messagesEndRef} />

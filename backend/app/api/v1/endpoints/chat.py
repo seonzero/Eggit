@@ -26,7 +26,7 @@ class ChatMessageResponse(BaseModel):
     receiver_id: int
     message: str
     created_at: datetime
-    is_mine: bool  # 내가 보낸 메시지인지 여부
+    is_mine: bool
     
     class Config:
         from_attributes = True
@@ -37,7 +37,7 @@ class FrontendMessageResponse(BaseModel):
     id: int
     text: str
     sender: str  # "me" 또는 상대방 username
-    timestamp: datetime
+    timestamp: str
     
     class Config:
         from_attributes = True
@@ -92,7 +92,7 @@ def get_chat_messages(
             id=msg.id,
             text=msg.message,
             sender="me" if msg.sender_id == current_user.id else friend_username,
-            timestamp=msg.created_at
+            timestamp=msg.created_at.isoformat() + "Z" if msg.created_at else None
         ))
     
     return result
@@ -124,7 +124,7 @@ def send_message(
         "id": new_message.id,
         "text": new_message.message,
         "sender": "me",
-        "timestamp": new_message.created_at.isoformat()
+        "timestamp": new_message.created_at.isoformat() + "Z"
     }
 
 
@@ -213,6 +213,10 @@ async def chat_endpoint(
     # 3. 방에 입장 (accept는 이미 했으므로 manager에서는 accept 호출 안함)
     room_id = manager.get_room_id(user_id, friend_id)
     manager.rooms[room_id].append((user_id, websocket))
+    
+    # 사용자를 온라인 상태로 등록
+    manager.add_user_connection(user_id, websocket)
+    
     print(f"[WebSocket] User {user_id} joined room {room_id}. Room size: {len(manager.rooms[room_id])}")
 
     try:
@@ -241,7 +245,7 @@ async def chat_endpoint(
                     "id": new_message.id,
                     "text": new_message.message,
                     "sender": "me",
-                    "timestamp": new_message.created_at.isoformat(),
+                    "timestamp": new_message.created_at.isoformat() + "Z",
                 }
                 
                 # 6-2. 받는 사람에게 전송할 메시지
@@ -249,7 +253,7 @@ async def chat_endpoint(
                     "id": new_message.id,
                     "text": new_message.message,
                     "sender": sender_username,  # 보낸 사람의 username
-                    "timestamp": new_message.created_at.isoformat(),
+                    "timestamp": new_message.created_at.isoformat() + "Z",
                 }
             finally:
                 db.close()
@@ -270,6 +274,8 @@ async def chat_endpoint(
     except WebSocketDisconnect:
         # 연결 끊김 처리
         manager.disconnect(user_id, friend_id)
+        manager.remove_user_connection(user_id, websocket)  # 온라인 상태에서 제거
     except Exception as e:
         print(f"Error: {e}")
         manager.disconnect(user_id, friend_id)
+        manager.remove_user_connection(user_id, websocket)  # 온라인 상태에서 제거

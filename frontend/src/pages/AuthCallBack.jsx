@@ -25,15 +25,16 @@ export default function AuthCallback() {
                     // 1. 토큰 저장
                     localStorage.setItem("access_token", res.data.access_token);
 
-                    // 2. [수정됨] 성향 테스트 완료 여부 확인
-                    // 실제로는 백엔드에서 user.has_tested 정보를 받아와야 함
-                    // 프로토타입에서는 로컬 스토리지로 흉내냄
-                    const hasTested = localStorage.getItem("hasCompletedTest");
+                    // 2. [수정됨] 백엔드에서 받은 has_avatar로 판단
+                    // 아바타가 있으면 설문조사를 이미 완료한 것
+                    const hasAvatar = res.data.has_avatar;
 
-                    if (hasTested) {
-                        navigate("/", { replace: true }); // 이미 했으면 메인으로
+                    if (hasAvatar) {
+                        // 이미 설문조사를 완료했으면 메인으로
+                        navigate("/", { replace: true });
                     } else {
-                        navigate("/test", { replace: true }); // 안 했으면 테스트 페이지로
+                        // 설문조사를 하지 않았으면 테스트 페이지로
+                        navigate("/test", { replace: true });
                     }
                 })
                 .catch((err) => {

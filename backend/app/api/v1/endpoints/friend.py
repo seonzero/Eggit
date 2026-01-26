@@ -6,7 +6,7 @@ from typing import List
 from app.api import deps
 from app.models.user import User
 from app.models.friend import Friendship, FriendStatus
-from app.schemas.friend import FriendRequestCreate, FriendResponse, FriendInfo, PendingRequestInfo
+from app.schemas.friend import FriendRequestCreate, FriendResponse, FriendInfo, PendingRequestInfo, SentRequestInfo
 
 router = APIRouter()
 
@@ -124,6 +124,9 @@ def get_friend_list(
         )
     ).all()
     
+    # ConnectionManager를 사용하여 온라인 상태 확인
+    from app.core.socket_manager import manager
+    
     friends = []
     for fs in friendships:
         # 상대방의 user_id 찾기
@@ -134,7 +137,8 @@ def get_friend_list(
             friends.append(FriendInfo(
                 user_id=friend_user.id,
                 username=friend_user.username,
-                nickname=getattr(friend_user, 'nickname', None)
+                nickname=getattr(friend_user, 'nickname', None),
+                is_online=manager.is_user_online(friend_user.id)  # 온라인 상태 확인
             ))
     
     return friends
@@ -192,3 +196,59 @@ def delete_friend(
     db.commit()
     
     return {"message": "친구가 삭제되었습니다."}
+
+
+# 내가 보낸 친구 요청 목록 (GET /api/v1/friends/sent)
+@router.get("/sent", response_model=List[SentRequestInfo])
+def get_sent_requests(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+):
+    # 내가 보낸 PENDING 상태의 친구 요청 조회
+    sent_requests = db.query(Friendship).filter(
+        Friendship.requester_id == current_user.id,
+        Friendship.status == FriendStatus.PENDING
+    ).all()
+    
+    result = []
+    for req in sent_requests:
+        addressee = db.query(User).filter(User.id == req.addressee_id).first()
+        
+        if addressee:
+            result.append(SentRequestInfo(
+                friendship_id=req.id,
+                addressee_id=addressee.id,
+                addressee_username=addressee.username,
+                addressee_nickname=getattr(addressee, 'nickname', None),
+                created_at=req.created_at
+            ))
+    
+    return result
+
+
+# 보낸 친구 요청 취소 (DELETE /api/v1/friends/{friendship_id}/cancel)
+@router.delete("/{friendship_id}/cancel")
+def cancel_friend_request(
+    friendship_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+):
+    # 1. 친구 요청 조회
+    friendship = db.query(Friendship).filter(Friendship.id == friendship_id).first()
+    
+    if not friendship:
+        raise HTTPException(status_code=404, detail="친구 요청을 찾을 수 없습니다.")
+    
+    # 2. 내가 보낸 요청인지 확인 (requester만 취소 가능)
+    if friendship.requester_id != current_user.id:
+        raise HTTPException(status_code=403, detail="이 요청을 취소할 권한이 없습니다.")
+    
+    # 3. 이미 수락된 요청은 취소 불가
+    if friendship.status == FriendStatus.ACCEPTED:
+        raise HTTPException(status_code=400, detail="이미 친구가 된 상태입니다.")
+    
+    # 4. 요청 삭제
+    db.delete(friendship)
+    db.commit()
+    
+    return {"message": "친구 요청이 취소되었습니다."}
