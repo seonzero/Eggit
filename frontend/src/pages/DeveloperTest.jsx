@@ -76,6 +76,27 @@ const DeveloperTest = () => {
     // 애니메이션 상태: 'result' -> 'egg' -> 'cracking' -> 'hatched'
     const [animState, setAnimState] = useState('result');
 
+    // [추가] 이미 아바타가 있는 유저가 여기 오면 메인으로 쫓아냄
+    useEffect(() => {
+        const token = localStorage.getItem("access_token");
+        if (token) {
+            axios.get(`${import.meta.env.VITE_API_URL}/avatar/me`, {
+                headers: { Authorization: `Bearer ${token}` }
+            })
+                .then(() => {
+                    console.log("이미 아바타가 있으므로 테스트를 건너뜁니다.");
+                    localStorage.setItem("hasCompletedTest", "true");
+                    navigate("/", { replace: true });
+                })
+                .catch((err) => {
+                    // 404면 아바타 없는 거니까 그냥 진행
+                    if (err.response?.status !== 404) {
+                        console.error("아바타 체크 중 오류:", err);
+                    }
+                });
+        }
+    }, [navigate]);
+
     // 답변 클릭 시 실행되는 함수
     const handleAnswer = (type, selected) => {
         // 현재 질문 가져오기 (step은 1부터 시작하므로 -1)
