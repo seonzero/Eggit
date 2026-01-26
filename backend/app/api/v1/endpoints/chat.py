@@ -124,7 +124,7 @@ def send_message(
         "id": new_message.id,
         "text": new_message.message,
         "sender": "me",
-        "timestamp": new_message.created_at.isoformat()
+        "timestamp": new_message.created_at.isoformat() + "Z"
     }
 
 
@@ -241,7 +241,7 @@ async def chat_endpoint(
                     "id": new_message.id,
                     "text": new_message.message,
                     "sender": "me",
-                    "timestamp": new_message.created_at.isoformat(),
+                    "timestamp": new_message.created_at.isoformat() + "Z",
                 }
                 
                 # 6-2. 받는 사람에게 전송할 메시지
@@ -249,7 +249,7 @@ async def chat_endpoint(
                     "id": new_message.id,
                     "text": new_message.message,
                     "sender": sender_username,  # 보낸 사람의 username
-                    "timestamp": new_message.created_at.isoformat(),
+                    "timestamp": new_message.created_at.isoformat() + "Z",
                 }
             finally:
                 db.close()
