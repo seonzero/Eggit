@@ -70,13 +70,20 @@ const LeftSidePanel = () => {
         const token = localStorage.getItem('access_token');
         if (!token) return;
 
-        // 1. 채팅 히스토리 불러오기
-        axios.get(`${import.meta.env.VITE_API_URL}/chat/history/${activeChat.user_id}`, {
+        // 1. 채팅 히스토리 불러오기 (프론트엔드용 API 사용)
+        axios.get(`${import.meta.env.VITE_API_URL}/chat/${activeChat.user_id}/messages`, {
             headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setMessages(res.data)).catch(e => setMessages([]));
+        }).then(res => {
+            console.log('채팅 히스토리 로드:', res.data);
+            setMessages(res.data);
+        }).catch(e => {
+            console.error('채팅 히스토리 로드 실패:', e);
+            setMessages([]);
+        });
 
         // 2. WebSocket 연결 (ws:// 사용, 포트 8000)
         const wsUrl = `ws://localhost:8000/api/v1/chat/ws/${activeChat.user_id}?token=${token}`;
+        console.log('WebSocket 연결 시도:', wsUrl);
         const websocket = new WebSocket(wsUrl);
 
         websocket.onopen = () => {
@@ -85,14 +92,19 @@ const LeftSidePanel = () => {
 
         websocket.onmessage = (event) => {
             console.log('메시지 수신:', event.data);
-            // 서버에서 받은 메시지 파싱 및 추가
-            const newMessage = {
-                id: Date.now(),
-                text: event.data.replace(/^\[.*\]: /, ''), // "[User 1]: " 제거
-                sender: event.data.startsWith('[Me]') ? 'me' : 'friend',
-                timestamp: new Date()
-            };
-            setMessages(prev => [...prev, newMessage]);
+            try {
+                // JSON 형식으로 파싱
+                const data = JSON.parse(event.data);
+                const newMessage = {
+                    id: data.id,
+                    text: data.text,  // 백엔드에서 "text" 필드 전송
+                    sender: data.sender,  // 백엔드에서 "sender" 필드 전송
+                    timestamp: new Date(data.timestamp)  // 백엔드에서 "timestamp" 필드 전송
+                };
+                setMessages(prev => [...prev, newMessage]);
+            } catch (e) {
+                console.error('메시지 파싱 에러:', e);
+            }
         };
 
         websocket.onerror = (error) => {
@@ -472,10 +484,10 @@ const LeftSidePanel = () => {
                             /* Chat View */
                             <>
                                 <div className="flex-1 overflow-y-auto p-5 space-y-2 pr-2">
-                                    {messages.map((msg) => (
-                                        <div key={msg.id} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
+                                    {messages.map((msg, index) => (
+                                        <div key={msg.id || index} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
                                             <div className={`max-w-[70%] px-3 py-2 rounded-lg text-sm ${msg.sender === 'me' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-800'}`}>
-                                                {msg.text}
+                                                {msg.text || msg.message}
                                             </div>
                                         </div>
                                     ))}
