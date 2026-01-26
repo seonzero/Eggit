@@ -25,28 +25,17 @@ export default function AuthCallback() {
                     // 1. 토큰 저장
                     localStorage.setItem("access_token", res.data.access_token);
 
-                    // 2. 실제 서버에 아바타가 있는지 확인하여 리다이렉트 결정
-                    console.log("아바타 존재 여부 확인 중...");
-                    axios.get(`${import.meta.env.VITE_API_URL}/avatar/me`, {
-                        headers: { Authorization: `Bearer ${res.data.access_token}` }
-                    })
-                        .then((avatarRes) => {
-                            console.log("기존 아바타 발견:", avatarRes.data);
-                            // 아바타가 있으면 메인으로
-                            localStorage.setItem("hasCompletedTest", "true");
-                            navigate("/", { replace: true });
-                        })
-                        .catch((err) => {
-                            if (err.response && err.response.status === 404) {
-                                console.log("신규 유저: 아바타가 없으므로 테스트 페이지로 이동");
-                                navigate("/test", { replace: true });
-                            } else {
-                                console.error("아바타 조회 중 실패 (그 외 에러):", err);
-                                // 아바타 조회 실패 시 에러가 났더라도, 
-                                // 일단은 테스트 페이지로 보내거나 상황을 지켜봄
-                                navigate("/test", { replace: true });
-                            }
-                        });
+                    // 2. [수정됨] 백엔드에서 받은 has_avatar로 판단
+                    // 아바타가 있으면 설문조사를 이미 완료한 것
+                    const hasAvatar = res.data.has_avatar;
+
+                    if (hasAvatar) {
+                        // 이미 설문조사를 완료했으면 메인으로
+                        navigate("/", { replace: true });
+                    } else {
+                        // 설문조사를 하지 않았으면 테스트 페이지로
+                        navigate("/test", { replace: true });
+                    }
                 })
                 .catch((err) => {
                     console.error("로그인 에러:", err);

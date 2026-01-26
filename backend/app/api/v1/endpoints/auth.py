@@ -5,6 +5,7 @@ from app.services.github_service import GitHubService
 from app.crud import crud_user
 from app.core import security
 from app.schemas.user import UserResponse
+from app.models.avatar import Avatar
 
 router = APIRouter()
 
@@ -23,8 +24,12 @@ async def login_github(code: str, db: Session = Depends(deps.get_db)):
     # user.id (PK)를 담아서 토큰 생성
     access_token = security.create_access_token(user.id)
     
+    # 5. 아바타 존재 여부 확인 (설문조사 완료 여부)
+    has_avatar = db.query(Avatar).filter(Avatar.user_id == user.id).first() is not None
+    
     return {
         "access_token": access_token,
         "token_type": "bearer",
-        "user": UserResponse.model_validate(user)
+        "user": UserResponse.model_validate(user),
+        "has_avatar": has_avatar  # 설문조사 완료 여부
     }

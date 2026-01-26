@@ -213,6 +213,10 @@ async def chat_endpoint(
     # 3. 방에 입장 (accept는 이미 했으므로 manager에서는 accept 호출 안함)
     room_id = manager.get_room_id(user_id, friend_id)
     manager.rooms[room_id].append((user_id, websocket))
+    
+    # 사용자를 온라인 상태로 등록
+    manager.add_user_connection(user_id, websocket)
+    
     print(f"[WebSocket] User {user_id} joined room {room_id}. Room size: {len(manager.rooms[room_id])}")
 
     try:
@@ -270,6 +274,8 @@ async def chat_endpoint(
     except WebSocketDisconnect:
         # 연결 끊김 처리
         manager.disconnect(user_id, friend_id)
+        manager.remove_user_connection(user_id, websocket)  # 온라인 상태에서 제거
     except Exception as e:
         print(f"Error: {e}")
         manager.disconnect(user_id, friend_id)
+        manager.remove_user_connection(user_id, websocket)  # 온라인 상태에서 제거
