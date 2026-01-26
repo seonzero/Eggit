@@ -4,7 +4,7 @@
 export const Panel = ({ title, children, className = "", headerAction }) => (
     <div className={`bg-white border-2 border-gray-300 shadow-sm flex flex-col ${className}`}>
         {title && (
-            <div className="px-5 py-3 border-b-2 border-gray-100 flex justify-between items-center bg-gray-50">
+            <div className="px-5 py-3  border-b-2 border-gray-100 flex justify-between items-center bg-gray-50">
                 <h3 className="font-bold text-gray-800 text-lg">{title}</h3>
                 {headerAction}
             </div>

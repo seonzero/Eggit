@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 // import { useNavigate } from 'react-router-dom';
 import BlogCreationSettings from '../components/blog/BlogCreationSettings';
 import BlogPreview from '../components/blog/BlogPreview';
 import FloatingBackButton from '../components/FloatingBackButton';
+import useRepoStore from '../store/useRepoStore';
 
 export default function BlogCreationPage() {
     // const navigate = useNavigate();
+    const { fetchRepos } = useRepoStore();
 
     // 1. 상태 관리
     const [repositoryName, setRepositoryName] = useState('');
@@ -17,27 +19,51 @@ export default function BlogCreationPage() {
     const [email, setEmail] = useState('');
     const [nickname, setNickname] = useState('');
     
-    // [Theme] 초기값
+    // [Theme] 5가지 핵심 팔레트 초기값 설정 (SCSS 로직과 1:1 매핑)
     const [customTheme, setCustomTheme] = useState({
+        // 폰트 설정
         font_import_url: "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap",
         font_family_base: "'Noto Sans KR', sans-serif",
         
-        // 배경 그룹
-        main_bg: "#f0f8ff",   
-        card_bg: "#ffffff",   
-        sidebar_bg: "#2c3e50", 
-        
-        // 텍스트/포인트 그룹
-        text_color: "#333333",      
-        heading_color: "#000000",   
-        sidebar_text: "#ffffff",    
-        sidebar_active_color: "#00d2d3" 
+        // [New 5 Key Palette]
+        // Common Color(텍스트 등)는 고정값이므로 제외됨
+        main_bg:      "#f0f8ff",  // 1. 메인 배경색
+        sidebar_bg:   "#2c3e50",  // 2. 사이드바 배경색
+        sidebar_text: "#ffffff",  // 3. 사이드바 텍스트 색상 (New)
+        active_color: "#00cd1b",  // 4. 활성화/포인트 색상 (구 primary)
+        card_bg:      "#ffffff"   // 5. 카드 배경색 (New)
     });
 
     const [isLoading, setIsLoading] = useState(false);
     
     // TODO: 유저 정보 (Context 등에서 가져옴)
     const username = "my-username"; 
+
+    // [Effect] 템플릿 변경 시 프리셋(Preset) 색상 적용
+    useEffect(() => {
+        if (blogTemplate === 'docs') {
+            fetchRepos();
+            // [Docs Preset] - 밝고 깨끗한 문서 스타일
+            setCustomTheme(prev => ({
+                ...prev,
+                main_bg:      "#ffffff",
+                sidebar_bg:   "#f5f6fa",
+                sidebar_text: "#333333",  // 밝은 사이드바엔 어두운 텍스트
+                active_color: "#7253ed",  // Docs Purple
+                card_bg:      "#ffffff"
+            }));
+        } else {
+            // [Tech Preset] - Chirpy 스타일 (다크 사이드바)
+            setCustomTheme(prev => ({
+                ...prev,
+                main_bg:      "#f0f8ff",
+                sidebar_bg:   "#2c3e50",
+                sidebar_text: "#ffffff",  // 어두운 사이드바엔 흰색 텍스트
+                active_color: "#00cd1b",  // Lime Green
+                card_bg:      "#ffffff"
+            }));
+        }
+    }, [blogTemplate, fetchRepos]);
 
     // 2. AJAX 요청 로직
     const handleDeploy = async () => {
@@ -63,7 +89,7 @@ export default function BlogCreationPage() {
                     description: blogDescription,
                     author_name: nickname || username,
                     author_email: email || null,
-                    theme_settings: customTheme,
+                    theme_settings: customTheme, // 5가지 키가 담긴 객체 전송
                     github_username: username
                 };
             } else {
@@ -76,7 +102,7 @@ export default function BlogCreationPage() {
                     target_repo: targetRepo,
                     project_name: blogTitle,
                     description: blogDescription,
-                    theme_settings: customTheme // [New] Docs도 테마 설정 전송
+                    theme_settings: customTheme 
                 };
             }
 
@@ -148,7 +174,8 @@ export default function BlogCreationPage() {
                     blogDescription={blogTagline || blogDescription}
                     customTheme={customTheme}
                     isLoading={isLoading}
-                    blogTemplate={blogTemplate} // [중요] 이 부분이 빠져있어서 프리뷰가 안 바뀌었습니다.
+                    blogTemplate={blogTemplate}
+                    nickname={nickname}
                 />
             </div>
         </>

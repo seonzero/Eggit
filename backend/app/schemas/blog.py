@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field, EmailStr, field_validator
 from datetime import datetime
 from typing import Optional, List
+import re
 
 # =================================================================
 # 1. 공통 응답 스키마 (Response)
@@ -13,28 +14,38 @@ class BlogDeployResponse(BaseModel):
     result_url: Optional[str] = Field(None, description="배포될 블로그 예상 URL")
 
 # =================================================================
-# [공통] 테마 설정 모델
+# [공통] 테마 설정 모델 (수정됨)
 # =================================================================
 class ThemeSettings(BaseModel):
     """
-    사용자 커스텀 색상 설정
-    Just the Docs는 아래 3가지 변수를 SCSS로 변환하여 적용합니다.
+    사용자 커스텀 색상 설정 (6 Key Color Palette)
+    Chirpy 테마의 SCSS 로직에 주입될 6가지 핵심 변수입니다.
     """
-    
-    # 폰트 (선택)
+# 폰트
     font_import_url: Optional[str] = Field(None)
     font_family_base: Optional[str] = Field(None)
 
-    # [Just the Docs 핵심 3요소]
-    sidebar_bg: str = Field("#f5f6fa", description="사이드바 배경색 ($nav-background-color)")
-    main_bg: str = Field("#ffffff", description="메인 컨텐츠 배경색 ($body-background-color)")
-    sidebar_active_color: str = Field("#7253ed", description="포인트 컬러 ($link-color, $btn-primary-bg)")
+    # [5가지 핵심 팔레트]
+    # 1. 메인 배경 (body, topbar)
+    main_bg: str = Field("#f0f8ff", description="메인 배경색")
+    
+    # 2. 사이드바 배경
+    sidebar_bg: str = Field("#2c3e50", description="사이드바 배경색")
+    
+    # 3. 사이드바 텍스트 (Titles, Labels)
+    sidebar_text: str = Field("#ffffff", description="사이드바 텍스트색")
+    
+    # 4. 활성화 포인트 (Accent, Link, TOC) - 변수명 active_color로 변경
+    active_color: str = Field("#00cd1b", description="포인트 활성색")
+    
+    # 5. 카드 배경 (Content Box)
+    card_bg: str = Field("#ffffff", description="카드 배경색")
 
-    # (Docs에서는 사용 안 함, Chirpy 호환용)
-    card_bg: Optional[str] = Field(None)
-    text_color: Optional[str] = Field(None)
-    heading_color: Optional[str] = Field(None)
-    link_color: Optional[str] = Field(None)
+    @field_validator('main_bg', 'sidebar_bg', 'sidebar_text', 'active_color', 'card_bg')
+    def validate_hex_color(cls, v):
+        if not re.match(r"^#(?:[0-9a-fA-F]{3}){1,2}$", v):
+            raise ValueError('색상 코드는 #RRGGBB 형식이어야 합니다.')
+        return v
 
 # =================================================================
 # 2. 메인 기술 블로그 생성 요청 (Chirpy)
@@ -53,7 +64,7 @@ class BlogCreateMain(BaseModel):
     author_name: Optional[str] = Field(None, description="작성자 이름")
     author_email: Optional[EmailStr] = Field(None, description="작성자 이메일")
 
-    # 커스텀 테마 설정
+    # 커스텀 테마 설정 (위에서 정의한 ThemeSettings 사용)
     theme_settings: Optional[ThemeSettings] = Field(
         default_factory=ThemeSettings, 
         description="사용자 정의 테마 설정"
@@ -69,17 +80,10 @@ class BlogCreateDocs(BaseModel):
     """
     Just the Docs 테마 블로그 생성 요청 DTO
     """
-
-    # [필수] 타겟 레포지토리
     target_repo: str = Field(..., pattern=r"^[\w-]+/[\w.-]+$")
-
-    # [필수] 프로젝트 이름 (사이트 제목)
     project_name: str = Field(..., min_length=2, max_length=50)
-
-    # [선택] 설명
     description: Optional[str] = Field(None)
 
-    # [New] 테마 설정 (프론트엔드의 customTheme 객체 매핑)
     theme_settings: Optional[ThemeSettings] = Field(
         default_factory=ThemeSettings,
         description="색상 커스터마이징 설정"
@@ -93,29 +97,16 @@ class BlogCreateDocs(BaseModel):
 
 
 # =================================================================
-# 4. AI 블로그 포스팅 생성 기능 (Template 1)
+# 4. AI 블로그 포스팅 생성 기능
 # =================================================================
-
-# --- 4-1. 포스팅 생성 요청 (Input) ---
 class BlogPostGenerationRequest(BaseModel):
-    """
-    AI 기술 블로그 포스팅 뼈대 생성 요청
-    특정 기간의 커밋 내역을 분석하여 글감을 추출합니다.
-    """
-    
-    # 분석 대상
-    target_repo: str = Field(..., pattern=r"^[\w-]+/[\w.-]+$", description="분석할 레포지토리 (예: username/repo)")
+    target_repo: str = Field(..., pattern=r"^[\w-]+/[\w.-]+$", description="분석할 레포지토리 (owner/repo)")
     branch: str = Field("main", description="분석할 브랜치 명")
     
-    # 필터링 (입력량 조절)
-    start_date: datetime = Field(..., description="분석 시작 날짜 (ISO 8601)")
-    end_date: datetime = Field(..., description="분석 종료 날짜 (ISO 8601)")
+    # [수정됨] start_date, end_date 제거 -> period_days 추가
+    period_days: int = Field(3, description="분석 기간 (1, 3, 7일 중 선택)")
     
-    # 사용자 의도 (프롬프트)
-    user_intent: Optional[str] = Field(
-        None, 
-        description="글 작성 방향성 (예: '트러블슈팅 위주로 써줘', '초보자 대상 튜토리얼')"
-    )
+    user_intent: Optional[str] = Field(None, description="작성 의도")
 
     @field_validator('target_repo')
     def validate_repo_format(cls, v):
@@ -123,53 +114,37 @@ class BlogPostGenerationRequest(BaseModel):
             raise ValueError('레포지토리 형식은 "username/repo-name" 이어야 합니다.')
         return v
 
-# --- 4-2. 포스팅 생성 응답 구성요소 (Components) ---
+    # [New] 기간 유효성 검사 추가
+    @field_validator('period_days')
+    def validate_period(cls, v):
+        if v not in [1, 3, 7]:
+            raise ValueError('기간은 1, 3, 7일 중 하나여야 합니다.')
+        return v
 
 class CodeSnippet(BaseModel):
-    """AI가 추출한 핵심 코드 조각 (블로그 본문 삽입용)"""
     file_path: str = Field(..., description="파일 경로")
-    code: str = Field(..., description="코드 내용 (Diff 또는 핵심 로직)")
-    explanation: str = Field(..., description="이 코드가 왜 중요한지에 대한 한 줄 설명")
-    language: str = Field("python", description="Syntax Highlighting용 언어 정보")
+    code: str = Field(..., description="코드 내용")
+    explanation: str = Field(..., description="설명")
+    language: str = Field("python", description="언어")
 
 class ConceptCard(BaseModel):
-    """커밋 내역 기반 기술/이론 설명 카드"""
-    keyword: str = Field(..., description="핵심 키워드 (예: Celery, Virtual DOM)")
-    description: str = Field(..., description="해당 개념에 대한 요약 설명")
-    difficulty: str = Field("Intermediate", description="난이도 (Basic, Intermediate, Advanced)")
+    keyword: str = Field(..., description="키워드")
+    description: str = Field(..., description="설명")
+    difficulty: str = Field("Intermediate", description="난이도")
 
-# --- 4-3. 포스팅 생성 최종 응답 (Output) ---
-
-# [수정] 클래스 명칭을 BlogSkeletonResponse 로 통일
 class BlogSkeletonResponse(BaseModel):
-    """
-    AI 분석 결과 (에디터 렌더링용 데이터)
-    완성된 글이 아닌, '뼈대'와 '재료'를 반환합니다.
-    """
-    
-    # 1. 주제 추천
-    recommended_titles: List[str] = Field(..., description="AI가 추천하는 블로그 제목 후보 (3~5개)")
-    
-    # 2. 마크다운 뼈대 (Editor Main Content)
-    markdown_skeleton: str = Field(
-        ..., 
-        description="헤더와 소제목, 가이드 주석이 포함된 마크다운 템플릿 문자열"
-    )
-    
-    # 3. 참고 자료 (Sidebar Content)
-    concepts: List[ConceptCard] = Field(..., description="이론 및 개념 설명 카드 리스트")
-    snippets: List[CodeSnippet] = Field(..., description="인용 가능한 코드 스니펫 리스트")
-    
-    commit_diffs: Optional[str] = Field(
-        None,
-        description="분석 기간 내 Git diff raw text"
-    )
+    recommended_titles: List[str] = Field(..., description="추천 제목")
+    markdown_skeleton: str = Field(..., description="마크다운 뼈대")
+    concepts: List[ConceptCard] = Field(..., description="개념 카드")
+    snippets: List[CodeSnippet] = Field(..., description="코드 스니펫")
+    commit_diffs: Optional[str] = Field(None, description="Diff Raw Text")
+
     class Config:
         json_schema_extra = {
             "example": {
-                "recommended_titles": ["FastAPI 비동기 처리 정복기", "Celery 도입 시행착오"],
-                "markdown_skeleton": "# (제목을 선택하세요)\n\n## 1. 도입 배경\n\n\n## 2. 해결 방법...",
-                "concepts": [{"keyword": "Celery", "description": "비동기 작업 큐...", "difficulty": "Intermediate"}],
-                "snippets": [{"file_path": "worker.py", "code": "app.task...", "explanation": "비동기 태스크 정의", "language": "python"}]
+                "recommended_titles": ["FastAPI 비동기 처리 정복기"],
+                "markdown_skeleton": "# 제목\n\n내용...",
+                "concepts": [{"keyword": "Celery", "description": "설명", "difficulty": "Intermediate"}],
+                "snippets": [{"file_path": "main.py", "code": "print('hello')", "explanation": "테스트", "language": "python"}]
             }
         }

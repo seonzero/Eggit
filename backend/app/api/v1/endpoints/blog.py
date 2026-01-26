@@ -1,18 +1,21 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from github import Github, GithubException
 from celery.result import AsyncResult
-
+import asyncio
+import httpx
+from celery import shared_task
 from app.api.deps import get_current_user, get_db
 from app.models.user import User
-# BlogPostGenerationRequest 스키마 추가
 from app.schemas.blog import (
     BlogCreateMain, 
     BlogCreateDocs, 
     BlogDeployResponse, 
-    BlogPostGenerationRequest 
+    BlogPostGenerationRequest,
+    ThemeSettings # 기본값 생성을 위해 임포트
 )
-# task_generate_blog_post 워커 추가
+from app.services.github_client import GithubClient
 from app.worker import (
     task_deploy_chirpy, 
     task_deploy_docs, 
@@ -23,8 +26,11 @@ from app.core.security import decrypt_token
 
 router = APIRouter()
 
+# 로거 설정
+logger = logging.getLogger(__name__)
+
 # =================================================================
-# 1. 기술 블로그 생성 API (Main Blog) - [기존 유지]
+# 1. 기술 블로그 생성 API (Main Blog) - [수정 완료]
 # =================================================================
 @router.post("/main", response_model=BlogDeployResponse, status_code=status.HTTP_202_ACCEPTED)
 def deploy_main_blog(
@@ -32,48 +38,72 @@ def deploy_main_blog(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    # ... (기존 코드와 동일) ...
+    """
+    사용자 메인 GitHub Pages 블로그(Chirpy 테마)를 생성 및 배포합니다.
+    """
+    # 1. 토큰 복호화
     user_token = decrypt_token(current_user.github_access_token)
     
     try:
+        # 2. GitHub 연결 및 사용자 정보 획득
         g = Github(user_token)
         github_user = g.get_user()
         username = github_user.login
         repo_name = f"{username}.github.io"
 
+        # 3. 레포지토리 생성 시도
         try:
             repo_desc = request.blog_tagline or "Tech blog powered by Eggit"
             repo = github_user.create_repo(
                 name=repo_name,
                 description=repo_desc,
-                auto_init=False,
+                auto_init=False, # 빈 레포지토리로 생성 (Chirpy 코드를 push하기 위함)
                 homepage=f"https://{repo_name}"
             )
+            logger.info(f"✅ Created new repository: {repo_name}")
+            
         except GithubException as e:
             if e.status == 422:
-                print(f"ℹ️ Repo {repo_name} already exists. Proceeding...")
+                # 422 Unprocessable Entity: 이미 레포지토리가 존재함
+                # 주의: 기존 레포지토리가 있다면 워커가 Force Push로 덮어씌울 수 있음
+                logger.warning(f"ℹ️ Repo {repo_name} already exists. Proceeding to overwrite/deploy...")
             else:
-                raise HTTPException(status_code=500, detail=f"Failed to create repo: {e.data.get('message')}")
+                error_msg = e.data.get('message', 'Unknown error') if e.data else str(e)
+                logger.error(f"❌ Failed to create repo: {error_msg}")
+                raise HTTPException(status_code=500, detail=f"Failed to create repo: {error_msg}")
+
+        # 4. 워커에 전달할 데이터 구성 (ThemeSettings 호환성 확보)
+        # request.theme_settings가 None이면 기본값 객체를 생성하여 dump
+        theme_data = (
+            request.theme_settings.model_dump() 
+            if request.theme_settings 
+            else ThemeSettings().model_dump()
+        )
 
         user_info = {
             "github_username": username,
             "blog_title": request.blog_title,
             "blog_tagline": request.blog_tagline,
             "description": request.description,
-            "email": request.author_email or github_user.email,
-            "author_name": request.author_name or github_user.name,
-            "theme_settings": request.theme_settings.model_dump() if request.theme_settings else None
+            "email": request.author_email or github_user.email, # 이메일 없을 경우 GitHub 프로필 이메일 사용
+            "author_name": request.author_name or github_user.name or username, # 이름 없을 경우 ID 사용
+            "theme_settings": theme_data # 6가지 핵심 컬러 포함됨
         }
 
+        # 5. Celery 비동기 작업 실행
         task = task_deploy_chirpy.delay(user_token, repo_name, user_info)
 
         return BlogDeployResponse(
             task_id=task.id,
             status="processing",
-            message="Main blog deployment started.",
+            message=f"Main blog deployment started for {repo_name}.",
             result_url=f"https://{username}.github.io"
         )
+        
+    except HTTPException:
+        raise
     except Exception as e:
+        logger.error(f"❌ Unexpected error in deploy_main_blog: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -112,44 +142,29 @@ def deploy_docs_site(
 
 
 # =================================================================
-# 3. [NEW] AI 블로그 포스팅 뼈대 생성 API (Template 1)
+# 3. [수정됨] AI 블로그 포스팅 생성 요청 API (Trigger)
 # =================================================================
 @router.post("/posts/generate", status_code=status.HTTP_202_ACCEPTED)
-def generate_blog_post_template(
+def generate_blog_post_trigger(
     request: BlogPostGenerationRequest,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
 ):
     """
-    [Template 1] AI 기술 블로그 포스팅 뼈대 생성 요청
-    1. DB에서 사용자 GitHub 토큰 복호화
-    2. Celery Worker에 레포지토리 분석 요청 (Auto-Anchoring 포함)
+    프론트엔드에서 이 주소(/posts/generate)로 요청을 보냅니다.
     """
-    
-    # 1. 토큰 복호화 (DB에서 가져옴)
+    # 1. 사용자 토큰 복호화
     user_token = decrypt_token(current_user.github_access_token)
-    
-    try:
-        # 2. 데이터 직렬화 (Pydantic -> Dict)
-        # mode='json'을 사용해 datetime 객체를 ISO string으로 변환
-        request_data = request.model_dump(mode='json')
 
-        # 3. 비동기 작업 시작
-        task = task_generate_blog_post.delay(
-            token=user_token,
-            request_data=request_data
-        )
+    # 2. Celery 태스크 실행 (비동기)
+    # Pydantic 모델을 dict로 변환하여 워커에 전달
+    task = task_generate_blog_post.delay(user_token, request.model_dump())
 
-        # 4. 응답 반환
-        return {
-            "task_id": task.id,
-            "status": "processing",
-            "message": "AI is analyzing the repository to generate a blog template."
-        }
-
-    except Exception as e:
-        print(f"❌ Post Generation Request Failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    # 3. Task ID 반환 (프론트엔드가 이걸로 폴링함)
+    return {
+        "task_id": task.id,
+        "status": "processing",
+        "message": "AI analysis started."
+    }
 
 
 # =================================================================

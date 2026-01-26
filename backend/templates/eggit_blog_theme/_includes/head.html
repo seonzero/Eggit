@@ -127,7 +127,7 @@
       @import url('{{ site.user_custom_theme.font_import_url }}');
     {% endif %}
 
-    /* 2. 폰트 설정 */
+    /* 2. 전역 변수 설정 (라이트 모드 타겟팅 강화) */
     :root {
       {% if site.user_custom_theme.font_family_base %}
         --font-family-sans: {{ site.user_custom_theme.font_family_base }};
@@ -135,113 +135,59 @@
       {% endif %}
     }
 
-    /* 3. [라이트 모드] 변수 재정의 */
     html[data-mode="light"] {
-      
-      /* --- Main Bg --- */
+      /* --- Main Colors --- */
       {% if site.user_custom_theme.main_bg %}
         --body-bg: {{ site.user_custom_theme.main_bg }} !important;
+        --main-wrapper-bg: {{ site.user_custom_theme.main_bg }} !important;
         --topbar-wrapper-bg: {{ site.user_custom_theme.main_bg }} !important;
-        --app-header-bg: {{ site.user_custom_theme.main_bg }} !important;
         --search-wrapper-bg: {{ site.user_custom_theme.main_bg }} !important;
-        --sidebar-mask-bg: {{ site.user_custom_theme.main_bg }} !important;
+        --footer-bg: {{ site.user_custom_theme.main_bg }} !important;
+        /* 카드형 레이아웃 배경색 (메인 배경과 맞춤) */
+        --card-bg: {{ site.user_custom_theme.card_bg | default: site.user_custom_theme.main_bg }} !important;
       {% endif %}
 
-      /* --- Card Bg --- */
-      {% if site.user_custom_theme.card_bg %}
-        --card-bg: {{ site.user_custom_theme.card_bg }} !important;
-      {% else %}
-        --card-bg: #ffffff !important;
-      {% endif %}
-
-      /* --- Text Colors --- */
+      /* --- Text & Heading --- */
       {% if site.user_custom_theme.text_color %}
         --text-color: {{ site.user_custom_theme.text_color }} !important;
-        --link-color: {{ site.user_custom_theme.link_color | default: site.user_custom_theme.text_color }} !important;
       {% endif %}
 
       {% if site.user_custom_theme.heading_color %}
         --heading-color: {{ site.user_custom_theme.heading_color }} !important;
-        --text-bold-color: {{ site.user_custom_theme.heading_color }} !important;
-      {% endif %}
-      
-      {% if site.user_custom_theme.link_color %}
-        --link-color: {{ site.user_custom_theme.link_color }} !important;
-        --btn-btn-bg: {{ site.user_custom_theme.link_color }} !important;
+        --title-color: {{ site.user_custom_theme.heading_color }} !important;
       {% endif %}
 
-      /* --- Sidebar --- */
+      /* --- Sidebar (Chirpy 특화 변수) --- */
       {% if site.user_custom_theme.sidebar_bg %}
         --sidebar-bg: {{ site.user_custom_theme.sidebar_bg }} !important;
+        /* 사이드바 하단 테두리나 구분선 대응 */
+        --sidebar-border-color: {{ site.user_custom_theme.sidebar_bg }} !important;
       {% endif %}
 
       {% if site.user_custom_theme.sidebar_text %}
-        --sidebar-text: {{ site.user_custom_theme.sidebar_text }} !important;
-        --nav-cursor-color: {{ site.user_custom_theme.sidebar_text }} !important;
         --sidebar-muted-color: {{ site.user_custom_theme.sidebar_text }} !important;
-        --site-title-color: {{ site.user_custom_theme.sidebar_text }} !important;
-        --site-subtitle-color: {{ site.user_custom_theme.sidebar_text }} !important;
-      {% endif %}
-
-      {% if site.user_custom_theme.sidebar_active_color %}
-        --sidebar-active-color: {{ site.user_custom_theme.sidebar_active_color }} !important;
+        --sidebar-active-color: {{ site.user_custom_theme.sidebar_active_color | default: '#00d2d3' }} !important;
+        /* 사이드바 내 글자색 강제 적용 */
+        --nav-cursor-color: {{ site.user_custom_theme.sidebar_active_color }} !important;
       {% endif %}
     }
 
-    /* 4. [강제 적용] Body & Footer */
-    html[data-mode="light"] body {
-      {% if site.user_custom_theme.main_bg %}
-        background-color: {{ site.user_custom_theme.main_bg }} !important;
-      {% endif %}
-      color: #333333 !important;
+    /* 3. Chirpy 테마의 특정 컴포넌트 강제 보정 */
+    html[data-mode="light"] #sidebar {
+      background-color: var(--sidebar-bg) !important;
     }
 
-    html[data-mode="light"] footer {
-      {% if site.user_custom_theme.main_bg %}
-        background-color: {{ site.user_custom_theme.main_bg }} !important;
-      {% endif %}
+    html[data-mode="light"] #main-wrapper {
+      background-color: var(--body-bg) !important;
     }
 
-    /* =================================================================
-       5. [추가] Topbar 및 Archive List 상세 타격
-       ================================================================= */
-    
-    /* (A) Topbar 내부 요소들 색상 동기화 */
-    html[data-mode="light"] #topbar-wrapper,
-    html[data-mode="light"] #topbar,
-    html[data-mode="light"] #breadcrumb {
-      {% if site.user_custom_theme.main_bg %}
-        background-color: {{ site.user_custom_theme.main_bg }} !important;
-      {% endif %}
+    /* 포스트 카드 목록이 배경과 구분되지 않게 하려면 border 제거 */
+    html[data-mode="light"] .card {
+      border: none !important;
+      box-shadow: none !important;
     }
-
-    /* (B) Archives(아카이브), Categories, Tags 페이지 리스트 */
-    /* 기본적으로 Card(흰색) 안에 들어있는데, 이를 메인 배경색과 통일시킵니다. */
-    html[data-mode="light"] .layout-archives .card,
-    html[data-mode="light"] .layout-categories .card,
-    html[data-mode="light"] .layout-tags .card {
-      {% if site.user_custom_theme.main_bg %}
-        background-color: {{ site.user_custom_theme.main_bg }} !important;
-        border: none !important; /* 경계선 제거 */
-        box-shadow: none !important; /* 그림자 제거 */
-      {% endif %}
-    }
-
-    /* 리스트 아이템(li) 자체의 배경을 투명하게 만들어 부모 배경색이 보이게 함 */
-    html[data-mode="light"] ul.list-unstyled li {
-      background-color: transparent !important;
-    }
-
-    /* (C) TOC Border Cover (목차 위 가림막) */
-    html[data-mode="light"] .toc-border-cover {
-      {% if site.user_custom_theme.main_bg %}
-        background-color: {{ site.user_custom_theme.main_bg }} !important;
-        background: {{ site.user_custom_theme.main_bg }} !important;
-      {% endif %}
-    }
-
   </style>
-  {% endif %}
+{% endif %}
 
   {% include metadata-hook.html %}
 </head>

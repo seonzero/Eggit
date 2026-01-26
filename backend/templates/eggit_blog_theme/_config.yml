@@ -88,7 +88,7 @@ pageviews:
 #     light — Use the light color scheme
 #     dark — Use the dark color scheme
 #
-theme_mode: # [light | dark]
+theme_mode: light # [light | dark] (이 로직은 라이트모드 전용이므로 light 고정 권장)
 
 # The CDN endpoint for media resources.
 # Notice that once it is assigned, the CDN url
@@ -225,20 +225,22 @@ jekyll-archives:
     tag: /tags/:name/
     category: /categories/:name/
 
-# [TEST] 사용자 커스텀 테마 설정
-# 사용자 커스텀 테마 설정
+# -----------------------------------------------------------------------------
+# [사용자 커스텀 테마 설정]
+# assets/css/jekyll-theme-chirpy.scss 파일의 로직과 직접 매핑됩니다.
+# FastAPI 서버에서 이 부분만 수정하면 전체 테마가 자동으로 변경됩니다.
+# -----------------------------------------------------------------------------
 user_custom_theme:
-  # 폰트: 나눔고딕
+  # 폰트 설정 (유지)
   font_import_url: "https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap"
   font_family_base: "'Nanum Gothic', sans-serif"
-  
-  # [라이트 모드 전용 디자인]
-  # 메인: 아주 연한 파란색 배경
-  main_bg: "#f0f8ff"
-  text_color: "#333333"
-  heading_color: "#000000"
-  
-  # 사이드바: 짙은 남색 배경 + 흰색 글씨
-  sidebar_bg: "#2c3e50"
-  sidebar_text: "#ffffff"
-  sidebar_active_color: "#00d2d3"
+
+  # [엄격히 제한된 5가지 핵심 팔레트]
+  main_bg:      "#f0f8ff"  # 1. 메인 배경 (Alice Blue)
+  sidebar_bg:   "#2c3e50"  # 2. 사이드바 배경 (Dark Blue Grey)
+  sidebar_text: "#e1e4e8"  # 3. 사이드바 텍스트 (Light Grey)
+  primary:      "#f30101"  # 4. 활성화 컬러 (Standard Red)
+  card_bg:      "#757575"  # 5. 카드 배경 (Medium Grey)
+
+
+

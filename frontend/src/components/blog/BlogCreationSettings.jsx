@@ -25,25 +25,28 @@ export default function BlogCreationSettings({
 }) {
     const { repos, fetchRepos, isLoading: isRepoLoading } = useRepoStore();
 
-    // 템플릿 변경 시 기본 테마 색상 리셋
+    // 템플릿 변경 시 기본 테마 색상 리셋 (5가지 핵심 팔레트)
     useEffect(() => {
         if (blogTemplate === 'docs') {
             fetchRepos();
-            // [Docs 기본값]
+            // [Docs 프리셋]
             setCustomTheme(prev => ({
                 ...prev,
-                main_bg: "#ffffff",
-                sidebar_bg: "#f5f6fa",
-                sidebar_active_color: "#7253ed", // Just the Docs Purple
-                // Docs는 텍스트/카드 색상 사용 안함 (기본값 유지)
+                main_bg:      "#ffffff",
+                sidebar_bg:   "#f5f6fa",
+                sidebar_text: "#333333",  // Docs는 밝은 사이드바라 어두운 글씨
+                active_color: "#7253ed",  // Docs Purple
+                card_bg:      "#ffffff"
             }));
         } else {
-            // [Tech 기본값]
+            // [Tech 프리셋]
             setCustomTheme(prev => ({
                 ...prev,
-                main_bg: "#f0f8ff",
-                sidebar_bg: "#2c3e50",
-                sidebar_active_color: "#00d2d3"
+                main_bg:      "#f0f8ff",
+                sidebar_bg:   "#2c3e50",
+                sidebar_text: "#ffffff",  // Tech는 어두운 사이드바라 흰 글씨
+                active_color: "#00d2d3",  // Cyan/Teal
+                card_bg:      "#ffffff"
             }));
         }
     }, [blogTemplate, fetchRepos, setCustomTheme]);
@@ -157,54 +160,55 @@ export default function BlogCreationSettings({
                             </select>
                         </div>
 
-                        {blogTemplate === 'docs' ? (
-                            // [Docs 전용] 심플한 3개 설정
-                            <div className="space-y-4">
-                                <div>
-                                    <label className="block text-xs font-semibold text-gray-600 mb-1">Main Background</label>
-                                    <div className="flex items-center gap-2">
-                                        <input type="color" value={customTheme.main_bg} onChange={(e) => handleThemeChange('main_bg', e.target.value)} className="w-8 h-8 rounded cursor-pointer border-0 p-0" />
-                                        <span className="text-xs text-gray-500">{customTheme.main_bg}</span>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-semibold text-gray-600 mb-1">Sidebar Background</label>
-                                    <div className="flex items-center gap-2">
-                                        <input type="color" value={customTheme.sidebar_bg} onChange={(e) => handleThemeChange('sidebar_bg', e.target.value)} className="w-8 h-8 rounded cursor-pointer border-0 p-0" />
-                                        <span className="text-xs text-gray-500">{customTheme.sidebar_bg}</span>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-semibold text-gray-600 mb-1">Theme Accent Color</label>
-                                    <div className="flex items-center gap-2">
-                                        <input type="color" value={customTheme.sidebar_active_color} onChange={(e) => handleThemeChange('sidebar_active_color', e.target.value)} className="w-8 h-8 rounded cursor-pointer border-0 p-0" />
-                                        <span className="text-xs text-gray-500">Links & Active</span>
-                                    </div>
+                        {/* 5 Key Color Palette (New Schema) */}
+                        <div className="grid grid-cols-2 gap-3">
+                            
+                            {/* 1. Main Background */}
+                            <div>
+                                <label className="block text-[10px] font-semibold text-gray-500 mb-1">Main BG</label>
+                                <div className="flex items-center gap-2">
+                                    <input type="color" className="w-8 h-8 cursor-pointer rounded border-0 p-0" value={customTheme.main_bg} onChange={(e) => handleThemeChange('main_bg', e.target.value)} />
+                                    <span className="text-[10px] text-gray-400">{customTheme.main_bg}</span>
                                 </div>
                             </div>
-                        ) : (
-                            // [Tech 전용] 상세 설정 (Card Bg 등 포함)
-                            <div className="space-y-4">
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="block text-[10px] font-semibold text-gray-500 mb-1">Sidebar Bg</label>
-                                        <input type="color" className="w-full h-8 cursor-pointer rounded" value={customTheme.sidebar_bg} onChange={(e) => handleThemeChange('sidebar_bg', e.target.value)} />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-semibold text-gray-500 mb-1">Main Bg</label>
-                                        <input type="color" className="w-full h-8 cursor-pointer rounded" value={customTheme.main_bg} onChange={(e) => handleThemeChange('main_bg', e.target.value)} />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-semibold text-gray-500 mb-1">Card Bg</label>
-                                        <input type="color" className="w-full h-8 cursor-pointer rounded" value={customTheme.card_bg} onChange={(e) => handleThemeChange('card_bg', e.target.value)} />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-semibold text-gray-500 mb-1">Accent</label>
-                                        <input type="color" className="w-full h-8 cursor-pointer rounded" value={customTheme.sidebar_active_color} onChange={(e) => handleThemeChange('sidebar_active_color', e.target.value)} />
-                                    </div>
+
+                            {/* 2. Sidebar Background */}
+                            <div>
+                                <label className="block text-[10px] font-semibold text-gray-500 mb-1">Sidebar BG</label>
+                                <div className="flex items-center gap-2">
+                                    <input type="color" className="w-8 h-8 cursor-pointer rounded border-0 p-0" value={customTheme.sidebar_bg} onChange={(e) => handleThemeChange('sidebar_bg', e.target.value)} />
+                                    <span className="text-[10px] text-gray-400">{customTheme.sidebar_bg}</span>
                                 </div>
                             </div>
-                        )}
+
+                            {/* 3. Sidebar Text Color (New) */}
+                            <div>
+                                <label className="block text-[10px] font-semibold text-gray-500 mb-1">Sidebar Text</label>
+                                <div className="flex items-center gap-2">
+                                    <input type="color" className="w-8 h-8 cursor-pointer rounded border-0 p-0" value={customTheme.sidebar_text} onChange={(e) => handleThemeChange('sidebar_text', e.target.value)} />
+                                    <span className="text-[10px] text-gray-400">{customTheme.sidebar_text}</span>
+                                </div>
+                            </div>
+
+                            {/* 4. Active Color (Accent/Primary) */}
+                            <div>
+                                <label className="block text-[10px] font-semibold text-gray-500 mb-1">Active / Accent</label>
+                                <div className="flex items-center gap-2">
+                                    <input type="color" className="w-8 h-8 cursor-pointer rounded border-0 p-0" value={customTheme.active_color} onChange={(e) => handleThemeChange('active_color', e.target.value)} />
+                                    <span className="text-[10px] text-gray-400">{customTheme.active_color}</span>
+                                </div>
+                            </div>
+
+                            {/* 5. Card Background (New) */}
+                            <div className="col-span-2">
+                                <label className="block text-[10px] font-semibold text-gray-500 mb-1">Card / Content BG</label>
+                                <div className="flex items-center gap-2">
+                                    <input type="color" className="w-8 h-8 cursor-pointer rounded border-0 p-0" value={customTheme.card_bg} onChange={(e) => handleThemeChange('card_bg', e.target.value)} />
+                                    <span className="text-[10px] text-gray-400">{customTheme.card_bg}</span>
+                                </div>
+                            </div>
+
+                        </div>
                     </div>
 
                     {/* Author Info (Tech Only) */}

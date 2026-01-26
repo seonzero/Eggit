@@ -1,7 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
-import { Play, Terminal, FileJson, FileCode, GitBranch, Activity, Clock, AlertCircle, RefreshCw } from 'lucide-react';
-import useRepoStore from '../store/useRepoStore'; // [New] 레포지토리 스토어 임포트
+import { 
+  Play, Terminal, FileJson, FileCode, GitBranch, Activity, 
+  Clock, AlertCircle, RefreshCw, User, Globe, Calendar, FileText 
+} from 'lucide-react';
+import useRepoStore from '../store/useRepoStore';
 
 const AiDebugConsole = () => {
   // --- State ---
@@ -9,11 +12,12 @@ const AiDebugConsole = () => {
     token: '', 
     target_repo: '',
     branch: 'main',
-    // datetime-local 입력창을 위해 'YYYY-MM-DDTHH:mm' 형식으로 초기화
-    start_date: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
-    end_date: new Date().toISOString().slice(0, 16),
+    period_days: 3, // [New] 날짜 대신 기간(일) 설정 (기본값 3일)
     user_intent: '트러블 슈팅 위주로 작성해줘'
   });
+
+  // 레포지토리 입력 모드 ('select' | 'manual')
+  const [repoMode, setRepoMode] = useState('select');
 
   const [logs, setLogs] = useState([]);
   const [result, setResult] = useState(null);
@@ -21,17 +25,13 @@ const AiDebugConsole = () => {
   const [activeTab, setActiveTab] = useState('raw'); 
   const logEndRef = useRef(null);
 
-  // [New] 레포지토리 스토어 연동
   const { repos, fetchRepos, isLoading: isRepoLoading } = useRepoStore();
 
   useEffect(() => {
-    // 1. 토큰 자동 로드
     const storedToken = localStorage.getItem('access_token'); 
     if (storedToken) {
       setFormData(prev => ({ ...prev, token: storedToken }));
     }
-
-    // 2. [New] 레포지토리 목록 자동 로드
     fetchRepos();
   }, [fetchRepos]);
 
@@ -49,10 +49,14 @@ const AiDebugConsole = () => {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  // [New] 레포지토리 선택 핸들러
-  const handleRepoSelect = (e) => {
-    const selectedRepo = e.target.value;
-    setFormData(prev => ({ ...prev, target_repo: selectedRepo }));
+  // [New] 기간 선택 핸들러
+  const handlePeriodChange = (days) => {
+    setFormData(prev => ({ ...prev, period_days: days }));
+  };
+
+  const handleModeChange = (mode) => {
+    setRepoMode(mode);
+    setFormData(prev => ({ ...prev, target_repo: '' }));
   };
 
   const handleRun = async () => {
@@ -60,9 +64,8 @@ const AiDebugConsole = () => {
       alert("GitHub Access Token이 필요합니다.");
       return;
     }
-    // [중요] target_repo 형식 검사 힌트 제공
-    if (!formData.target_repo || !formData.target_repo.includes('/')) {
-        alert("Repository 형식은 'username/repo-name' 이어야 합니다.");
+    if (!formData.target_repo) {
+        alert("Target Repository를 선택하거나 입력해주세요.");
         return;
     }
 
@@ -77,25 +80,22 @@ const AiDebugConsole = () => {
       const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
       const config = { headers: { Authorization: `Bearer ${formData.token}` } };
       
-      // [FIX] Body에 token 포함되지 않도록 명시적 객체 생성
+      // [Mod] 날짜 필드 제거, period_days 전송
       const payload = {
         target_repo: formData.target_repo,
         branch: formData.branch,
-        start_date: new Date(formData.start_date).toISOString(),
-        end_date: new Date(formData.end_date).toISOString(),
+        period_days: formData.period_days, 
         user_intent: formData.user_intent
       };
 
       addLog(`📡 POST Request Payload: ${JSON.stringify(payload)}`, 'info');
 
-      // 1. Trigger
       const triggerRes = await axios.post(`${API_BASE_URL}/blog/posts/generate`, payload, config);
       const { task_id } = triggerRes.data;
       
       addLog(`✅ Task Queue 등록 완료. Task ID: ${task_id}`, 'success');
       addLog("⏳ 결과 폴링 시작 (2초 간격)...", 'warning');
 
-      // 2. Polling
       const intervalId = setInterval(async () => {
         try {
           const statusRes = await axios.get(`${API_BASE_URL}/blog/tasks/${task_id}`, config);
@@ -121,8 +121,6 @@ const AiDebugConsole = () => {
 
     } catch (err) {
       setLoading(false);
-      
-      // [FIX] 422 에러 상세 내용 출력
       if (err.response && err.response.status === 422) {
         const validationErrors = err.response.data.detail;
         addLog(`❌ 유효성 검사 실패 (422):`, 'error');
@@ -174,58 +172,89 @@ const AiDebugConsole = () => {
                   />
                 </div>
 
-                {/* [New] Repository Select with Refresh */}
+                {/* Target Repository Section */}
                 <div>
-                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Target Repository</label>
-                  <div className="relative">
-                    <select 
-                        name="target_repo"
-                        value={formData.target_repo}
-                        onChange={handleRepoSelect}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm appearance-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                    >
-                        <option value="" disabled>Select a repository</option>
-                        {isRepoLoading ? (
-                            <option disabled>Loading repositories...</option>
-                        ) : (
-                            repos.map((repo) => (
-                                <option key={repo.id} value={repo.full_name}>
-                                    {repo.name} ({repo.private ? 'Private' : 'Public'})
-                                </option>
-                            ))
-                        )}
-                    </select>
-                    {/* Refresh Button */}
-                    <button 
-                        onClick={() => fetchRepos()} 
-                        className={`absolute right-3 top-2.5 text-gray-400 hover:text-indigo-500 transition-colors ${isRepoLoading ? 'animate-spin' : ''}`}
-                        title="Reload Repositories"
-                        disabled={isRepoLoading}
-                    >
-                        <RefreshCw size={16} />
-                    </button>
+                  <div className="flex justify-between items-center mb-2">
+                    <label className="text-xs font-bold text-gray-500 uppercase">Target Repository</label>
+                    <div className="flex bg-gray-100 rounded-lg p-0.5">
+                        <button 
+                            onClick={() => handleModeChange('select')}
+                            className={`px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition-all ${repoMode === 'select' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                        >
+                            <User size={12} /> My Repos
+                        </button>
+                        <button 
+                            onClick={() => handleModeChange('manual')}
+                            className={`px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition-all ${repoMode === 'manual' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                        >
+                            <Globe size={12} /> Custom
+                        </button>
+                    </div>
                   </div>
-                  {repos.length === 0 && !isRepoLoading && (
-                      <p className="text-[10px] text-red-500 mt-1">No repositories found. Check your token.</p>
+                  
+                  {repoMode === 'select' ? (
+                      <div className="relative">
+                        <select 
+                            name="target_repo"
+                            value={formData.target_repo}
+                            onChange={handleChange}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm appearance-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                        >
+                            <option value="" disabled>Select a repository</option>
+                            {isRepoLoading ? (
+                                <option disabled>Loading repositories...</option>
+                            ) : (
+                                repos.map((repo) => (
+                                    <option key={repo.id} value={repo.full_name}>
+                                        {repo.name} ({repo.private ? 'Private' : 'Public'})
+                                    </option>
+                                ))
+                            )}
+                        </select>
+                        <button 
+                            onClick={() => fetchRepos()} 
+                            className={`absolute right-3 top-2.5 text-gray-400 hover:text-indigo-500 transition-colors ${isRepoLoading ? 'animate-spin' : ''}`}
+                            title="Reload Repositories"
+                            disabled={isRepoLoading}
+                        >
+                            <RefreshCw size={16} />
+                        </button>
+                      </div>
+                  ) : (
+                      <div className="relative">
+                          <input 
+                            type="text" 
+                            name="target_repo"
+                            value={formData.target_repo}
+                            onChange={handleChange}
+                            placeholder="facebook/react" 
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                          />
+                          <p className="text-[10px] text-gray-400 mt-1 ml-1">Format: owner/repo-name (e.g., facebook/react)</p>
+                      </div>
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Start Date</label>
-                    <input 
-                      type="datetime-local" name="start_date" 
-                      value={formData.start_date} onChange={handleChange} 
-                      className="w-full px-2 py-2 border border-gray-300 rounded-lg text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">End Date</label>
-                    <input 
-                      type="datetime-local" name="end_date" 
-                      value={formData.end_date} onChange={handleChange} 
-                      className="w-full px-2 py-2 border border-gray-300 rounded-lg text-xs"
-                    />
+                {/* [Mod] Period Selection (1, 3, 7 Days) */}
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase mb-2 flex items-center gap-2">
+                    <Calendar size={14}/> Analyze Period
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[1, 3, 7].map((day) => (
+                      <button
+                        key={day}
+                        onClick={() => handlePeriodChange(day)}
+                        className={`py-2 text-sm font-bold rounded-lg border transition-all
+                          ${formData.period_days === day 
+                            ? 'bg-indigo-50 border-indigo-500 text-indigo-600 ring-1 ring-indigo-500' 
+                            : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
+                          }
+                        `}
+                      >
+                        {day} Day{day > 1 ? 's' : ''}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
@@ -280,17 +309,21 @@ const AiDebugConsole = () => {
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col h-full overflow-hidden">
                 
                 {/* Tabs */}
-                <div className="flex border-b border-gray-200 bg-gray-50">
-                    <button onClick={() => setActiveTab('tree')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 ${activeTab === 'tree' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
+                <div className="flex border-b border-gray-200 bg-gray-50 overflow-x-auto">
+                    <button onClick={() => setActiveTab('tree')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 whitespace-nowrap ${activeTab === 'tree' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
                         <GitBranch size={16}/> Project Tree
                     </button>
-                    <button onClick={() => setActiveTab('pr')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 ${activeTab === 'pr' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
+                    <button onClick={() => setActiveTab('pr')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 whitespace-nowrap ${activeTab === 'pr' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
                         <Activity size={16}/> PR Context
                     </button>
-                    <button onClick={() => setActiveTab('diff')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 ${activeTab === 'diff' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
+                    <button onClick={() => setActiveTab('diff')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 whitespace-nowrap ${activeTab === 'diff' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
                         <FileCode size={16}/> Commit Diffs
                     </button>
-                    <button onClick={() => setActiveTab('raw')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 ${activeTab === 'raw' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
+                    {/* [New] Docs Tab */}
+                    <button onClick={() => setActiveTab('docs')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 whitespace-nowrap ${activeTab === 'docs' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
+                        <FileText size={16}/> Docs (MD)
+                    </button>
+                    <button onClick={() => setActiveTab('raw')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 whitespace-nowrap ${activeTab === 'raw' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
                         <FileJson size={16}/> Raw JSON
                     </button>
                 </div>
@@ -313,7 +346,10 @@ const AiDebugConsole = () => {
                                 <pre className="whitespace-pre-wrap">{result.pr_background || "No PR context found."}</pre>
                             )}
                             {activeTab === 'diff' && (
-                                <pre className="whitespace-pre-wrap">{result.commit_diffs || "No diffs found."}</pre>
+                                <pre className="whitespace-pre-wrap">{result.detailed_changes || result.commit_diffs || "No diffs found."}</pre>
+                            )}
+                            {activeTab === 'docs' && (
+                                <pre className="whitespace-pre-wrap">{result.documentation_context || "No markdown documentation found."}</pre>
                             )}
                             {activeTab === 'raw' && (
                                 <pre className="whitespace-pre-wrap text-xs text-green-400">

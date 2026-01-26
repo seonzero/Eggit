@@ -5,6 +5,7 @@ from app.services.github_client import GithubClient
 from app.services.ai_generator import BlogGenerator
 from datetime import datetime, timedelta
 import asyncio
+import httpx
 
 celery_app = Celery(
     "eggit_worker",
@@ -45,52 +46,56 @@ def task_deploy_docs(self, token: str, target_repo: str, project_info: dict):
     except Exception as e:
         print(f"❌ Docs Deploy Task Failed: {e}")
         raise self.retry(exc=e, countdown=10, max_retries=3)
-    
+    #========================================================================== 
 
-
-@celery_app.task(bind=True)
+@celery_app.task(bind=True) 
 def task_generate_blog_post(self, token: str, request_data: dict):
-    try:
-        try:
-            loop = asyncio.get_event_loop()
-        except RuntimeError:
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
+    # 1. 입력값 파싱 및 유효성 검사
+    repo_url = request_data.get("target_repo")
+    branch = request_data.get("branch", "main")
+    period_days = request_data.get("period_days")
 
+    if not repo_url:
+        return {"status": "FAILURE", "error": "Target repository is required."}
+
+    ALLOWED_PERIODS = {1, 3, 7}
+    if period_days not in ALLOWED_PERIODS:
+        return {
+            "status": "FAILURE", 
+            "error": f"Invalid period_days: {period_days}. Allowed values: {ALLOWED_PERIODS}"
+        }
+
+    async def run_async_logic():
         gh = GithubClient(token)
+        try:
+            # GithubClient를 통해 날짜 계산 및 데이터 수집
+            start_date, end_date = await gh.calculate_date_range(
+                repo_url, branch, int(period_days)
+            )
 
-        repo_url = request_data["target_repo"]
-        branch = request_data.get("branch", "main")
+            data = await gh.get_filtered_diffs(
+                repo_url, branch, start_date, end_date
+            )
+            return data
+            
+        finally:
+            await gh.close()
 
-        start = datetime.fromisoformat(request_data["start_date"])
-        end = datetime.fromisoformat(request_data["end_date"])
-        duration = end - start
+    try:
+        data = asyncio.run(run_async_logic())
 
-        async def run():
-            try:
-                owner, repo = gh._parse_repo_url(repo_url)
-                full = f"{owner}/{repo}"
+        return {
+            "debug_mode": True,
+            "project_structure": data.get("project_structure", ""),
+            "pr_background": data.get("pr_background", ""),
+            "documentation_context": data.get("documentation_context", ""),
+            "change_summary": data.get("change_summary", []),
+            "detailed_changes": data.get("detailed_changes", ""),
+            "commit_diffs": data.get("detailed_changes", "")[:4000] 
+        }
 
-                latest = await gh.get_latest_commit_date(full, branch)
-                final_end = min(end, latest) if latest else end
-                final_start = final_end - duration
-
-                data = await gh.get_filtered_diffs(
-                    repo_url, branch, final_start, final_end
-                )
-
-                return {
-                    "debug_mode": True,
-                    "project_structure": data["project_structure"],
-                    "pr_background": data["pr_background"],
-                    "change_summary": data["change_summary"],
-                    "commit_diffs": data["detailed_changes"][:4000],
-                    "detailed_changes": data["detailed_changes"][:4000],
-                }
-            finally:
-                await gh.close()
-
-        return loop.run_until_complete(run())
-
+    except (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.ConnectError, ConnectionError) as e:
+        raise self.retry(exc=e, countdown=5, max_retries=3)
+        
     except Exception as e:
-        raise self.retry(exc=e, countdown=5, max_retries=2)
+        return {"status": "FAILURE", "error": f"Worker Error: {str(e)}"}
