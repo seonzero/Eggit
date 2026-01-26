@@ -26,7 +26,7 @@ class ChatMessageResponse(BaseModel):
     receiver_id: int
     message: str
     created_at: datetime
-    is_mine: bool  # 내가 보낸 메시지인지 여부
+    is_mine: bool
     
     class Config:
         from_attributes = True
