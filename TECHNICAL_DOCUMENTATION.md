@@ -80,7 +80,8 @@ S14P11B107/
 | `GET` | `/friends` | 내 친구 목록 조회 |
 | `POST` | `/friends/request` | 친구 요청 보내기 |
 | `PUT` | `/friends/{id}/accept` | 친구 요청 수락 |
-| `DELETE` | `/friends/{id}/reject` | 친구 요청 거절/삭제 |
+| `DELETE` | `/friends/{id}/reject` | 친구 요청 거절 |
+| `DELETE` | `/friends/{user_id}` | 친구 삭제 (목록에서 제거) |
 | `GET` | `/chat/history/{id}` | 특정 친구와의 대화 내역 조회 |
 | `WS` | `/chat/ws/{id}` | 실시간 채팅 WebSocket 연결 |
 

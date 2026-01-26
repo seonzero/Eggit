@@ -200,28 +200,22 @@ const LeftSidePanel = () => {
         }
 
         const token = localStorage.getItem('access_token');
-        // TODO: 백엔드에 DELETE /friends/{user_id} 또는 friendship_id 기반 삭제 API 필요
-        // 현재는 friendship_id를 찾아서 삭제하는 방식 사용
 
-        // friendship_id가 friend 객체에 있다면 사용, 없으면 백엔드에 요청해야 함
-        if (friend.friendship_id) {
-            axios.delete(`${import.meta.env.VITE_API_URL}/friends/${friend.friendship_id}/reject`, {
-                headers: { Authorization: `Bearer ${token}` }
+        // 백엔드 요청된 엔드포인트: DELETE /api/v1/friends/{friend_user_id}
+        axios.delete(`${import.meta.env.VITE_API_URL}/friends/${friend.user_id}`, {
+            headers: { Authorization: `Bearer ${token}` }
+        })
+            .then(() => {
+                loadFriendData(); // 친구 목록 새로고침
+                // 채팅 중이던 친구를 삭제한 경우 채팅 닫기
+                if (activeChat && activeChat.user_id === friend.user_id) {
+                    setActiveChat(null);
+                }
             })
-                .then(() => {
-                    loadFriendData(); // 친구 목록 새로고침
-                    // 채팅 중이던 친구를 삭제한 경우 채팅 닫기
-                    if (activeChat && activeChat.user_id === friend.user_id) {
-                        setActiveChat(null);
-                    }
-                })
-                .catch(err => {
-                    console.error("친구 삭제 에러:", err);
-                    alert("친구 삭제 실패: " + (err.response?.data?.detail || "알 수 없는 오류"));
-                });
-        } else {
-            alert("친구 삭제 기능이 준비 중입니다. 백엔드 API 업데이트가 필요합니다.");
-        }
+            .catch(err => {
+                console.error("친구 삭제 에러:", err);
+                alert("친구 삭제 실패: " + (err.response?.data?.detail || "알 수 없는 오류"));
+            });
     };
 
     return (
