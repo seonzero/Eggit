@@ -44,6 +44,20 @@ def read_my_avatar(
     if not avatar:
         raise HTTPException(status_code=404, detail="아바타가 존재하지 않습니다.")
     
+    # Calculate today's exp
+    from app.models.quest import UserQuest, Quest, QuestStatus
+    from datetime import datetime, timezone
+    from sqlalchemy import func
+    
+    today = datetime.now(timezone.utc).date()
+    today_quests = db.query(UserQuest).join(Quest).filter(
+        UserQuest.user_id == current_user.id,
+        UserQuest.status == QuestStatus.COMPLETED,
+        func.date(UserQuest.completed_at) == today
+    ).all()
+    
+    today_exp = sum(uq.quest.exp_reward for uq in today_quests)
+
     return AvatarResponse(
         id=avatar.id,
         level=avatar.level,
@@ -51,6 +65,7 @@ def read_my_avatar(
         growth_stage=avatar.growth_stage,
         avatar_name=avatar.meta.name,
         match_type=avatar.meta.match_type,
+        today_exp=today_exp
     )
 
 # 경험치 수동 지급 API (이게 Integration!)

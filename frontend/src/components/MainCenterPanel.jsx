@@ -75,7 +75,7 @@ const MainCenterPanel = () => {
             className="h-full rounded-xl border-gray-400 shadow-md"
             headerAction={
                 <div className="text-sm font-bold text-blue-600 bg-blue-50 px-3 py-1 rounded-full">
-                    EXP +{avatarData?.todayExp || 0} today
+                    EXP +{avatarData?.today_exp || 0} today
                 </div>
             }
         >
