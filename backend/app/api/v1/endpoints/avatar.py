@@ -5,7 +5,7 @@ from app.crud import crud_avatar
 from app.schemas.avatar import AvatarCreate, AvatarResponse
 from app.models.user import User
 from app.models.avatar import GrowthStage
-from app.services import avatar_service 
+from app.services import avatar_service, quest_service 
 
 
 router = APIRouter()
@@ -24,6 +24,9 @@ def create_my_avatar(
         raise HTTPException(status_code=400, detail="이미 아바타가 존재합니다.")
 
     new_avatar = crud_avatar.create_user_avatar(db, current_user.id, avatar_in)
+    
+    # 🎯 신규 유저: 아바타 생성 시점에도 출석 체크 (첫 보상 지급)
+    quest_service.auto_check_in_user(db, current_user.id)
     
     return AvatarResponse(
         id=new_avatar.id,
