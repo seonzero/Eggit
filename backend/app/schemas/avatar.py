@@ -11,6 +11,7 @@ class AvatarResponse(BaseModel):
     id: int
     level: int
     exp: int
+    max_exp: int
     growth_stage: GrowthStage
     
     # 도감 정보 (이름, 이미지)

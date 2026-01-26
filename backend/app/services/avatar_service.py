@@ -28,14 +28,19 @@ def get_required_exp(level: int) -> int:
 def get_growth_stage(level: int) -> GrowthStage:
     """
     레벨에 따른 성장 단계 반환
-    근거: 백엔드 회의.pdf Page 6 [cite: 109]
+    1렙: EGG (알)
+    2렙~9렙: CHILD (유년기)
+    10렙~29렙: ADULT (성년기)
+    30렙~: MASTER (마스터)
     """
+    if level == 1:
+        return GrowthStage.EGG
     if level < 10:
-        return GrowthStage.CHILD  # (0렙은 EGG지만 1렙부터는 CHILD)
+        return GrowthStage.CHILD
     elif level < 30:
-        return GrowthStage.ADULT  
+        return GrowthStage.ADULT
     else:
-        return GrowthStage.MASTER 
+        return GrowthStage.MASTER
     
 def add_experience(db: Session, avatar: Avatar, amount: int):
     """

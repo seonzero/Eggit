@@ -29,6 +29,7 @@ def create_my_avatar(
         id=new_avatar.id,
         level=new_avatar.level,
         exp=new_avatar.exp,
+        max_exp=avatar_service.get_required_exp(new_avatar.level),
         growth_stage=new_avatar.growth_stage,
         avatar_name=new_avatar.meta.name,
         match_type=new_avatar.meta.match_type)
@@ -48,6 +49,7 @@ def read_my_avatar(
         id=avatar.id,
         level=avatar.level,
         exp=avatar.exp,
+        max_exp=avatar_service.get_required_exp(avatar.level),
         growth_stage=avatar.growth_stage,
         avatar_name=avatar.meta.name,
         match_type=avatar.meta.match_type,
