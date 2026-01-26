@@ -3,6 +3,7 @@ import asyncio
 from typing import List, Dict, Any, Optional, Set
 from datetime import datetime, timedelta, timezone
 from app.utils.tree_builder import TreeBuilder
+from app.utils.diff_refiner import DiffRefiner
 
 IGNORED_EXTENSIONS = {
     '.lock', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.ico',
@@ -226,12 +227,21 @@ class GithubClient:
         for fname, content in zip(md_files_to_fetch, doc_contents):
             if content:
                 doc_blocks.append(f"### File: {fname} (Full Content)\n{content}\n")
-
-        # 5. Diff 포맷팅
+        
+        # [수정됨] Step 5. Diff 정제 및 포맷팅
+        refiner = DiffRefiner(max_hunk_lines=30) # 한 Hunk당 최대 30줄까지만 표시
         diff_blocks = []
+
         for fname, patches in file_diffs.items():
-            merged = "\n\n".join(patches)[:MAX_PATCH_CHARS]
-            diff_blocks.append(f"### {fname}\n{merged}")
+            # 1. 파일 하나의 모든 패치를 합침 (git diff 원본 형태 복원)
+            # GitHub API는 쪼개진 patch를 줄 수 있으므로 일단 합칩니다.
+            raw_full_patch = f"--- a/{fname}\n+++ b/{fname}\n" + "\n".join(patches)
+            
+            # 2. 정제기 통과
+            refined_content = refiner.refine_patch(raw_full_patch)
+            
+            if refined_content:
+                diff_blocks.append(refined_content)
 
         # 6. 트리 생성
         all_paths = await self.get_all_file_paths(full_name, branch)
