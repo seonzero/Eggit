@@ -37,7 +37,7 @@ class FrontendMessageResponse(BaseModel):
     id: int
     text: str
     sender: str  # "me" 또는 상대방 username
-    timestamp: datetime
+    timestamp: str
     
     class Config:
         from_attributes = True
@@ -92,7 +92,7 @@ def get_chat_messages(
             id=msg.id,
             text=msg.message,
             sender="me" if msg.sender_id == current_user.id else friend_username,
-            timestamp=msg.created_at
+            timestamp=msg.created_at.isoformat() + "Z" if msg.created_at else None
         ))
     
     return result
