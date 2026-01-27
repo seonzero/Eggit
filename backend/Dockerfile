@@ -7,6 +7,7 @@ ENV PYTHONUNBUFFERED=1
 
 # ▼▼▼ [추가] 시스템 의존성 설치 (MySQL, 암호화 라이브러리 등을 위해 필수) ▼▼▼
 RUN apt-get update && apt-get install -y \
+    git \
     gcc \
     pkg-config \
     libffi-dev \
