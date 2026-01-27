@@ -4,8 +4,9 @@ from sqlalchemy import func
 from app.api import deps
 from app.models.quest import Quest, UserQuest, QuestStatus
 from app.models.user import User
+from app.services import quest_service
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional, Any
 from pydantic import BaseModel
 
 router = APIRouter()
@@ -15,6 +16,9 @@ class QuestDto(BaseModel):
     text: str
     exp: int
     done: bool
+
+class QuestTrigger(BaseModel):
+    action: str  # "BLOG", "DOCS", "FRIEND"
 
 @router.get("/", response_model=List[QuestDto])
 def read_my_quests(
@@ -49,4 +53,28 @@ def read_my_quests(
             done=is_done
         ))
         
+    return result
+
+@router.post("/check")
+def check_quest_completion(
+    trigger: QuestTrigger,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user)
+):
+    """
+    퀘스트 달성 트리거 (Frontend or Other Services calling this)
+    action: "BLOG" (포스팅), "DOCS" (기술문서), "FRIEND" (친구방문)
+    """
+    action_map = {
+        "BLOG": "블로그 포스팅 작성",
+        "DOCS": "기술 문서(Docs) 작성",
+        "FRIEND": "친구 블로그 방문"
+    }
+    
+    quest_title = action_map.get(trigger.action)
+    if not quest_title:
+        raise HTTPException(status_code=400, detail=f"Invalid action type. Allowed: {list(action_map.keys())}")
+        
+    result = quest_service.check_and_complete_quest(db, current_user.id, quest_title)
+    
     return result
