@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     CHIRPY_TEMPLATE_PATH: str = "./templates/eggit_blog_theme"
     DOCS_TEMPLATE_PATH: str = "./templates/eggit_docs_theme"
     
-    OPENAI_API_KEY: str
+    OPENAI_API_KEY: str = ""
     OPENAI_API_BASE: str = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
     OPENAI_MODEL_NAME: str = "gpt-4o-mini"
 
