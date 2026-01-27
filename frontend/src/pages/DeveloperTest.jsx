@@ -69,12 +69,36 @@ const getAnimalNameWithPrefix = (matchType, growthStage) => {
 
 const DeveloperTest = () => {
     const navigate = useNavigate();
+    const [currentAvatar, setCurrentAvatar] = useState(null);
     // 상태 관리 (현재 페이지 번호, 점수)
     const [step, setStep] = useState(0); // 0:시작, 1~9:질문, 10:결과
     const [scores, setScores] = useState({ V: 0, L: 0, B: 0, A: 0, S: 0, G: 0 });
 
     // 애니메이션 상태: 'result' -> 'egg' -> 'cracking' -> 'hatched'
     const [animState, setAnimState] = useState('result');
+
+    // [수정] 오직 1레벨(알) 유저만 바로 부화 애니메이션으로 보냄
+    useEffect(() => {
+        const token = localStorage.getItem("access_token");
+        if (token) {
+            axios.get(`${import.meta.env.VITE_API_URL}/avatar/me`, {
+                headers: { Authorization: `Bearer ${token}` }
+            })
+                .then((res) => {
+                    setCurrentAvatar(res.data);
+                    if (res.data.level === 1) {
+                        console.log("1레벨 유저: 부화 애니메이션으로 바로 이동합니다.");
+                        setStep(questions.length + 1);
+                        setAnimState('egg');
+                    }
+                })
+                .catch((err) => {
+                    if (err.response?.status !== 404) {
+                        console.error("아바타 체크 중 오류:", err);
+                    }
+                });
+        }
+    }, [navigate]);
 
     // 답변 클릭 시 실행되는 함수
     const handleAnswer = (type, selected) => {
@@ -96,6 +120,11 @@ const DeveloperTest = () => {
 
     // 결과 계산 함수 (3자리 코드 생성)
     const getResultCode = () => {
+        // 1레벨 유저는 DB에 저장된 타입을 우선 사용
+        if (currentAvatar && currentAvatar.level === 1) {
+            return currentAvatar.match_type || "LAG";
+        }
+
         let result = "";
         result += scores.V >= scores.L ? "V" : "L"; // V가 많으면 V, 아니면 L
         result += scores.B >= scores.A ? "B" : "A";
@@ -119,55 +148,41 @@ const DeveloperTest = () => {
                 return;
             }
 
-            // 먼저 기존 아바타가 있는지 확인
-            let hasExistingAvatar = false;
-            let existingAvatarData = null;
+            // === 아바타 생성/업데이트 로직 (신규 유저인 경우만) ===
+            // 기존 아바타가 없는 경우(완전 신규)만 생성 API 호출
+            if (!currentAvatar) {
+                console.log("최초 접근: 새 아바타를 생성합니다:", result.matchType);
 
-            try {
-                const response = await axios.get(`${import.meta.env.VITE_API_URL}/avatar/me`, {
-                    headers: { Authorization: `Bearer ${token}` }
-                });
-                // 이미 아바타가 있음
-                hasExistingAvatar = true;
-                existingAvatarData = response.data;
-                console.log("기존 아바타가 있습니다. 바로 메인으로 이동합니다.");
-            } catch (error) {
-                // 404 에러 = 아바타가 없음 = 최초 생성 필요
-                if (error.response?.status === 404) {
-                    hasExistingAvatar = false;
-                } else {
-                    throw error; // 다른 에러는 그대로 throw
-                }
+                // 2. 아바타 생성
+                await axios.post(`${import.meta.env.VITE_API_URL}/avatar/`,
+                    { match_type: result.matchType },
+                    { headers: { Authorization: `Bearer ${token}` } }
+                );
+
+                // 3. Child로 진화시키기 (Lv 1 -> Lv 2)
+                await axios.post(`${import.meta.env.VITE_API_URL}/avatar/gain-exp`,
+                    null,
+                    {
+                        params: { amount: 15 }, // 10 Exp for Lv1 -> Lv2
+                        headers: { Authorization: `Bearer ${token}` }
+                    }
+                );
+            } else if (currentAvatar.level === 1) {
+                // 이미 1레벨이면 경험치만 줘서 부화시킴
+                console.log("1레벨 유저: 부화 처리를 시작합니다.");
+                await axios.post(`${import.meta.env.VITE_API_URL}/avatar/gain-exp`,
+                    null,
+                    {
+                        params: { amount: 15 },
+                        headers: { Authorization: `Bearer ${token}` }
+                    }
+                );
+            } else {
+                console.log("기존 유저: 생성 API 호출을 건너뛰고 애니메이션만 재생합니다.");
             }
 
-            // 기존 아바타가 있으면 애니메이션 없이 바로 메인으로
-            if (hasExistingAvatar) {
-                localStorage.setItem("hasCompletedTest", "true");
-                navigate("/", { replace: true });
-                return;
-            }
-
-            // === 신규 유저: 아바타 생성 + 애니메이션 ===
-
-            // 1. 애니메이션 시작 (알 등장)
+            // 1. 애니메이션 시작 (알 등장) - API 성공(또는 기존유저) 후 실행
             setAnimState('egg');
-
-            console.log("최초 접근: 새 아바타를 생성합니다:", result.matchType);
-
-            // 2. 아바타 생성
-            await axios.post(`${import.meta.env.VITE_API_URL}/avatar/`,
-                { match_type: result.matchType },
-                { headers: { Authorization: `Bearer ${token}` } }
-            );
-
-            // 3. Child로 진화시키기 (Lv 1 -> Lv 2)
-            await axios.post(`${import.meta.env.VITE_API_URL}/avatar/gain-exp`,
-                null,
-                {
-                    params: { amount: 15 }, // 10 Exp for Lv1 -> Lv2
-                    headers: { Authorization: `Bearer ${token}` }
-                }
-            );
 
             // 4. 알이 등장한 후, 사용자 클릭을 기다림 (자동 깨짐 제거)
             // 클릭 핸들러는 아래 UI에서 처리
@@ -310,7 +325,9 @@ const DeveloperTest = () => {
                     </div>
 
                     <p style={{ fontSize: '0.9rem', color: '#666', marginBottom: '20px' }}>
-                        시작하기를 누르면 나만의 캐릭터가 생성됩니다.
+                        {currentAvatar && currentAvatar.level >= 2
+                            ? "(성장 중인 아바타는 변경되지 않습니다.)"
+                            : "시작하기를 누르면 나만의 캐릭터가 생성됩니다."}
                     </p>
 
                     <button style={styles.button} onClick={handleStartEggit}>

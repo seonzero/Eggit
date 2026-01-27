@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'RoundedFixedsys';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_six@1.2/DungGeunMo.woff') format('woff');
+  font-weight: normal;
+  font-display: swap;
+}
 
 :root {
   font-family: 'Noto Sans KR', system-ui, sans-serif;
@@ -7,9 +13,51 @@
 
 body {
   min-height: 100vh;
+  margin: 0;
+  padding: 0;
 }
 
-/* 커스텀 애니메이션 */
+/* Floating animation */
+@keyframes float {
+
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+
+  50% {
+    transform: translateY(-15px);
+  }
+}
+
+.animate-float {
+  animation: float 4s ease-in-out infinite;
+}
+
+/* Typewriter Cursor animation */
+@keyframes blink {
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0;
+  }
+}
+
+.animate-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1.2em;
+  background-color: currentColor;
+  margin-left: 2px;
+  vertical-align: middle;
+  animation: blink 0.8s step-end infinite;
+}
+
+/* 커스텀 애니메이션 (기존 사용분 유지) */
 @keyframes bounce-slow {
 
   0%,
@@ -34,6 +82,7 @@ body {
     opacity: 0;
     transform: translate(-50%, -50%) scale(0.9);
   }
+
   to {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
@@ -42,17 +91,4 @@ body {
 
 .animate-fade-in {
   animation: fade-in 0.2s ease-out;
-}
-
-.input-panel-icon {
-  border: 8px solid transparent;
-  border-image-source: url("assets/ui/input_panel.png");
-  border-image-slice: 23 fill;
-  border-image-width: 2;
-  border-image-repeat: round;
-  box-sizing: border-box;
-  border-radius: 0;
-  outline: none;
-  box-shadow: none;
-  image-rendering: pixelated;
 }

@@ -2,9 +2,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.services.github_service import GitHubService
-from app.crud import crud_user
+from app.crud import crud_user, crud_avatar
 from app.core import security
 from app.schemas.user import UserResponse
+from app.models.avatar import Avatar
+from app.services import quest_service
 
 router = APIRouter()
 
@@ -23,8 +25,36 @@ async def login_github(code: str, db: Session = Depends(deps.get_db)):
     # user.id (PK)를 담아서 토큰 생성
     access_token = security.create_access_token(user.id)
     
-    return {
+    # 5. 아바타 존재 여부 확인 (설문조사 완료 여부)
+    avatar = crud_avatar.get_avatar_by_user_id(db, user.id)
+    has_avatar = avatar is not None
+    
+    # 6. 🎯 자동 출석 체크 (아바타가 있을 때만)
+    quest_result = None
+    if has_avatar:
+        quest_result = quest_service.auto_check_in_user(db, user.id)
+        # quest_result: {"already_completed": bool, "exp_gained": int, "new_level": int, ...}
+    
+    # 7. 응답 구성
+    response = {
         "access_token": access_token,
         "token_type": "bearer",
-        "user": UserResponse.model_validate(user)
+        "user": UserResponse.model_validate(user),
+        "has_avatar": has_avatar
     }
+    
+    # 아바타 정보 추가 (레벨, 경험치)
+    if avatar:
+        response["avatar"] = {
+            "level": avatar.level,
+            "exp": avatar.exp,
+            "growth_stage": avatar.growth_stage.value,
+            "avatar_name": avatar.meta.name,
+            "match_type": avatar.meta.match_type.value
+        }
+    
+    # 퀘스트 결과 추가
+    if quest_result:
+        response["quest_check_in"] = quest_result
+    
+    return response

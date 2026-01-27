@@ -22,6 +22,7 @@ class FriendInfo(BaseModel):
     user_id: int
     username: str
     nickname: Optional[str] = None
+    is_online: bool = False  # 온라인 상태 표시
     
     class Config:
         from_attributes = True
@@ -32,6 +33,17 @@ class PendingRequestInfo(BaseModel):
     requester_id: int
     requester_username: str
     requester_nickname: Optional[str] = None
+    created_at: datetime
+    
+    class Config:
+        from_attributes = True
+
+# 내가 보낸 친구 요청 정보
+class SentRequestInfo(BaseModel):
+    friendship_id: int
+    addressee_id: int
+    addressee_username: str
+    addressee_nickname: Optional[str] = None
     created_at: datetime
     
     class Config:
