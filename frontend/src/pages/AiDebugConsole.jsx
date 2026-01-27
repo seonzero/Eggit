@@ -2,36 +2,32 @@ import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import { 
   Play, Terminal, FileJson, FileCode, GitBranch, Activity, 
-  Clock, AlertCircle, RefreshCw, User, Globe, Calendar, FileText 
+  Clock, RefreshCw, User, Globe, Calendar, FileText, Layers 
 } from 'lucide-react';
-import useRepoStore from '../store/useRepoStore';
+import useRepoStore from '../store/useRepoStore'; // 스토어 임포트
 
 const AiDebugConsole = () => {
   // --- State ---
   const [formData, setFormData] = useState({
-    token: '', 
     target_repo: '',
     branch: 'main',
-    period_days: 3, // [New] 날짜 대신 기간(일) 설정 (기본값 3일)
-    user_intent: '트러블 슈팅 위주로 작성해줘'
+    period_days: 3, 
+    user_intent: 'Debug Mode Analysis'
   });
 
-  // 레포지토리 입력 모드 ('select' | 'manual')
   const [repoMode, setRepoMode] = useState('select');
-
   const [logs, setLogs] = useState([]);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('raw'); 
   const logEndRef = useRef(null);
 
+  // [핵심] 스토어에서 상태와 함수 가져오기
   const { repos, fetchRepos, isLoading: isRepoLoading } = useRepoStore();
 
+  // --- Effects ---
   useEffect(() => {
-    const storedToken = localStorage.getItem('access_token'); 
-    if (storedToken) {
-      setFormData(prev => ({ ...prev, token: storedToken }));
-    }
+    // 컴포넌트 마운트 시 스토어의 fetchRepos 호출 (스토어 내부에서 중복 호출 방지됨)
     fetchRepos();
   }, [fetchRepos]);
 
@@ -49,7 +45,6 @@ const AiDebugConsole = () => {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  // [New] 기간 선택 핸들러
   const handlePeriodChange = (days) => {
     setFormData(prev => ({ ...prev, period_days: days }));
   };
@@ -59,14 +54,11 @@ const AiDebugConsole = () => {
     setFormData(prev => ({ ...prev, target_repo: '' }));
   };
 
+  // --- Analysis Logic ---
   const handleRun = async () => {
-    if (!formData.token) {
-      alert("GitHub Access Token이 필요합니다.");
-      return;
-    }
     if (!formData.target_repo) {
-        alert("Target Repository를 선택하거나 입력해주세요.");
-        return;
+      alert("Target Repository를 선택하거나 입력해주세요.");
+      return;
     }
 
     setLoading(true);
@@ -74,66 +66,66 @@ const AiDebugConsole = () => {
     setLogs([]);
     setActiveTab('logs'); 
     
-    addLog("🚀 AI 분석 요청 시작...", 'info');
+    addLog(`🚀 분석 시작: ${formData.target_repo} (${formData.period_days}일 간)`, 'info');
 
     try {
       const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
-      const config = { headers: { Authorization: `Bearer ${formData.token}` } };
+      const REQUEST_URL = `${API_BASE_URL}/debug/github/analyze`;
+      const STATUS_URL = `${API_BASE_URL}/debug/tasks`;
+
+      // 로그인 토큰 사용
+      const token = localStorage.getItem('access_token');
+      const config = { headers: { Authorization: `Bearer ${token}` } };
       
-      // [Mod] 날짜 필드 제거, period_days 전송
       const payload = {
         target_repo: formData.target_repo,
         branch: formData.branch,
-        period_days: formData.period_days, 
-        user_intent: formData.user_intent
+        period_days: formData.period_days,
+        user_intent: formData.user_intent,
+        include: ["tree", "diffs", "prs", "tech", "readme"] 
       };
 
-      addLog(`📡 POST Request Payload: ${JSON.stringify(payload)}`, 'info');
+      addLog(`📡 API 요청 전송 중...`, 'info');
 
-      const triggerRes = await axios.post(`${API_BASE_URL}/blog/posts/generate`, payload, config);
+      // 1. Task Trigger
+      const triggerRes = await axios.post(REQUEST_URL, payload, config);
       const { task_id } = triggerRes.data;
       
-      addLog(`✅ Task Queue 등록 완료. Task ID: ${task_id}`, 'success');
-      addLog("⏳ 결과 폴링 시작 (2초 간격)...", 'warning');
+      addLog(`✅ 작업 큐 등록 완료. (ID: ${task_id})`, 'success');
 
+      // 2. Polling
       const intervalId = setInterval(async () => {
         try {
-          const statusRes = await axios.get(`${API_BASE_URL}/blog/tasks/${task_id}`, config);
-          const { status, result, error } = statusRes.data;
-
-          addLog(`🔄 상태: ${status}`, 'info');
+          const statusRes = await axios.get(`${STATUS_URL}/${task_id}`, config);
+          const { status, result: taskResult, error } = statusRes.data;
 
           if (status === 'SUCCESS') {
             clearInterval(intervalId);
-            setResult(result);
-            addLog("🎉 분석 완료! 결과를 확인하세요.", 'success');
+            setResult(taskResult);
+            addLog("🎉 데이터 수집 및 정제 완료!", 'success');
             setLoading(false);
-            setActiveTab('tree'); 
+            
+            if (taskResult.project_structure) setActiveTab('tree');
+            else setActiveTab('raw');
+
           } else if (status === 'FAILURE') {
             clearInterval(intervalId);
-            addLog(`❌ 작업 실패 (Worker Error): ${error}`, 'error');
+            addLog(`❌ 작업 실패: ${error}`, 'error');
             setLoading(false);
+          } else {
+            addLog(`🔄 진행 상태: ${status}...`, 'info');
           }
         } catch (pollErr) {
+          clearInterval(intervalId);
           addLog(`⚠️ 폴링 에러: ${pollErr.message}`, 'error');
+          setLoading(false);
         }
       }, 2000);
 
     } catch (err) {
       setLoading(false);
-      if (err.response && err.response.status === 422) {
-        const validationErrors = err.response.data.detail;
-        addLog(`❌ 유효성 검사 실패 (422):`, 'error');
-        if (Array.isArray(validationErrors)) {
-            validationErrors.forEach(e => {
-                addLog(`   - Field: ${e.loc.join('.')} | Msg: ${e.msg}`, 'error');
-            });
-        } else {
-            addLog(`   - ${JSON.stringify(validationErrors)}`, 'error');
-        }
-      } else {
-        addLog(`❌ API 요청 실패: ${err.response?.data?.detail || err.message}`, 'error');
-      }
+      const errMsg = err.response?.data?.detail || err.message;
+      addLog(`❌ 요청 실패: ${errMsg}`, 'error');
     }
   };
 
@@ -147,8 +139,8 @@ const AiDebugConsole = () => {
             <Activity className="text-white" size={24} />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">AI Context & Input Debugger</h1>
-            <p className="text-gray-500 text-sm">백엔드(GithubClient)가 수집한 데이터 구조를 시각화합니다.</p>
+            <h1 className="text-2xl font-bold text-gray-900">Github Context Debugger</h1>
+            <p className="text-gray-500 text-sm">기능별 수집 데이터를 검증하는 디버그 콘솔입니다.</p>
           </div>
         </div>
 
@@ -162,17 +154,6 @@ const AiDebugConsole = () => {
               </h2>
               
               <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">GitHub Token</label>
-                  <input 
-                    type="password" name="token" 
-                    value={formData.token} onChange={handleChange} 
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="ghp_..." 
-                  />
-                </div>
-
-                {/* Target Repository Section */}
                 <div>
                   <div className="flex justify-between items-center mb-2">
                     <label className="text-xs font-bold text-gray-500 uppercase">Target Repository</label>
@@ -198,44 +179,38 @@ const AiDebugConsole = () => {
                             name="target_repo"
                             value={formData.target_repo}
                             onChange={handleChange}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm appearance-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm appearance-none focus:ring-2 focus:ring-indigo-500"
                         >
                             <option value="" disabled>Select a repository</option>
                             {isRepoLoading ? (
-                                <option disabled>Loading repositories...</option>
+                                <option disabled>Loading...</option>
                             ) : (
                                 repos.map((repo) => (
                                     <option key={repo.id} value={repo.full_name}>
-                                        {repo.name} ({repo.private ? 'Private' : 'Public'})
+                                        {repo.name} {repo.private ? '(Private)' : ''}
                                     </option>
                                 ))
                             )}
                         </select>
                         <button 
                             onClick={() => fetchRepos()} 
-                            className={`absolute right-3 top-2.5 text-gray-400 hover:text-indigo-500 transition-colors ${isRepoLoading ? 'animate-spin' : ''}`}
-                            title="Reload Repositories"
+                            className={`absolute right-3 top-2.5 text-gray-400 hover:text-indigo-500 ${isRepoLoading ? 'animate-spin' : ''}`}
                             disabled={isRepoLoading}
+                            title="Refresh List"
                         >
                             <RefreshCw size={16} />
                         </button>
                       </div>
                   ) : (
-                      <div className="relative">
-                          <input 
-                            type="text" 
-                            name="target_repo"
-                            value={formData.target_repo}
-                            onChange={handleChange}
-                            placeholder="facebook/react" 
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                          />
-                          <p className="text-[10px] text-gray-400 mt-1 ml-1">Format: owner/repo-name (e.g., facebook/react)</p>
-                      </div>
+                      <input 
+                        type="text" name="target_repo" 
+                        value={formData.target_repo} onChange={handleChange} 
+                        placeholder="owner/repo" 
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                      />
                   )}
                 </div>
 
-                {/* [Mod] Period Selection (1, 3, 7 Days) */}
                 <div>
                   <label className="block text-xs font-bold text-gray-500 uppercase mb-2 flex items-center gap-2">
                     <Calendar size={14}/> Analyze Period
@@ -258,24 +233,15 @@ const AiDebugConsole = () => {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">User Intent</label>
-                  <textarea 
-                    name="user_intent" 
-                    value={formData.user_intent} onChange={handleChange} 
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm resize-none h-24"
-                  />
-                </div>
-
                 <button 
                   onClick={handleRun} 
                   disabled={loading}
                   className={`w-full py-3 rounded-lg font-bold text-white shadow transition-all flex items-center justify-center gap-2
-                    ${loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 hover:shadow-md'}
+                    ${loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700'}
                   `}
                 >
                   {loading ? <Clock className="animate-spin" size={18}/> : <Play size={18}/>}
-                  {loading ? 'Analyzing...' : 'Generate Context'}
+                  {loading ? 'Analyzing...' : 'Fetch & Build Context'}
                 </button>
               </div>
             </div>
@@ -285,8 +251,7 @@ const AiDebugConsole = () => {
                 <h3 className="text-gray-400 text-xs font-bold uppercase mb-2 flex items-center gap-2">
                     <Terminal size={14}/> System Logs
                 </h3>
-                <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-700 font-mono text-xs space-y-1">
-                    {logs.length === 0 && <p className="text-gray-600 italic">Ready to start...</p>}
+                <div className="flex-1 overflow-y-auto font-mono text-xs space-y-1">
                     {logs.map((log, i) => (
                         <div key={i} className="flex gap-2">
                             <span className="text-gray-500 shrink-0">[{log.time}]</span>
@@ -307,52 +272,65 @@ const AiDebugConsole = () => {
           {/* --- Right: Results Panel --- */}
           <div className="lg:col-span-2 flex flex-col h-[calc(100vh-8rem)]">
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col h-full overflow-hidden">
-                
-                {/* Tabs */}
                 <div className="flex border-b border-gray-200 bg-gray-50 overflow-x-auto">
-                    <button onClick={() => setActiveTab('tree')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 whitespace-nowrap ${activeTab === 'tree' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
-                        <GitBranch size={16}/> Project Tree
-                    </button>
-                    <button onClick={() => setActiveTab('pr')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 whitespace-nowrap ${activeTab === 'pr' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
-                        <Activity size={16}/> PR Context
-                    </button>
-                    <button onClick={() => setActiveTab('diff')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 whitespace-nowrap ${activeTab === 'diff' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
-                        <FileCode size={16}/> Commit Diffs
-                    </button>
-                    {/* [New] Docs Tab */}
-                    <button onClick={() => setActiveTab('docs')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 whitespace-nowrap ${activeTab === 'docs' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
-                        <FileText size={16}/> Docs (MD)
-                    </button>
-                    <button onClick={() => setActiveTab('raw')} className={`px-4 py-3 text-sm font-medium flex items-center gap-2 whitespace-nowrap ${activeTab === 'raw' ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:bg-gray-100'}`}>
-                        <FileJson size={16}/> Raw JSON
-                    </button>
+                    {[
+                        { id: 'tree', icon: GitBranch, label: 'Tree' },
+                        { id: 'diff', icon: FileCode, label: 'Diffs' },
+                        { id: 'docs', icon: FileText, label: 'Docs' },
+                        { id: 'pr', icon: Activity, label: 'PR' },
+                        { id: 'tech', icon: Layers, label: 'Tech' },
+                        { id: 'raw', icon: FileJson, label: 'JSON' },
+                    ].map(tab => (
+                        <button 
+                            key={tab.id}
+                            onClick={() => setActiveTab(tab.id)} 
+                            className={`px-4 py-3 text-sm font-medium flex items-center gap-2 whitespace-nowrap transition-colors
+                                ${activeTab === tab.id 
+                                    ? 'bg-white border-t-2 border-indigo-500 text-indigo-600' 
+                                    : 'bg-gray-50 text-gray-500 hover:bg-gray-100'
+                                }
+                            `}
+                        >
+                            <tab.icon size={16}/> {tab.label}
+                        </button>
+                    ))}
                 </div>
 
-                {/* Content Area */}
                 <div className="flex-1 overflow-auto bg-[#1e1e1e] text-gray-300 p-4 font-mono text-sm leading-relaxed">
                     {!result ? (
                         <div className="h-full flex flex-col items-center justify-center text-gray-500">
-                            {logs.length > 0 && logs[logs.length-1].type === 'error' ? 
-                                <><AlertCircle size={48} className="mb-4 text-red-500 opacity-50"/><p className="text-red-400">Error occurred. Check logs.</p></> : 
-                                <><Activity size={48} className="mb-4 opacity-20"/><p>Waiting for analysis results...</p></>
-                            }
+                           <Activity size={48} className="mb-4 opacity-20"/>
+                           <p>분석 버튼을 눌러 데이터를 수집하세요.</p>
                         </div>
                     ) : (
                         <>
                             {activeTab === 'tree' && (
-                                <pre className="whitespace-pre">{result.project_structure || "No tree data available."}</pre>
-                            )}
-                            {activeTab === 'pr' && (
-                                <pre className="whitespace-pre-wrap">{result.pr_background || "No PR context found."}</pre>
+                                <pre className="whitespace-pre text-green-300">
+                                    {result.project_structure || "No tree data."}
+                                </pre>
                             )}
                             {activeTab === 'diff' && (
-                                <pre className="whitespace-pre-wrap">{result.detailed_changes || result.commit_diffs || "No diffs found."}</pre>
+                                <pre className="whitespace-pre-wrap text-blue-200">
+                                    {result.detailed_changes || "No code changes."}
+                                </pre>
                             )}
                             {activeTab === 'docs' && (
-                                <pre className="whitespace-pre-wrap">{result.documentation_context || "No markdown documentation found."}</pre>
+                                <pre className="whitespace-pre-wrap text-gray-100">
+                                    {result.readme_summary || "No README found."}
+                                </pre>
+                            )}
+                            {activeTab === 'pr' && (
+                                <pre className="whitespace-pre-wrap text-purple-200">
+                                    {result.pr_background || "No PR data."}
+                                </pre>
+                            )}
+                            {activeTab === 'tech' && (
+                                <pre className="whitespace-pre-wrap text-yellow-200">
+                                    {result.tech_stack || "No tech info."}
+                                </pre>
                             )}
                             {activeTab === 'raw' && (
-                                <pre className="whitespace-pre-wrap text-xs text-green-400">
+                                <pre className="whitespace-pre-wrap text-xs text-gray-500">
                                     {JSON.stringify(result, null, 2)}
                                 </pre>
                             )}
@@ -361,7 +339,6 @@ const AiDebugConsole = () => {
                 </div>
             </div>
           </div>
-
         </div>
       </div>
     </div>

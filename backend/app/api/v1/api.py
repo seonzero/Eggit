@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import auth, users, avatar, friend, chat, blog, github
+from app.api.v1.endpoints import auth, users, avatar, friend, chat, blog, github, debug
 
 api_router = APIRouter()
 
@@ -12,3 +12,4 @@ api_router.include_router(friend.router, prefix="/friends", tags=["friends"])
 api_router.include_router(chat.router, prefix="/chat", tags=["chat"])
 api_router.include_router(blog.router, prefix="/blog", tags=["blog"])
 api_router.include_router(github.router, prefix="/github", tags=["github"])
+api_router.include_router(debug.router, prefix="/debug", tags=["debug"])

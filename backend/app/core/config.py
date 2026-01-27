@@ -33,10 +33,12 @@ class Settings(BaseSettings):
     CHIRPY_TEMPLATE_PATH: str = "./templates/eggit_blog_theme"
     DOCS_TEMPLATE_PATH: str = "./templates/eggit_docs_theme"
     
-    # AI & GitHub Config
     OPENAI_API_KEY: str
+    OPENAI_API_BASE: str = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
+    OPENAI_MODEL_NAME: str = "gpt-4o-mini"
 
     class Config:
         env_file = ".env"
+        extra = "ignore"  # <--- 이 줄을 추가하면 해결됩니다!
 
 settings = Settings()

@@ -1,9 +1,15 @@
 import httpx
 import asyncio
-from typing import List, Dict, Any, Optional, Set
+import json
+import re
+from typing import List, Dict, Any, Optional, Set, Tuple
 from datetime import datetime, timedelta, timezone
 from app.utils.tree_builder import TreeBuilder
 from app.utils.diff_refiner import DiffRefiner
+
+# =================================================================
+# 상수 정의 (Constants)
+# =================================================================
 
 IGNORED_EXTENSIONS = {
     '.lock', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.ico',
@@ -16,248 +22,321 @@ IGNORED_DIRS = {
     '__pycache__/', '.idea/', '.vscode/', 'venv/', 'env/'
 }
 
+TECH_STACK_FILES = {
+    "package.json", "requirements.txt", "pyproject.toml", "pom.xml", 
+    "build.gradle", "build.gradle.kts", "go.mod", "Gemfile", "composer.json", 
+    "Cargo.toml", "Dockerfile", "docker-compose.yml"
+}
+
 MAX_COMMITS = 15
-MAX_PATCH_CHARS = 8000
-MAX_DOC_CHARS = 10000  # [New] 문서 전문 가져올 때 토큰 폭발 방지용 제한
+MAX_DOC_CHARS = 15000
 
 class GithubClient:
+    """
+    [GithubClient]
+    GitHub API 통신 및 데이터 1차 가공을 담당하는 핵심 클래스입니다.
+    5가지 핵심 정보(Tree, Diff, PR, Tech, Readme)를 수집하고 정제하는 로직을 모두 포함합니다.
+    """
+
     def __init__(self, token: str):
         self.client = httpx.AsyncClient(
             headers={
                 "Authorization": f"token {token}",
                 "Accept": "application/vnd.github.v3+json",
             },
-            timeout=20.0,
+            timeout=40.0,
         )
 
     async def close(self):
         await self.client.aclose()
 
-    def _parse_repo_url(self, url: str):
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        await self.close()
+
+    def _parse_repo_url(self, url: str) -> Tuple[str, str]:
         parts = url.rstrip(".git").split("/")
         return parts[-2], parts[-1]
 
     def _is_meaningful_file(self, filename: str) -> bool:
-        if any(filename.endswith(ext) for ext in IGNORED_EXTENSIONS):
-            return False
-        if any(d in filename for d in IGNORED_DIRS):
-            return False
+        if any(filename.endswith(ext) for ext in IGNORED_EXTENSIONS): return False
+        if any(d in filename for d in IGNORED_DIRS): return False
         return True
 
-    # [New] 최신 커밋 날짜를 기준으로 기간을 자동 계산해주는 헬퍼 메서드
-# [Core Logic] 기간 자동 계산
-    async def calculate_date_range(self, repo_url: str, branch: str, days: int):
+    # =================================================================
+    # [Section 0] 프론트엔드 필수 기능 (누락되었던 기능 복구)
+    # =================================================================
+
+    async def fetch_my_repos(self) -> List[Dict]:
+        """사용자의 레포지토리 목록을 가져옵니다. (프론트엔드 목록 조회용)"""
+        url = "https://api.github.com/user/repos"
+        params = {"sort": "updated", "direction": "desc", "per_page": 100, "type": "all"}
+        try:
+            r = await self.client.get(url, params=params)
+            if r.status_code == 200:
+                return [
+                    {
+                        "id": repo["id"],
+                        "name": repo["name"],
+                        "full_name": repo["full_name"],
+                        "private": repo["private"],
+                        "html_url": repo["html_url"],
+                        "description": repo.get("description", ""),
+                        "default_branch": repo.get("default_branch", "main"),
+                    }
+                    for repo in r.json()
+                ]
+            return []
+        except Exception:
+            return []
+
+    # =================================================================
+    # [Section 1] Atomic Fetchers (기본 데이터 수집)
+    # =================================================================
+
+    async def fetch_all_file_paths(self, full_name: str, branch: str) -> List[str]:
+        """Git Tree API를 통해 전체 파일 목록 조회"""
+        url = f"https://api.github.com/repos/{full_name}/git/trees/{branch}"
+        try:
+            r = await self.client.get(url, params={"recursive": "1"})
+            if r.status_code == 200:
+                return [item["path"] for item in r.json().get("tree", []) if item.get("type") == "blob"]
+            return []
+        except:
+            return []
+
+    async def fetch_raw_content(self, full_name: str, path: str, branch: str) -> str:
+        """파일 Raw Content 조회"""
+        url = f"https://api.github.com/repos/{full_name}/contents/{path}"
+        headers = {**self.client.headers, "Accept": "application/vnd.github.v3.raw"}
+        try:
+            r = await self.client.get(url, params={"ref": branch}, headers=headers)
+            return r.text[:MAX_DOC_CHARS] if r.status_code == 200 else ""
+        except:
+            return ""
+
+    async def calculate_date_range(self, repo_url: str, branch: str, days: int) -> Tuple[datetime, datetime]:
+        """최신 커밋 기준 날짜 범위 계산"""
         owner, repo = self._parse_repo_url(repo_url)
         full_name = f"{owner}/{repo}"
         
-        # 1. 해당 브랜치의 최신 커밋 날짜 조회
-        latest_date = await self.get_latest_commit_date(full_name, branch)
-        
-        if not latest_date:
-            # 커밋이 하나도 없으면 현재 시간 기준 (사실상 분석할 게 없음)
-            latest_date = datetime.now(timezone.utc)
+        url = f"https://api.github.com/repos/{full_name}/commits/{branch}"
+        try:
+            r = await self.client.get(url)
+            if r.status_code == 200:
+                date_str = r.json()["commit"]["committer"]["date"]
+                end_date = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+            else:
+                end_date = datetime.now(timezone.utc)
+        except:
+            end_date = datetime.now(timezone.utc)
             
-        # 2. End Date = 최신 커밋 날짜 (프로젝트가 멈춰있어도 마지막 작업 시점 기준)
-        end_date = latest_date
-        
-        # 3. Start Date = End Date - N days
         start_date = end_date - timedelta(days=days)
-        
         return start_date, end_date
 
-    async def get_latest_commit_date(
-        self, repo_full_name: str, branch: str = "main"
-    ) -> Optional[datetime]:
-        url = f"https://api.github.com/repos/{repo_full_name}/commits/{branch}"
-        r = await self.client.get(url)
-        if r.status_code != 200:
-            return None
-        date_str = r.json()["commit"]["committer"]["date"]
-        return datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+    # =================================================================
+    # [Section 2] The 5 Core Features (데이터 조회 및 정제 로직)
+    # =================================================================
 
-    async def get_all_file_paths(
-        self, repo_full_name: str, branch: str = "main"
-    ) -> List[str]:
-        url = f"https://api.github.com/repos/{repo_full_name}/git/trees/{branch}"
-        r = await self.client.get(url, params={"recursive": "1"})
-        if r.status_code != 200:
-            return []
-        return [
-            item["path"]
-            for item in r.json().get("tree", [])
-            if item.get("type") == "blob"
-        ]
-
-    # [New] 파일의 Raw Content(전문)를 가져오는 메서드
-    async def get_raw_file_content(self, repo_full_name: str, file_path: str, ref: str) -> str:
-        url = f"https://api.github.com/repos/{repo_full_name}/contents/{file_path}"
-        # raw 포맷을 요청하면 base64 디코딩 없이 텍스트를 바로 받을 수 있음
-        headers = {
-            **self.client.headers,
-            "Accept": "application/vnd.github.v3.raw"
-        }
-        r = await self.client.get(url, params={"ref": ref}, headers=headers)
-        if r.status_code == 200:
-            return r.text[:MAX_DOC_CHARS] # 너무 긴 문서는 자름
-        return ""
-
-    async def _fetch_pr_by_commit(
-        self, repo_full_name: str, sha: str
-    ) -> Optional[Dict]:
-        url = f"https://api.github.com/repos/{repo_full_name}/commits/{sha}/pulls"
-        r = await self.client.get(url)
-        if r.status_code == 200 and r.json():
-            return r.json()[0]
-        return None
-
-    async def get_pr_context_for_commits(
-        self, repo_full_name: str, commits: List[Dict]
-    ) -> str:
-        tasks = [
-            self._fetch_pr_by_commit(repo_full_name, c["sha"]) for c in commits
-        ]
-        results = await asyncio.gather(*tasks)
-        seen = set()
-        lines = []
-
-        for pr in results:
-            if not pr or pr["number"] in seen:
-                continue
-            seen.add(pr["number"])
-            lines.append(f"### PR #{pr['number']}: {pr['title']}")
-            lines.append(pr.get("body") or "No description provided.")
-            lines.append("")
-
-        return "\n".join(lines)
-
-    async def _fetch_commit_file_patches(
-        self, repo_full_name: str, sha: str
-    ) -> Dict[str, Any]:
-        """
-        패치와 파일 메타데이터를 함께 반환하도록 수정
-        """
-        url = f"https://api.github.com/repos/{repo_full_name}/commits/{sha}"
-        r = await self.client.get(url)
-        if r.status_code != 200:
-            return {}
-
-        result = {}
-        for f in r.json().get("files", []):
-            name = f.get("filename", "")
-            patch = f.get("patch", "")
-            status = f.get("status", "") # added, modified, removed
+    # 1. Tech Stack
+    # -----------------------------------------------------------------
+    async def analyze_tech_stack(self, full_name: str, branch: str, all_paths: List[str] = None) -> str:
+        """기술 스택 파일 분석 및 정제"""
+        if not all_paths:
+            all_paths = await self.fetch_all_file_paths(full_name, branch)
             
-            if self._is_meaningful_file(name):
-                # patch가 없어도(바이너리 등) 파일명은 필요할 수 있으므로 구조 변경
-                result[name] = {
-                    "patch": patch,
-                    "status": status
-                }
-        return result
+        target_files = [
+            f for f in all_paths 
+            if f in TECH_STACK_FILES or (f.count('/') <= 1 and f.split('/')[-1] in TECH_STACK_FILES)
+        ]
+        
+        if not target_files:
+            return "No dependency definition files found."
 
-    async def get_filtered_diffs(
-        self,
-        repo_url: str,
-        branch: str,
-        start_date: datetime,
-        end_date: datetime,
-    ) -> Dict[str, Any]:
+        contents = await asyncio.gather(*[self.fetch_raw_content(full_name, f, branch) for f in target_files])
+        
+        result_lines = []
+        for fname, content in zip(target_files, contents):
+            if content:
+                refined = self._refine_tech_file_content(fname, content)
+                result_lines.append(f"--- File: {fname} ---\n{refined}\n")
+        
+        return "\n".join(result_lines)
 
+    def _refine_tech_file_content(self, filename: str, content: str) -> str:
+        """(Internal) 기술 파일 내용 압축/정제 로직"""
+        try:
+            if "requirements.txt" in filename:
+                libs = [line.split('==')[0].strip() for line in content.splitlines() 
+                        if line.strip() and not line.startswith('#')]
+                return ", ".join(libs)
+            elif "package.json" in filename:
+                data = json.loads(content)
+                deps = list(data.get("dependencies", {}).keys())
+                dev_deps = list(data.get("devDependencies", {}).keys())
+                return json.dumps({"dependencies": deps, "devDependencies": dev_deps}, separators=(',', ':'))
+            elif "gradle" in filename:
+                libs = re.findall(r"(?:implementation|api|compileOnly)\s+['\"]([^'\"]+)['\"]", content)
+                return ", ".join([lib.split(':')[0] for lib in libs])
+            
+            lines = content.splitlines()
+            return "\n".join(lines[:50]) + ("..." if len(lines) > 50 else "")
+        except:
+            return content[:1000]
+
+    # 2. Readme (Documentation)
+    # -----------------------------------------------------------------
+    async def analyze_readme(self, full_name: str, branch: str) -> str:
+        """README 파일 검색 및 반환"""
+        candidates = ["README.md", "readme.md", "README.txt", "ReadMe.md"]
+        for name in candidates:
+            content = await self.fetch_raw_content(full_name, name, branch)
+            if content:
+                return content
+        return "No README found."
+
+    # 3. Code Diff (Detailed Changes)
+    # -----------------------------------------------------------------
+    async def analyze_code_changes(self, full_name: str, branch: str, start_dt: datetime, end_dt: datetime) -> Dict[str, Any]:
+        """
+        기간 내 커밋 조회 -> 파일별 Patch 수집 -> 정제(Refining)
+        반환값: { "detailed_changes": str, "changed_files": Set[str], "commits": List[Dict] }
+        """
+        # 1. 커밋 리스트 조회
+        url = f"https://api.github.com/repos/{full_name}/commits"
+        params = {"sha": branch, "since": start_dt.isoformat(), "until": end_dt.isoformat(), "per_page": MAX_COMMITS}
+        try:
+            r = await self.client.get(url, params=params)
+            commits = r.json() if r.status_code == 200 else []
+        except:
+            commits = []
+
+        if not commits:
+            return {"detailed_changes": "", "changed_files": set(), "commits": []}
+
+        # 2. 각 커밋의 상세 Diff 병렬 조회
+        diff_tasks = [self.client.get(f"https://api.github.com/repos/{full_name}/commits/{c['sha']}") for c in commits]
+        diff_responses = await asyncio.gather(*diff_tasks)
+
+        refiner = DiffRefiner(max_hunk_lines=30)
+        refined_diffs = []
+        changed_files = set()
+
+        for resp in diff_responses:
+            if resp.status_code != 200: continue
+            data = resp.json()
+            for f in data.get("files", []):
+                filename = f.get("filename")
+                patch = f.get("patch")
+                
+                if filename and patch and self._is_meaningful_file(filename):
+                    changed_files.add(filename)
+                    # Diff 정제
+                    raw_diff = f"--- a/{filename}\n+++ b/{filename}\n{patch}"
+                    refined = refiner.refine_patch(raw_diff)
+                    if refined: refined_diffs.append(refined)
+
+        return {
+            "detailed_changes": "\n\n".join(refined_diffs),
+            "changed_files": changed_files,
+            "commits": commits
+        }
+
+    # 4. Pull Requests
+    # -----------------------------------------------------------------
+    async def analyze_prs(self, full_name: str, commits: List[Dict]) -> str:
+        """커밋 리스트와 연관된 PR 정보 수집"""
+        if not commits: return ""
+        
+        pr_tasks = [self.client.get(f"https://api.github.com/repos/{full_name}/commits/{c['sha']}/pulls") for c in commits]
+        pr_responses = await asyncio.gather(*pr_tasks)
+        
+        seen_prs = set()
+        result_lines = []
+        
+        for resp in pr_responses:
+            if resp.status_code == 200:
+                prs = resp.json()
+                if prs:
+                    pr = prs[0] # 첫 번째 연관 PR 사용
+                    if pr['number'] not in seen_prs:
+                        seen_prs.add(pr['number'])
+                        result_lines.append(f"### PR #{pr['number']}: {pr['title']}\n{pr.get('body', '')[:500]}")
+
+        return "\n\n".join(result_lines)
+
+    # 5. Project Tree Structure
+    # -----------------------------------------------------------------
+    def build_project_tree(self, all_paths: List[str], changed_files: Set[str] = None) -> str:
+        """파일 리스트를 트리 구조 문자열로 변환 (변경된 파일 마킹 포함)"""
+        return TreeBuilder.build_change_focused_tree(
+            file_paths=all_paths,
+            changed_files=changed_files or set(),
+            max_depth=4
+        )
+
+    # =================================================================
+    # [Section 3] Composite Methods (기존 코드와의 호환성 유지용)
+    # =================================================================
+
+    async def get_filtered_diffs(self, repo_url: str, branch: str, start_date: datetime, end_date: datetime) -> Dict[str, Any]:
+        """
+        [Legacy Support] 블로그 포스팅용 통합 데이터 조회
+        기존 Worker가 호출하던 메서드 시그니처를 그대로 유지합니다.
+        """
         owner, repo = self._parse_repo_url(repo_url)
         full_name = f"{owner}/{repo}"
 
-        # 1. 커밋 리스트 가져오기
-        r = await self.client.get(
-            f"https://api.github.com/repos/{full_name}/commits",
-            params={
-                "sha": branch,
-                "since": start_date.isoformat(),
-                "until": end_date.isoformat(),
-            },
-        )
-        commits = r.json()[:MAX_COMMITS] if r.status_code == 200 else []
+        # 1. 파일 목록 조회 (Tree용)
+        all_paths = await self.fetch_all_file_paths(full_name, branch)
 
-        if not commits:
-            return {
-                "project_structure": "",
-                "pr_background": "",
-                "documentation_context": "", # [New]
-                "change_summary": [],
-                "detailed_changes": "No commits found.",
-            }
-
-        # 2. PR 정보 & Diff 정보 병렬 수집
-        pr_task = self.get_pr_context_for_commits(full_name, commits)
-        diff_tasks = [
-            self._fetch_commit_file_patches(full_name, c["sha"])
-            for c in commits
-        ]
-
-        pr_background, *diffs_list = await asyncio.gather(pr_task, *diff_tasks)
-
-        # 3. 파일 분류 (Diff용 vs 문서용)
-        file_diffs: Dict[str, List[str]] = {}
-        changed_files: Set[str] = set()
-        md_files_to_fetch: Set[str] = set() # [New] 전문을 가져올 MD 파일들
-
-        for diff_data in diffs_list:
-            for fname, info in diff_data.items():
-                patch = info.get("patch", "")
-                changed_files.add(fname)
-
-                # [Logic] .md 파일은 Diff 대신 전문을 가져오기 위해 별도 저장
-                if fname.endswith(".md"):
-                    if info.get("status") != "removed": # 삭제된 파일은 전문 못 가져옴
-                        md_files_to_fetch.add(fname)
-                else:
-                    # 일반 코드는 Diff 저장
-                    if patch:
-                        file_diffs.setdefault(fname, []).append(patch)
-
-        # 4. [New] 문서 파일 전문(Full Content) 병렬 수집
-        # 해당 브랜치의 최신 상태(head) 기준으로 가져옴
-        doc_tasks = [
-            self.get_raw_file_content(full_name, f, branch)
-            for f in md_files_to_fetch
-        ]
-        doc_contents = await asyncio.gather(*doc_tasks)
+        # 2. Diff & Commits 분석
+        diff_data = await self.analyze_code_changes(full_name, branch, start_date, end_date)
         
-        # 문서 컨텐츠 포맷팅
-        doc_blocks = []
-        for fname, content in zip(md_files_to_fetch, doc_contents):
-            if content:
-                doc_blocks.append(f"### File: {fname} (Full Content)\n{content}\n")
-        
-        # [수정됨] Step 5. Diff 정제 및 포맷팅
-        refiner = DiffRefiner(max_hunk_lines=30) # 한 Hunk당 최대 30줄까지만 표시
-        diff_blocks = []
+        # 3. PR 분석
+        pr_background = await self.analyze_prs(full_name, diff_data["commits"])
 
-        for fname, patches in file_diffs.items():
-            # 1. 파일 하나의 모든 패치를 합침 (git diff 원본 형태 복원)
-            # GitHub API는 쪼개진 patch를 줄 수 있으므로 일단 합칩니다.
-            raw_full_patch = f"--- a/{fname}\n+++ b/{fname}\n" + "\n".join(patches)
-            
-            # 2. 정제기 통과
-            refined_content = refiner.refine_patch(raw_full_patch)
-            
-            if refined_content:
-                diff_blocks.append(refined_content)
+        # 4. 트리 생성
+        tree_str = self.build_project_tree(all_paths, diff_data["changed_files"])
 
-        # 6. 트리 생성
-        all_paths = await self.get_all_file_paths(full_name, branch)
-        tree = TreeBuilder.build_change_focused_tree(
-            file_paths=all_paths,
-            changed_files=changed_files,
-            max_depth=3,
-        )
+        # 5. 문서 파일(Markdown) 별도 조회 (기존 로직 유지)
+        doc_files = [f for f in diff_data["changed_files"] if f.endswith(".md")]
+        doc_contents = await asyncio.gather(*[self.fetch_raw_content(full_name, f, branch) for f in doc_files])
+        doc_context = "\n".join([f"### {f}\n{c}" for f, c in zip(doc_files, doc_contents) if c])
 
         return {
-            "project_structure": tree,
+            "project_structure": tree_str,
+            "detailed_changes": diff_data["detailed_changes"],
             "pr_background": pr_background,
-            "documentation_context": "\n".join(doc_blocks) if doc_blocks else "No documentation changes.",
-            "change_summary": [
-                f"{f} ({'DOC' if f.endswith('.md') else len(file_diffs.get(f, []))})" 
-                for f in changed_files
-            ],
-            "detailed_changes": "\n\n".join(diff_blocks) if diff_blocks else "No code diffs found.",
+            "documentation_context": doc_context,
+            "change_summary": list(diff_data["changed_files"])
         }
+
+    async def get_docs_context(self, repo_url: str, branch: str = "main") -> Dict[str, str]:
+        """
+        [Legacy Support] 문서 사이트 생성용 데이터 조회
+        """
+        owner, repo = self._parse_repo_url(repo_url)
+        full_name = f"{owner}/{repo}"
+
+        # 병렬로 데이터 수집
+        all_paths_task = self.fetch_all_file_paths(full_name, branch)
+        readme_task = self.analyze_readme(full_name, branch)
+        
+        all_paths, readme = await asyncio.gather(all_paths_task, readme_task)
+        
+        # Tech Stack은 파일 목록이 필요하므로 await 이후 호출
+        tech_stack = await self.analyze_tech_stack(full_name, branch, all_paths)
+        tree_str = self.build_project_tree(all_paths) # 변경 파일 없음 = 전체 트리
+
+        return {
+            "repo_name": full_name,
+            "file_tree": tree_str,
+            "tech_stack": tech_stack,
+            "readme_summary": readme
+        }
+    
+    # 기존 코드에서 사용하던 별칭(Alias) 메서드들
+    get_tech_stack_context = analyze_tech_stack
