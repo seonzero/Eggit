@@ -28,7 +28,6 @@ def get_required_exp(level: int) -> int:
 def get_growth_stage(level: int) -> GrowthStage:
     """
     레벨에 따른 성장 단계 반환
-    근거: 백엔드 회의.pdf Page 6 [cite: 109]
     """
     if level < 10:
         return GrowthStage.CHILD  # (0렙은 EGG지만 1렙부터는 CHILD)
@@ -52,7 +51,7 @@ def add_experience(db: Session, avatar: Avatar, amount: int):
         if avatar.exp < required_exp:
             break
             
-        # 레벨업 발생! [cite: 36]
+        # 레벨업 발생! 
         avatar.exp -= required_exp  # 물통 비우고 남은 물 이월 
         avatar.level += 1           # 레벨 상승
         
@@ -60,10 +59,8 @@ def add_experience(db: Session, avatar: Avatar, amount: int):
         new_stage = get_growth_stage(avatar.level)
         if avatar.growth_stage != new_stage:
             avatar.growth_stage = new_stage
-            
-    # DB 저장
-    db.add(avatar)
-    db.commit()
-    db.refresh(avatar)
+    
+    # 변경사항을 세션에 명시적으로 표시 (이미 loaded 객체이므로)
+    db.flush()
     
     return avatar

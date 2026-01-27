@@ -78,6 +78,7 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
         )
         db.add(new_user_quest)
     
+    # 모든 변경사항 커밋 (avatar의 exp, level 변경사항 포함)
     db.commit()
     db.refresh(avatar)
     
