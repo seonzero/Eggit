@@ -8,10 +8,11 @@ from app.models.friend import Friendship
 from app.models.chat import ChatMessage
 
 def init_force():
-    # 1. 테이블 강제 생성
-    print("🛠 Creating all tables...")
-    Base.metadata.create_all(bind=engine)
-    print("✅ Tables created!")
+    # 1. 테이블 생성 → Alembic이 이미 처리하므로 주석 처리
+    # (docker-compose.yml에서 'alembic upgrade head'가 먼저 실행됨)
+    # print("🛠 Creating all tables...")
+    # Base.metadata.create_all(bind=engine)
+    # print("✅ Tables created!")
 
     # 2. Default Quests 추가
     db = SessionLocal()
