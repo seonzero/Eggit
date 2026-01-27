@@ -27,6 +27,7 @@ services:
     command: >
       sh -c "alembic upgrade head &&
             python AI_generated_seed_avatar_metas.py &&
+            python init_db_force.py &&
             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     env_file:
       - .env
