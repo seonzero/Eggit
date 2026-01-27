@@ -23,7 +23,6 @@ services:
     build: ./backend
     container_name: my-backend
     # ▼▼▼ [중요] 도커파일에 CMD가 없으므로 여기서 반드시 지정해야 함 ▼▼▼
-    # 시작 시 자동으로: 1) DB 마이그레이션 2) AvatarMeta 시드 데이터 3) 서버 실행
     command: >
       sh -c "alembic upgrade head &&
             python AI_generated_seed_avatar_metas.py &&

@@ -1,7 +1,7 @@
 """add tutorial_completed to users
 
 Revision ID: a1b2c3d4e5f6
-Revises: f62f3486917d
+Revises: c2918c1d0f2b
 Create Date: 2026-01-27 13:02:00.000000
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'a1b2c3d4e5f6'
-down_revision: Union[str, Sequence[str], None] = 'f62f3486917d'
+down_revision: Union[str, Sequence[str], None] = 'c2918c1d0f2b'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
