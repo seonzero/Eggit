@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import { mockUserData, GROWTH_STAGES } from '../data/mockData';
+
+const GROWTH_STAGES = {
+    EGG: { name: '알', minLevel: 1, maxLevel: 1 },
+    BABY: { name: '애기', minLevel: 2, maxLevel: 5 },
+    ADULT: { name: '성인', minLevel: 6, maxLevel: 10 }
+};
 
 /**
  * Zustand 전역 상태 관리

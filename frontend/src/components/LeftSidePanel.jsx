@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { PlusSquare, PenTool, ExternalLink, BarChart2, MessageCircle, Calendar } from 'lucide-react';
+import { PlusSquare, PenTool, ExternalLink } from 'lucide-react';
 import useUserStore from '../store/useUserStore';
 import { Panel, ActionButton } from './CommonUI';
+import BlogCalendar from './BlogCalendar';
+
 import TitleLogo from '../assets/images/TitleLogo.png';
 
 // Dynamically import all avatar images
@@ -39,8 +41,6 @@ const LeftSidePanel = () => {
     const { user } = useUserStore();
     const [hasBlog, setHasBlog] = useState(false);
     const [avatarData, setAvatarData] = useState(null);
-    const [analytics, setAnalytics] = useState({ totalCommits: 0, totalPosts: 0 });
-    const [activity, setActivity] = useState([]);
 
     const getAvatarImageSrc = (data) => {
         if (!data) return null;
@@ -77,14 +77,6 @@ const LeftSidePanel = () => {
         axios.get(`${import.meta.env.VITE_API_URL}/avatar/me`, {
             headers: { Authorization: `Bearer ${token}` }
         }).then(res => setAvatarData(res.data)).catch(e => console.error(e));
-
-        axios.get(`${import.meta.env.VITE_API_URL}/analytics`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setAnalytics(res.data)).catch(e => console.error(e));
-
-        axios.get(`${import.meta.env.VITE_API_URL}/activity`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setActivity(res.data)).catch(e => console.error(e));
     };
 
     useEffect(() => {
@@ -98,14 +90,6 @@ const LeftSidePanel = () => {
 
     return (
         <div className="flex flex-col h-full space-y-4 overflow-hidden">
-            {/* Logo Section */}
-            <div
-                className="flex-shrink-0 h-14 flex items-center justify-center bg-white border-2 border-gray-200 rounded-xl shadow-sm overflow-hidden p-2 cursor-pointer transition-transform hover:scale-105 active:scale-95"
-                onClick={() => navigate('/')}
-            >
-                <img src={TitleLogo} alt="EGGIT Logo" className="h-full w-auto object-contain" />
-            </div>
-
             {/* Profile Section */}
             <Panel className="flex-shrink-0 rounded-xl">
                 <div className="flex items-center space-x-3 mb-4">
@@ -160,41 +144,10 @@ const LeftSidePanel = () => {
                 </button>
             </Panel>
 
-            {/* Analytics Section */}
-            <Panel className="flex-1 rounded-xl min-h-0">
-                <div className="h-full flex flex-col space-y-4 overflow-y-auto">
-                    <div className="grid grid-cols-2 gap-2">
-                        <div className="bg-gray-50 rounded p-3 text-center border border-gray-200">
-                            <div className="text-gray-500 text-xs flex justify-center items-center mb-1">
-                                <BarChart2 size={12} className="mr-1" /> Commits
-                            </div>
-                            <div className="font-black text-xl text-gray-800">{analytics.totalCommits.toLocaleString()}</div>
-                        </div>
-                        <div className="bg-gray-50 rounded p-3 text-center border border-gray-200">
-                            <div className="text-gray-500 text-xs flex justify-center items-center mb-1">
-                                <MessageCircle size={12} className="mr-1" /> Posts
-                            </div>
-                            <div className="font-black text-xl text-gray-800">{analytics.totalPosts}</div>
-                        </div>
-                    </div>
-
-                    <div className="border border-gray-200 rounded p-3 bg-white">
-                        <div className="text-xs font-bold text-gray-600 mb-2 flex items-center">
-                            <Calendar size={12} className="mr-1" /> Activity
-                        </div>
-                        <div className="flex justify-center flex-wrap gap-1">
-                            {activity.map((day, i) => {
-                                const intensity =
-                                    day.level === 0 ? 'bg-gray-100' :
-                                        day.level === 1 ? 'bg-green-200' :
-                                            day.level === 2 ? 'bg-green-300' :
-                                                day.level === 3 ? 'bg-green-400' : 'bg-green-500';
-                                return <div key={i} className={`w-2.5 h-2.5 rounded-sm ${intensity}`} title={day.date}></div>;
-                            })}
-                        </div>
-                    </div>
-                </div>
-            </Panel>
+            {/* Calendar Section - Full Height */}
+            <div className="flex-1 flex flex-col">
+                <BlogCalendar />
+            </div>
         </div>
     );
 };
