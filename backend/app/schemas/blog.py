@@ -130,31 +130,3 @@ class AsyncTaskResponse(BaseModel):
     message: str = Field(..., description="안내 메시지")
 
 
-class CodeSnippet(BaseModel):
-    file_path: str
-    code: str
-    explanation: str
-    language: str = "python"
-
-class ConceptCard(BaseModel):
-    keyword: str
-    description: str
-    difficulty: str = "Intermediate"
-
-class BlogSkeletonResponse(BaseModel):
-    recommended_titles: List[str]
-    markdown_skeleton: str
-    concepts: List[ConceptCard]
-    snippets: List[CodeSnippet]
-    # 디버그 모드 결과 등을 담기 위해 유연하게 설정하거나, 별도 디버그 스키마를 쓸 수도 있음
-    commit_diffs: Optional[str] = None 
-
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "recommended_titles": ["FastAPI 정복기"],
-                "markdown_skeleton": "# 제목...",
-                "concepts": [{"keyword": "Celery", "description": "...", "difficulty": "Intermediate"}],
-                "snippets": []
-            }
-        }

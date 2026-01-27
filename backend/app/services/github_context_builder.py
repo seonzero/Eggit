@@ -1,6 +1,8 @@
 import asyncio
 from typing import Dict, Any, List
 from app.services.github_client import GithubClient
+from datetime import datetime, timedelta
+
 
 class GithubContextBuilder:
     """
@@ -28,7 +30,8 @@ class GithubContextBuilder:
             'diffs': False,
             'prs': False,
             'tech': False,
-            'readme': False
+            'readme': False,
+            'features': False, # [New] 기능 명세 추출 플래그
         }
 
     # =================================================================
@@ -41,6 +44,20 @@ class GithubContextBuilder:
 
     def set_period(self, days: int):
         self.period_days = days
+        return self
+    
+    def set_period_relative_to_last_commit(self, days: int):
+        """
+        마지막 커밋 날짜를 기준으로 days일 전까지의 데이터만 가져오도록 설정
+        """
+        # 1. 메인 브랜치의 마지막 커밋 조회
+        commits = self.repo.get_commits(sha=self.branch)
+        if commits.totalCount > 0:
+            last_commit_date = commits[0].commit.author.date
+            since_date = last_commit_date - timedelta(days=days)
+            
+            self.since = since_date
+            self.until = last_commit_date
         return self
 
     # =================================================================
@@ -70,6 +87,12 @@ class GithubContextBuilder:
     def with_readme(self):
         """README 파일 포함"""
         self._needs['readme'] = True
+        return self
+    
+    # [New Selector]
+    def with_features(self):
+        """변경된 코드의 구조(함수/클래스 정의) 요약 포함"""
+        self._needs['features'] = True
         return self
 
     # =================================================================
@@ -104,6 +127,12 @@ class GithubContextBuilder:
             if self._needs['readme']:
                 tasks['readme'] = self.client.analyze_readme(full_name, self.branch)
 
+            # [Dependency Logic Update]
+            # Features를 뽑으려면 '무엇이 변경되었는지(Diff)' 알아야 함.
+            # 따라서 Features 요청 시 Diff 분석을 강제로 수행하거나, 최소한 커밋 분석은 해야 함.
+            if self._needs['features'] and 'diff_data' not in tasks:
+                tasks['diff_data'] = self.client.analyze_code_changes(full_name, self.branch, start_dt, end_dt)
+
             # Phase 1 실행 (아무것도 요청 안했으면 빈 딕셔너리 리턴)
             if not tasks:
                 return {}
@@ -124,6 +153,12 @@ class GithubContextBuilder:
             
             commits = diff_data.get('commits', [])
             changed_files = diff_data.get('changed_files', set())
+
+            # ✅ [Check 4] 여기가 가장 중요! 결과를 final_context에 넣는 로직
+            if self._needs['features']:
+                final_context['feature_summary'] = await self.client.extract_features_from_files(
+                    full_name, self.branch, changed_files
+                )
 
             # --- D. Tech Stack 분석 (파일 목록이 있어야 최적화 가능) ---
             if self._needs['tech']:

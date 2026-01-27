@@ -2,9 +2,10 @@ import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import { 
   Play, Terminal, FileJson, FileCode, GitBranch, Activity, 
-  Clock, RefreshCw, User, Globe, Calendar, FileText, Layers 
+  Clock, RefreshCw, User, Globe, Calendar, FileText, Layers,
+  ScanFace // [New] Features 탭 아이콘
 } from 'lucide-react';
-import useRepoStore from '../store/useRepoStore'; // 스토어 임포트
+import useRepoStore from '../store/useRepoStore';
 
 const AiDebugConsole = () => {
   // --- State ---
@@ -27,7 +28,6 @@ const AiDebugConsole = () => {
 
   // --- Effects ---
   useEffect(() => {
-    // 컴포넌트 마운트 시 스토어의 fetchRepos 호출 (스토어 내부에서 중복 호출 방지됨)
     fetchRepos();
   }, [fetchRepos]);
 
@@ -73,7 +73,6 @@ const AiDebugConsole = () => {
       const REQUEST_URL = `${API_BASE_URL}/debug/github/analyze`;
       const STATUS_URL = `${API_BASE_URL}/debug/tasks`;
 
-      // 로그인 토큰 사용
       const token = localStorage.getItem('access_token');
       const config = { headers: { Authorization: `Bearer ${token}` } };
       
@@ -82,7 +81,8 @@ const AiDebugConsole = () => {
         branch: formData.branch,
         period_days: formData.period_days,
         user_intent: formData.user_intent,
-        include: ["tree", "diffs", "prs", "tech", "readme"] 
+        // [Update] 'features' 항목 추가 (Tree-sitter Skeleton 요청)
+        include: ["tree", "diffs", "prs", "tech", "readme", "features"] 
       };
 
       addLog(`📡 API 요청 전송 중...`, 'info');
@@ -276,6 +276,8 @@ const AiDebugConsole = () => {
                     {[
                         { id: 'tree', icon: GitBranch, label: 'Tree' },
                         { id: 'diff', icon: FileCode, label: 'Diffs' },
+                        // [New] Features 탭 추가
+                        { id: 'features', icon: ScanFace, label: 'Features' }, 
                         { id: 'docs', icon: FileText, label: 'Docs' },
                         { id: 'pr', icon: Activity, label: 'PR' },
                         { id: 'tech', icon: Layers, label: 'Tech' },
@@ -312,6 +314,12 @@ const AiDebugConsole = () => {
                             {activeTab === 'diff' && (
                                 <pre className="whitespace-pre-wrap text-blue-200">
                                     {result.detailed_changes || "No code changes."}
+                                </pre>
+                            )}
+                            {/* [New] Features 탭 컨텐츠 */}
+                            {activeTab === 'features' && (
+                                <pre className="whitespace-pre-wrap text-orange-200">
+                                    {result.feature_summary || "No features extracted."}
                                 </pre>
                             )}
                             {activeTab === 'docs' && (

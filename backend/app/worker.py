@@ -92,8 +92,9 @@ def task_deploy_docs(self, token: str, target_repo: str, project_info: dict):
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
             
-        # AI 결과 받아오기 (실패해도 배포는 진행되도록 None 처리 가능)
+        # AI 결과 받아오기 (실패해도 배포는 진행되도록 None 처리)
         docs_structure = None
+
         try:
             docs_structure = loop.run_until_complete(generate_ai_content())
             if docs_structure and "root_structure" in docs_structure:
@@ -138,12 +139,13 @@ def task_analyze_repo_context(self, token: str, request_data: dict):
     async def run_builder():
         builder = GithubContextBuilder(token, repo_url)
         builder.set_branch(branch).set_period(period_days)
-
+        
         if "tree" in include_list: builder.with_tree()
         if "diffs" in include_list: builder.with_diffs()
         if "prs" in include_list: builder.with_prs()
         if "tech" in include_list: builder.with_tech_stack()
         if "readme" in include_list: builder.with_readme()
+        if "features" in include_list: builder.with_features()
 
         return await builder.build()
 
@@ -220,3 +222,50 @@ def task_generate_docs_structure(self, token: str, request_data: dict):
     except Exception as e:
         logger.error(f"❌ [AI Debug] Task Failed: {str(e)}")
         raise self.retry(exc=e, countdown=5, max_retries=2)
+    
+# =================================================================
+# 5. AI 포스팅용 워커 
+# =================================================================
+
+@celery_app.task(bind=True)
+def task_post_to_blog(self, token: str, post_data: dict):
+    """
+    사용자가 최종 수정한 마크다운을 GitHub 블로그에 업로드 (Commit)
+    """
+    try:
+        from github import Github
+        g = Github(token)
+        repo = g.get_repo(post_data['target_blog_repo'])
+        
+        # 파일 경로 결정 로직
+        # Chirpy: _posts/YYYY-MM-DD-title.md
+        # Docs: docs/Category/title.md (혹은 카테고리가 없으면 루트)
+        
+        # 여기서는 간단하게 Chirpy 스타일(_posts)을 기본으로 하거나
+        # Just the Docs라면 docs/카테고리/파일명 으로 분기 처리 필요
+        
+        # (간소화된 예시: _posts 폴더가 있으면 거기로, 아니면 docs로)
+        path = ""
+        try:
+            repo.get_contents("_posts")
+            path = f"_posts/{post_data['file_name']}"
+        except:
+            # _posts가 없으면 Just the Docs로 가정하고 docs/카테고리/파일명
+            # 카테고리 폴더가 없으면 생성해야 함 (GitHub API는 파일 생성 시 자동 폴더 생성됨)
+            category_slug = post_data['category'].lower().replace(" ", "-")
+            path = f"docs/{category_slug}/{post_data['file_name']}"
+
+        # 파일 생성 (Commit)
+        repo.create_file(
+            path=path,
+            message=f"New post: {post_data['file_name']}",
+            content=post_data['markdown_content'],
+            branch="main" # 혹은 gh-pages
+        )
+        
+        return {"status": "success", "url": f"https://github.com/{post_data['target_blog_repo']}/blob/main/{path}"}
+        
+    except Exception as e:
+        # 파일 중복 에러 등 처리
+        print(f"Post failed: {e}")
+        raise self.retry(exc=e, max_retries=1)

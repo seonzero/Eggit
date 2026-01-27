@@ -24,6 +24,6 @@ class GithubAnalysisResult(BaseModel):
     pr_background: Optional[str] = None      # PRs
     tech_stack: Optional[str] = None         # Tech Stack
     readme_summary: Optional[str] = None     # Readme (Docs)
-    
+    feature_summary: Optional[str] = None  # [New] 구조 요약
     change_summary: Optional[List[str]] = None
     analyzed_at: str = Field(default_factory=lambda: datetime.now().isoformat())

@@ -4,8 +4,11 @@ import json
 import re
 from typing import List, Dict, Any, Optional, Set, Tuple
 from datetime import datetime, timedelta, timezone
+
+# [Update] 유틸리티 임포트 경로 수정
 from app.utils.tree_builder import TreeBuilder
-from app.utils.diff_refiner import DiffRefiner
+from app.utils.universal_refiner import UniversalDietDiffRefiner
+from app.utils.feature_extractor import FeatureExtractor
 
 # =================================================================
 # 상수 정의 (Constants)
@@ -28,6 +31,13 @@ TECH_STACK_FILES = {
     "Cargo.toml", "Dockerfile", "docker-compose.yml"
 }
 
+# Features 추출 대상 언어 확장자
+SUPPORTED_FEATURE_EXTS = {
+    '.py', '.js', '.jsx', '.ts', '.tsx', 
+    '.java', '.go', '.rs', '.c', '.cpp', '.h', 
+    '.php', '.rb', '.cs'
+}
+
 MAX_COMMITS = 15
 MAX_DOC_CHARS = 15000
 
@@ -35,7 +45,7 @@ class GithubClient:
     """
     [GithubClient]
     GitHub API 통신 및 데이터 1차 가공을 담당하는 핵심 클래스입니다.
-    5가지 핵심 정보(Tree, Diff, PR, Tech, Readme)를 수집하고 정제하는 로직을 모두 포함합니다.
+    5가지 핵심 정보(Tree, Diff, PR, Tech, Readme) + Features(Skeleton)를 수집합니다.
     """
 
     def __init__(self, token: str):
@@ -46,6 +56,8 @@ class GithubClient:
             },
             timeout=40.0,
         )
+        # [Update] FeatureExtractor 인스턴스 초기화 (Tree-sitter 로딩)
+        self.feature_extractor = FeatureExtractor()
 
     async def close(self):
         await self.client.aclose()
@@ -66,11 +78,11 @@ class GithubClient:
         return True
 
     # =================================================================
-    # [Section 0] 프론트엔드 필수 기능 (누락되었던 기능 복구)
+    # [Section 0] 프론트엔드 필수 기능
     # =================================================================
 
     async def fetch_my_repos(self) -> List[Dict]:
-        """사용자의 레포지토리 목록을 가져옵니다. (프론트엔드 목록 조회용)"""
+        """사용자의 레포지토리 목록을 가져옵니다."""
         url = "https://api.github.com/user/repos"
         params = {"sort": "updated", "direction": "desc", "per_page": 100, "type": "all"}
         try:
@@ -201,8 +213,7 @@ class GithubClient:
     # -----------------------------------------------------------------
     async def analyze_code_changes(self, full_name: str, branch: str, start_dt: datetime, end_dt: datetime) -> Dict[str, Any]:
         """
-        기간 내 커밋 조회 -> 파일별 Patch 수집 -> 정제(Refining)
-        반환값: { "detailed_changes": str, "changed_files": Set[str], "commits": List[Dict] }
+        기간 내 커밋 조회 -> 파일별 Patch 수집 -> [UniversalDietDiffRefiner]로 정제
         """
         # 1. 커밋 리스트 조회
         url = f"https://api.github.com/repos/{full_name}/commits"
@@ -220,7 +231,8 @@ class GithubClient:
         diff_tasks = [self.client.get(f"https://api.github.com/repos/{full_name}/commits/{c['sha']}") for c in commits]
         diff_responses = await asyncio.gather(*diff_tasks)
 
-        refiner = DiffRefiner(max_hunk_lines=30)
+        # [Update] Universal Refiner 사용
+        refiner = UniversalDietDiffRefiner(max_hunk_lines=30)
         refined_diffs = []
         changed_files = set()
 
@@ -235,7 +247,9 @@ class GithubClient:
                     changed_files.add(filename)
                     # Diff 정제
                     raw_diff = f"--- a/{filename}\n+++ b/{filename}\n{patch}"
-                    refined = refiner.refine_patch(raw_diff)
+                    
+                    # [Fix] 메서드명 refine() 사용
+                    refined = refiner.refine(raw_diff)
                     if refined: refined_diffs.append(refined)
 
         return {
@@ -260,7 +274,7 @@ class GithubClient:
             if resp.status_code == 200:
                 prs = resp.json()
                 if prs:
-                    pr = prs[0] # 첫 번째 연관 PR 사용
+                    pr = prs[0]
                     if pr['number'] not in seen_prs:
                         seen_prs.add(pr['number'])
                         result_lines.append(f"### PR #{pr['number']}: {pr['title']}\n{pr.get('body', '')[:500]}")
@@ -277,6 +291,38 @@ class GithubClient:
             max_depth=4
         )
 
+    # 6. Feature Extraction (Skeleton)
+    # -----------------------------------------------------------------
+    async def extract_features_from_files(self, full_name: str, branch: str, changed_files: Set[str]) -> str:
+        """
+        [New] 변경된 파일들의 최신 전체 코드를 가져와 Tree-sitter로 구조(Skeleton)만 추출
+        """
+        if not changed_files:
+            return ""
+
+        # 1. 지원하는 확장자 필터링 (다국어 지원)
+        source_files = [
+            f for f in changed_files 
+            if any(f.endswith(ext) for ext in SUPPORTED_FEATURE_EXTS)
+        ]
+        
+        if not source_files:
+            return ""
+
+        # 2. 파일 원본 내용 병렬 Fetch (Diff가 아니라 전체 코드가 필요함)
+        fetch_tasks = [self.fetch_raw_content(full_name, f, branch) for f in source_files]
+        contents = await asyncio.gather(*fetch_tasks)
+
+        # 3. Skeleton 추출
+        results = []
+        for fname, content in zip(source_files, contents):
+            if content:
+                skeleton = self.feature_extractor.extract_skeleton(fname, content)
+                if skeleton:
+                    results.append(skeleton)
+
+        return "\n\n".join(results)
+
     # =================================================================
     # [Section 3] Composite Methods (기존 코드와의 호환성 유지용)
     # =================================================================
@@ -284,7 +330,6 @@ class GithubClient:
     async def get_filtered_diffs(self, repo_url: str, branch: str, start_date: datetime, end_date: datetime) -> Dict[str, Any]:
         """
         [Legacy Support] 블로그 포스팅용 통합 데이터 조회
-        기존 Worker가 호출하던 메서드 시그니처를 그대로 유지합니다.
         """
         owner, repo = self._parse_repo_url(repo_url)
         full_name = f"{owner}/{repo}"
@@ -301,7 +346,7 @@ class GithubClient:
         # 4. 트리 생성
         tree_str = self.build_project_tree(all_paths, diff_data["changed_files"])
 
-        # 5. 문서 파일(Markdown) 별도 조회 (기존 로직 유지)
+        # 5. 문서 파일(Markdown) 별도 조회
         doc_files = [f for f in diff_data["changed_files"] if f.endswith(".md")]
         doc_contents = await asyncio.gather(*[self.fetch_raw_content(full_name, f, branch) for f in doc_files])
         doc_context = "\n".join([f"### {f}\n{c}" for f, c in zip(doc_files, doc_contents) if c])
@@ -315,21 +360,17 @@ class GithubClient:
         }
 
     async def get_docs_context(self, repo_url: str, branch: str = "main") -> Dict[str, str]:
-        """
-        [Legacy Support] 문서 사이트 생성용 데이터 조회
-        """
+        """[Legacy Support] 문서 사이트 생성용 데이터 조회"""
         owner, repo = self._parse_repo_url(repo_url)
         full_name = f"{owner}/{repo}"
 
-        # 병렬로 데이터 수집
         all_paths_task = self.fetch_all_file_paths(full_name, branch)
         readme_task = self.analyze_readme(full_name, branch)
         
         all_paths, readme = await asyncio.gather(all_paths_task, readme_task)
         
-        # Tech Stack은 파일 목록이 필요하므로 await 이후 호출
         tech_stack = await self.analyze_tech_stack(full_name, branch, all_paths)
-        tree_str = self.build_project_tree(all_paths) # 변경 파일 없음 = 전체 트리
+        tree_str = self.build_project_tree(all_paths)
 
         return {
             "repo_name": full_name,
@@ -338,5 +379,5 @@ class GithubClient:
             "readme_summary": readme
         }
     
-    # 기존 코드에서 사용하던 별칭(Alias) 메서드들
+    # 별칭
     get_tech_stack_context = analyze_tech_stack
