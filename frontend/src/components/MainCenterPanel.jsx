@@ -47,33 +47,20 @@ const MainCenterPanel = () => {
                 setLoading(false);
             });
 
-        axios.get(`${import.meta.env.VITE_API_URL}/quests`, {
-            headers: { Authorization: `Bearer ${token}` }
-        })
-            .then(res => {
-                const logs = res.data.map((quest, idx) => ({
-                    id: `quest-${idx}`,
-                    type: quest.done ? 'complete' : 'todo',
-                    text: quest.done ? `✅ ${quest.text} 완료했어!` : `📝 ${quest.text}`,
-                    timestamp: new Date(Date.now() - (res.data.length - idx) * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                }));
-                logs.unshift({
-                    id: 'greeting',
-                    type: 'greeting',
-                    text: '안녕! 오늘도 힘내서 코딩하자! 💪',
-                    timestamp: new Date(Date.now() - res.data.length * 60000 - 120000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                });
-                setChatLogs(logs);
-            })
-            .catch(err => console.error('Quests API Error:', err));
+        // Initialize chat with a greeting
+        setChatLogs([{
+            id: 'greeting',
+            type: 'greeting',
+            text: '안녕! 오늘도 힘내서 코딩하자! 💪',
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }]);
     }, []);
 
-    // Set a random quote once on mount (or session re-issue remount)
+    // Set a random quote and sync with logger
     useEffect(() => {
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
         setCurrentQuote(randomQuote);
 
-        // Add to chat logs
         const newLog = {
             id: `quote-${Date.now()}`,
             type: 'quote',
