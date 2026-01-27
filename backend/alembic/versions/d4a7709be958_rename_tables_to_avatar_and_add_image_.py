@@ -1,7 +1,7 @@
 """Rename tables to avatar and add image_egg
 
 Revision ID: d4a7709be958
-Revises: ce65789fe31d
+Revises: 551b4bda54b6
 Create Date: 2026-01-21 14:56:08.868673
 
 """
