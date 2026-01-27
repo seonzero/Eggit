@@ -19,6 +19,7 @@ class UserCreate(UserBase):
 class UserResponse(UserBase):
     id: int
     is_active: bool
+    tutorial_completed: bool
     created_at: datetime
     
     class Config:
