@@ -57,7 +57,7 @@ def add_experience(db: Session, avatar: Avatar, amount: int):
         if avatar.exp < required_exp:
             break
             
-        # 레벨업 발생! [cite: 36]
+        # 레벨업 발생! 
         avatar.exp -= required_exp  # 물통 비우고 남은 물 이월 
         avatar.level += 1           # 레벨 상승
         
@@ -65,10 +65,8 @@ def add_experience(db: Session, avatar: Avatar, amount: int):
         new_stage = get_growth_stage(avatar.level)
         if avatar.growth_stage != new_stage:
             avatar.growth_stage = new_stage
-            
-    # DB 저장
-    db.add(avatar)
-    db.commit()
-    db.refresh(avatar)
+    
+    # 변경사항을 세션에 명시적으로 표시 (이미 loaded 객체이므로)
+    db.flush()
     
     return avatar

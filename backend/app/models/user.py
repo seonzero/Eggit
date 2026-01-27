@@ -20,5 +20,6 @@ class User(Base):
     github_token_expires_at = Column(DateTime, nullable=True)
     
     is_active = Column(Boolean, default=True)
+    tutorial_completed = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
