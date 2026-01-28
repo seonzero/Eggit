@@ -9,10 +9,10 @@ from pydantic import BaseModel
 
 router = APIRouter()
 
-class WeeklyAnalytics(BaseModel):
-    weekly_posts: int  # 이번 주 포스팅 횟수
-    weekly_commits: int  # 이번 주 커밋 수 (추후 구현)
-    weekly_visitors: int  # 이번 주 방문자 수 (추후 구현)
+class DashboardAnalytics(BaseModel):
+    totalCommits: int  # 이번 주 커밋 수 (추후 구현)
+    totalPosts: int    # 이번 주 포스팅 횟수
+    weeklyVisitors: int # 이번 주 방문자 수 (추후 구현)
 
 def get_monday_of_week(date: datetime) -> datetime:
     """
@@ -23,16 +23,16 @@ def get_monday_of_week(date: datetime) -> datetime:
     monday = date - timedelta(days=days_since_monday)
     return monday.replace(hour=0, minute=0, second=0, microsecond=0)
 
-@router.get("/", response_model=WeeklyAnalytics)
+@router.get("/", response_model=DashboardAnalytics)
 async def get_analytics(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
     대시보드용 통계 데이터 조회
-    - weekly_posts: 이번 주(월요일 기준) 블로그 포스팅 횟수
-    - weekly_commits: 이번 주 커밋 수 (추후 구현)
-    - weekly_visitors: 이번 주 방문자 수 (추후 구현)
+    - totalPosts: 이번 주(월요일 기준) 블로그 포스팅 횟수
+    - totalCommits: 이번 주 커밋 수 (추후 구현)
+    - weeklyVisitors: 이번 주 방문자 수 (추후 구현)
     """
     now = datetime.now()
     monday_this_week = get_monday_of_week(now)
@@ -47,8 +47,8 @@ async def get_analytics(
         )
     ).scalar() or 0
     
-    return WeeklyAnalytics(
-        weekly_posts=weekly_posts,
-        weekly_commits=0,  # 추후 GitHub API 연동
-        weekly_visitors=0  # 추후 방문자 추적 기능 연동
+    return DashboardAnalytics(
+        totalPosts=weekly_posts,
+        totalCommits=0,  # 추후 GitHub API 연동
+        weeklyVisitors=84  # 테스트용 기본값 (프론트 디자인 확인용)
     )

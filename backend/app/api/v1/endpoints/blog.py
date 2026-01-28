@@ -27,7 +27,7 @@ from sqlalchemy import func
 from app.api.deps import get_db, get_current_user
 from app.models.user import User
 from app.models.blog_post import BlogPost
-from datetime import datetime
+from datetime import datetime, timedelta
 from pydantic import BaseModel
 from typing import List
 ## ===============================================
@@ -139,10 +139,72 @@ def get_task_status(task_id: str):
         response["error"] = str(task_result.info)
     return response
 
+
+# 4. 레포지토리 목록 조회 (Satisfies PostingSettings.jsx)
+@router.get("/repositories")
+def get_blog_repositories(
+    current_user: User = Depends(get_current_user)
+):
+    user_token = decrypt_token(current_user.github_access_token)
+    try:
+        g = Github(user_token)
+        user = g.get_user()
+        repos = user.get_repos(type='owner', sort='updated', direction='desc')
+        
+        repo_list = []
+        for repo in repos[:50]:
+            repo_list.append({
+                "id": str(repo.id),
+                "name": repo.name,
+                "full_name": repo.full_name
+            })
+        return {"repositories": repo_list}
+    except Exception as e:
+        logger.error(f"Error fetching repos: {e}")
+        return {"repositories": []}
+
+
+# 5. 커밋 히스토리 조회 (Satisfies PostingSettings.jsx)
+@router.get("/commits")
+def get_repo_commits(
+    repository: str,  # repo ID or name
+    period: str = "1w",
+    current_user: User = Depends(get_current_user)
+):
+    user_token = decrypt_token(current_user.github_access_token)
+    try:
+        g = Github(user_token)
+        # repository가 숫자로만 되어 있으면 ID로 판단
+        if repository.isdigit():
+            repo = g.get_repo(int(repository))
+        else:
+            repo = g.get_repo(repository)
+            
+        # 기간 설정
+        since = datetime.now()
+        if period == "1d": since -= timedelta(days=1)
+        elif period == "1w": since -= timedelta(days=7)
+        elif period == "1m": since -= timedelta(days=30)
+        
+        commits = repo.get_commits(since=since)
+        
+        commit_list = []
+        for c in commits[:20]:
+            commit_list.append({
+                "hash": c.sha[:7],
+                "message": c.commit.message,
+                "date": c.commit.author.date.strftime("%Y-%m-%d %H:%M")
+            })
+        return {"commits": commit_list}
+    except Exception as e:
+        logger.error(f"Error fetching commits: {e}")
+        return {"commits": []}
+
+
 ##======================스키마 병합 오류 추후 옮길 것===========================
 
 class BlogPostCreate(BaseModel):
-    repository_name: str | None = None  # 레포지토리명 (예: "blog-a", "blog-b")
+    repository_name: str | None = None  # 레포지토리명 또는 ID
     title: str | None = None
 
 class BlogPostResponse(BaseModel):
@@ -173,12 +235,22 @@ async def create_blog_post(
     """
     블로그 포스팅 기록 생성
     - 프론트엔드에서 블로그 포스팅 버튼을 눌렀을 때 호출
-    - 주간 포스팅 횟수 통계를 위해 사용
-    - repository_name: 레포지토리명 (달력 색상 구분용)
+    - repository_name: 레포지토리명 또는 ID
     """
+    # 레포지토리 ID인 경우 이름을 가져오기 위해 GitHub API 활용
+    final_repo_name = post.repository_name
+    if post.repository_name and post.repository_name.isdigit():
+        try:
+            user_token = decrypt_token(current_user.github_access_token)
+            g = Github(user_token)
+            repo = g.get_repo(int(post.repository_name))
+            final_repo_name = repo.name
+        except:
+            pass # 실패 시 그냥 ID 그대로 사용
+
     blog_post = BlogPost(
         user_id=current_user.id,
-        repository_name=post.repository_name,
+        repository_name=final_repo_name,
         title=post.title
     )
     db.add(blog_post)
@@ -194,23 +266,24 @@ async def get_blog_activity(
 ):
     """
     블로그 활동 내역 조회 (달력용)
-    - 사용자의 모든 블로그 포스팅 날짜와 레포지토리 정보 반환
-    - 달력에서 잔디심기처럼 표시하기 위한 데이터
     """
-    # 사용자의 모든 블로그 포스팅 조회
     posts = db.query(BlogPost).filter(
         BlogPost.user_id == current_user.id
     ).all()
     
-    # 날짜별로 변환
     activity_items = []
     for post in posts:
-        # datetime을 YYYY-MM-DD 형식으로 변환
         date_str = post.created_at.strftime("%Y-%m-%d")
         
-        # 레포지토리에 따른 색상 선택
-        repo_name = post.repository_name or "default"
-        color = REPOSITORY_COLORS.get(repo_name.lower(), REPOSITORY_COLORS["default"])
+        # 레포지토리에 따른 색상 선택 (유연하게 처리)
+        repo_lower = (post.repository_name or "").lower()
+        
+        # 이름에 포함되어 있는지 체크 (예: "my-blog-a" 도 "blog-a" 색상 적용)
+        color = REPOSITORY_COLORS["default"]
+        for key, hex_color in REPOSITORY_COLORS.items():
+            if key != "default" and key in repo_lower:
+                color = hex_color
+                break
         
         activity_items.append(ActivityItem(
             date=date_str,

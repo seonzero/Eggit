@@ -11,7 +11,7 @@ const BlogCalendar = () => {
         const token = localStorage.getItem('access_token');
         if (!token) return;
 
-        axios.get(`${import.meta.env.VITE_API_URL}/activity`, {
+        axios.get(`${import.meta.env.VITE_API_URL}/blog/activity`, {
             headers: { Authorization: `Bearer ${token}` }
         })
             .then(res => {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import axios from "axios";
 import PostingSettings from "../components/blog/PostingSettings";
 import MarkdownEditor from "../components/blog/MarkdownEditor";
 import AIAssistant from "../components/blog/AIAssistant";
@@ -17,10 +18,36 @@ export default function BlogPostingPage() {
 
     const handleGenerateContent = (prompt) => {
         // 백엔드 AI API 호출
-        const token = localStorage.getItem('access_token');
-        // axios.post(`${import.meta.env.VITE_API_URL}/ai/generate`, { ... })
         console.log('Generating content with AI...', { aiPromptTemplate, userPrompt: prompt || userPrompt });
-        // NOTE: 실제 AI API는 비용 문제로 구현이 지연될 수 있음. 일단은 로그만 남김.
+    };
+
+    const handleBlogPost = async () => {
+        if (!postTitle || !markdownContent) {
+            alert("제목과 내용을 입력해주세요.");
+            return;
+        }
+
+        const token = localStorage.getItem('access_token');
+        if (!token) {
+            alert("로그인이 필요합니다.");
+            return;
+        }
+
+        try {
+            const response = await axios.post(`${import.meta.env.VITE_API_URL}/blog/post`, {
+                repository_name: repository, // 현재는 repo ID나 이름이 들어옴
+                title: postTitle
+            }, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+
+            console.log("Post success:", response.data);
+            alert("블로그 게시 기록이 저장되었습니다! (달력에서 확인 가능)");
+            // 추가적으로 실제 GitHub API로 파일을 Push하는 로직이 여기에 올 수 있음
+        } catch (error) {
+            console.error("Post failed:", error);
+            alert("게시 기록 저장에 실패했습니다.");
+        }
     };
 
     return (

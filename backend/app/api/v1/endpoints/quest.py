@@ -15,6 +15,7 @@ class QuestDto(BaseModel):
     text: str
     exp: int
     done: bool
+    type: str  # DAILY, WEEKLY 등
 
 @router.get("/", response_model=List[QuestDto])
 def read_my_quests(
@@ -46,7 +47,8 @@ def read_my_quests(
             id=q.id,
             text=q.title,  # Frontend expected 'text'
             exp=q.exp_reward,
-            done=is_done
+            done=is_done,
+            type=q.frequency.value if hasattr(q.frequency, 'value') else str(q.frequency)
         ))
         
     return result
