@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session
-from app.models.quest import Quest, UserQuest, QuestStatus
+from app.models.quest import Quest, UserQuest, QuestStatus, QuestTitle
 from app.services import avatar_service
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any
@@ -9,7 +9,7 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
     로그인 시 자동으로 Daily Check-in Quest를 처리하는 함수
     """
     daily_quest = db.query(Quest).filter(
-        Quest.title == "Daily Check-in",
+        Quest.title == QuestTitle.DAILY_CHECKIN,
         Quest.is_active == True
     ).first()
     
@@ -64,7 +64,7 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
         "message": f"출석 완료! +{daily_quest.exp_reward} EXP 획득"
     }
 
-def complete_quest_by_title(db: Session, user_id: int, quest_title: str) -> Optional[Dict[str, Any]]:
+def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) -> Optional[Dict[str, Any]]:
     """
     퀘스트 제목으로 퀘스트를 완료 처리하고 보상을 지급하는 함수
     """

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.api import deps
-from app.models.quest import Quest, UserQuest, QuestStatus
+from app.models.quest import Quest, UserQuest, QuestStatus, QuestTitle
 from app.models.user import User
 from datetime import datetime, timezone
 from typing import List
@@ -60,7 +60,7 @@ def read_my_quests(
     return result
 
 class QuestCompleteRequest(BaseModel):
-    title: str
+    title: QuestTitle
 
 @router.post("/complete")
 def complete_quest(

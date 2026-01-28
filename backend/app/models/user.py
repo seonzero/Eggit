@@ -24,4 +24,3 @@ class User(Base):
 
     # Relationships
     avatar = relationship("Avatar", uselist=False, back_populates="user")
-    blog_posts = relationship("BlogPost", back_populates="user")
