@@ -125,11 +125,14 @@ const LeftSidePanel = () => {
                     </div>
                 </div>
 
+
                 <div className="grid grid-cols-2 gap-2 mb-2">
                     <ActionButton icon={PlusSquare} label="생성" onClick={() => navigate('/blog/create')} />
                     <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => navigate('/blog/post')} />
                 </div>
 
+
+                <div className="input-panel-icon">
                 <button
                     onClick={() => user?.username && window.open(`https://${user.username}.github.io`, '_blank')}
                     disabled={!hasBlog}
@@ -142,6 +145,7 @@ const LeftSidePanel = () => {
                     <span>내 블로그</span>
                     <ExternalLink size={20} />
                 </button>
+                </div>
             </Panel>
 
             {/* Calendar Section - Full Height */}
