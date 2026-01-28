@@ -7,10 +7,12 @@ from sqlalchemy.orm import Session
 from celery.result import AsyncResult
 from github import Github, GithubException
 from pydantic import BaseModel
+from typing import List
+from pydantic import BaseModel
+from datetime import datetime
 
 from app.api.deps import get_current_user, get_db
 from app.models.user import User
-from app.models.blog_post import BlogPost
 from app.core.security import decrypt_token
 from app.services.ai.ai_posting_service import AiPostingService 
 from app.worker import task_post_to_blog
@@ -70,6 +72,7 @@ logger = logging.getLogger(__name__)
 
 
 # Repository Color Mapping for Activity Log
+# 레포지토리별 색상 매핑
 REPOSITORY_COLORS = {
     "blog-a": "#3B82F6", 
     "blog-b": "#10B981", 
@@ -81,6 +84,7 @@ REPOSITORY_COLORS = {
 # 1. [Deploy] Blog Creation & Deployment (기존 기능 보존)
 # ========================================================================
 
+# 1. 메인 블로그 생성
 @router.post("/main", response_model=BlogDeployResponse, status_code=status.HTTP_202_ACCEPTED)
 def deploy_main_blog(
     request: BlogCreateMain,
@@ -257,51 +261,5 @@ def upload_post(
 # ========================================================================
 # 3. [Activity] Activity Log & Stats (기존 기능 보존)
 # ========================================================================
-
-@router.post("/post", response_model=BlogPostResponseSchema)
-async def log_blog_post(
-    post: BlogPostCreate,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """
-    [Log Activity] Manually log a blog post activity
-    (Used for tracking stats, independent of actual file upload)
-    """
-    blog_post = BlogPost(
-        user_id=current_user.id,
-        repository_name=post.repository_name,
-        title=post.title
-    )
-    db.add(blog_post)
-    db.commit()
-    db.refresh(blog_post)
-    return blog_post
-
-
-@router.get("/activity", response_model=List[ActivityItem])
-async def get_blog_activity(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """Get contribution graph (grass) data"""
-    posts = db.query(BlogPost).filter(BlogPost.user_id == current_user.id).all()
-    
-    activity_items = []
-    for post in posts:
-        date_str = post.created_at.strftime("%Y-%m-%d")
-        repo_name = post.repository_name or "default"
-        
-        # Simple mapping for colors
-        short_name = repo_name.split('/')[-1] if '/' in repo_name else repo_name
-        color = REPOSITORY_COLORS.get(short_name, REPOSITORY_COLORS["default"])
-        
-        activity_items.append(ActivityItem(
-            date=date_str,
-            color=color,
-            repository_name=post.repository_name
-        ))
-    
-    return activity_items
 
 

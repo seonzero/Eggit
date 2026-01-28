@@ -46,7 +46,10 @@ const ChatSidebar = ({ isOpen, onClose }) => {
         const token = localStorage.getItem('access_token');
         if (!token) return;
 
-        const presenceWsUrl = `ws://localhost:8000/api/v1/presence/ws?token=${token}`;
+        // Convert HTTP API URL to WebSocket URL
+        const wsProtocol = import.meta.env.VITE_API_URL.startsWith('https') ? 'wss' : 'ws';
+        const wsHost = import.meta.env.VITE_API_URL.replace(/^https?:\/\//, '');
+        const presenceWsUrl = `${wsProtocol}://${wsHost}/presence/ws?token=${token}`;
         const presenceWebsocket = new WebSocket(presenceWsUrl);
 
         presenceWebsocket.onmessage = (event) => {
@@ -95,17 +98,21 @@ const ChatSidebar = ({ isOpen, onClose }) => {
             setMessages([]);
         });
 
-        const wsUrl = `ws://localhost:8000/api/v1/chat/ws/${activeChat.user_id}?token=${token}`;
+        // Convert HTTP API URL to WebSocket URL
+        const wsProtocol = import.meta.env.VITE_API_URL.startsWith('https') ? 'wss' : 'ws';
+        const wsHost = import.meta.env.VITE_API_URL.replace(/^https?:\/\//, '');
+        const wsUrl = `${wsProtocol}://${wsHost}/chat/ws/${activeChat.user_id}?token=${token}`;
         const websocket = new WebSocket(wsUrl);
 
         websocket.onmessage = (event) => {
             try {
                 const data = JSON.parse(event.data);
+                // Parse backend response (backend sends: text, timestamp)
                 const newMessage = {
                     id: data.id,
-                    text: data.text || data.message,
+                    text: data.text,
                     sender: data.sender || (data.sender_id === activeChat.user_id ? 'friend' : 'me'),
-                    timestamp: new Date(data.timestamp || data.created_at || data.create_at)
+                    timestamp: new Date(data.timestamp)
                 };
                 setMessages(prev => [...prev, newMessage]);
             } catch (e) {
@@ -258,6 +265,71 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                 </div>
                             ))}
                         </div>
+
+                        {/* Pending Friend Requests (받은 요청) */}
+                        {pendingRequests.length > 0 && (
+                            <div className="space-y-4 mt-6">
+                                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Pending Requests ({pendingRequests.length})</h4>
+                                {pendingRequests.map((req) => (
+                                    <div key={req.friendship_id} className="flex items-center justify-between p-4 bg-amber-50 border-2 border-amber-100 rounded-2xl">
+                                        <div>
+                                            <p className="text-sm font-black text-gray-900">{req.requester_username}</p>
+                                            <p className="text-[9px] font-bold text-gray-400 uppercase mt-0.5">친구 요청</p>
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <button
+                                                onClick={() => {
+                                                    const token = localStorage.getItem('access_token');
+                                                    axios.put(`${import.meta.env.VITE_API_URL}/friends/${req.friendship_id}/accept`, {}, { headers: { Authorization: `Bearer ${token}` } })
+                                                        .then(() => { alert("수락 완료!"); loadFriendData(); })
+                                                        .catch(err => console.error(err));
+                                                }}
+                                                className="px-3 py-1.5 bg-green-500 text-white text-[9px] font-black rounded-full uppercase tracking-widest hover:bg-green-600"
+                                            >
+                                                Accept
+                                            </button>
+                                            <button
+                                                onClick={() => {
+                                                    const token = localStorage.getItem('access_token');
+                                                    axios.delete(`${import.meta.env.VITE_API_URL}/friends/${req.friendship_id}/reject`, { headers: { Authorization: `Bearer ${token}` } })
+                                                        .then(() => { alert("거절 완료!"); loadFriendData(); })
+                                                        .catch(err => console.error(err));
+                                                }}
+                                                className="px-3 py-1.5 bg-red-500 text-white text-[9px] font-black rounded-full uppercase tracking-widest hover:bg-red-600"
+                                            >
+                                                Reject
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {/* Sent Friend Requests (보낸 요청) */}
+                        {sentRequests.length > 0 && (
+                            <div className="space-y-4 mt-6">
+                                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Sent Requests ({sentRequests.length})</h4>
+                                {sentRequests.map((req) => (
+                                    <div key={req.friendship_id} className="flex items-center justify-between p-4 bg-blue-50 border-2 border-blue-100 rounded-2xl">
+                                        <div>
+                                            <p className="text-sm font-black text-gray-900">{req.addressee_username}</p>
+                                            <p className="text-[9px] font-bold text-gray-400 uppercase mt-0.5">대기 중</p>
+                                        </div>
+                                        <button
+                                            onClick={() => {
+                                                const token = localStorage.getItem('access_token');
+                                                axios.delete(`${import.meta.env.VITE_API_URL}/friends/${req.friendship_id}/cancel`, { headers: { Authorization: `Bearer ${token}` } })
+                                                    .then(() => { alert("요청 취소!"); loadFriendData(); })
+                                                    .catch(err => console.error(err));
+                                            }}
+                                            className="px-3 py-1.5 bg-gray-500 text-white text-[9px] font-black rounded-full uppercase tracking-widest hover:bg-gray-600"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 ) : (
                     /* Chat Session Area */

@@ -8,7 +8,16 @@ import enum
 class QuestFrequency(str, enum.Enum):
     DAILY = "DAILY"          # 매일 반복
     ONE_TIME = "ONE_TIME"    # 한 번만 (예: 튜토리얼)
-    WEEKLY = "WEEKLY"        # 추후 확장용
+    WEEKLY = "WEEKLY"        # 주간 반복
+
+# 퀘스트 제목 상수화 (유지보수성 향상)
+class QuestTitle(str, enum.Enum):
+    DAILY_CHECKIN = "Daily Check-in"
+    TECH_BLOG_CUSTOM = "Write Tech Blog or Custom"
+    PROJECT_DOC = "Write Project Doc"
+    VISIT_FRIEND_BLOG = "Visit Friends' Blog"
+    THREE_DAY_STREAK = "3-day streak"
+    COMMIT_FIVE_TIMES = "Commit 5 times"
 
 # 퀘스트 완료 상태
 class QuestStatus(str, enum.Enum):
