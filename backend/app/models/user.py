@@ -12,9 +12,7 @@ class User(Base):
     email = Column(String(255), nullable=True)
     avatar_url = Column(String(500), nullable=True)
 
-    avatar = relationship("Avatar", uselist=False, back_populates="user")
-
-    # 깃허브 토큰 설정 추후 보안 생각(평문 저장 예시)
+    # 깃허브 토큰 설정
     github_access_token = Column(Text, nullable=True)
     github_refresh_token = Column(Text, nullable=True)
     github_token_expires_at = Column(DateTime, nullable=True)
@@ -23,3 +21,6 @@ class User(Base):
     tutorial_completed = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
+
+    # Relationships
+    avatar = relationship("Avatar", uselist=False, back_populates="user")

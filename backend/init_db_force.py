@@ -1,72 +1,77 @@
-from app.db.session import engine, SessionLocal
-from app.models.base import Base
-# 모든 모델 import (중요!)
-from app.models.user import User
-from app.models.avatar import Avatar, AvatarMeta
-from app.models.quest import Quest, QuestFrequency, UserQuest
-from app.models.friend import Friendship
-from app.models.chat import ChatMessage
+from app.db.session import SessionLocal
+from app.models.quest import Quest, QuestTitle, QuestFrequency
 
-def init_force():
-    # 1. 테이블 생성 → Alembic이 이미 처리하므로 주석 처리
-    # (docker-compose.yml에서 'alembic upgrade head'가 먼저 실행됨)
-    # print("🛠 Creating all tables...")
-    # Base.metadata.create_all(bind=engine)
-    # print("✅ Tables created!")
-
-    # 2. Default Quests 추가
+def init_default_quests():
+    """기본 퀘스트 데이터 동기화 (Upsert 방식)"""
+    
     db = SessionLocal()
     try:
-        from app.models.quest import QuestFrequency
-        
-        default_quests = [
+        # 퀘스트 데이터 정의
+        default_quests_data = [
             {
-                "title": "Daily Check-in",
+                "title": QuestTitle.DAILY_CHECKIN,
                 "description": "매일 로그인하면 경험치를 획득합니다.",
                 "exp_reward": 10,
                 "frequency": QuestFrequency.DAILY
             },
             {
-                "title": "Send a Message",
-                "description": "친구에게 메시지를 보내보세요.",
-                "exp_reward": 15,
-                "frequency": QuestFrequency.DAILY
-            },
-            {
-                "title": "Write a Post",
-                "description": "새로운 블로그 포스트를 작성하세요.",
+                "title": QuestTitle.TECH_BLOG_CUSTOM,
+                "description": "Tech Blog 또는 Custom 템플릿으로 새 글을 작성하세요.",
                 "exp_reward": 30,
                 "frequency": QuestFrequency.DAILY
             },
             {
-                "title": "Commit Today",
-                "description": "오늘의 잔디를 심으세요.",
-                "exp_reward": 50,
+                "title": QuestTitle.PROJECT_DOC,
+                "description": "Project Doc 템플릿으로 새 문서를 작성하세요.",
+                "exp_reward": 30,
                 "frequency": QuestFrequency.DAILY
+            },
+            {
+                "title": QuestTitle.VISIT_FRIEND_BLOG,
+                "description": "친구의 블로그를 방문하여 글을 읽어보세요.",
+                "exp_reward": 10,
+                "frequency": QuestFrequency.DAILY
+            },
+            {
+                "title": QuestTitle.THREE_DAY_STREAK,
+                "description": "3일 연속으로 출석체크를 완료하세요.",
+                "exp_reward": 100,
+                "frequency": QuestFrequency.WEEKLY
+            },
+            {
+                "title": QuestTitle.COMMIT_FIVE_TIMES,
+                "description": "이번 주에 5번 이상 커밋하세요.",
+                "exp_reward": 100,
+                "frequency": QuestFrequency.WEEKLY
             }
         ]
 
-        for q_data in default_quests:
-            quest = db.query(Quest).filter(Quest.title == q_data["title"]).first()
-            if not quest:
-                print(f"✨ Creating {q_data['title']} Quest...")
-                new_quest = Quest(
-                    title=q_data["title"],
-                    description=q_data["description"],
-                    exp_reward=q_data["exp_reward"],
-                    frequency=q_data["frequency"],
-                    is_active=True
-                )
-                db.add(new_quest)
-                print(f"✅ {q_data['title']} Quest created!")
-            else:
-                print(f"ℹ️ {q_data['title']} Quest already exists.")
+        print("🔄 Syncing default quests...")
         
+        # Upsert 로직 (기존 ID 유지, 내용만 업데이트)
+        for q_data in default_quests_data:
+            existing_quest = db.query(Quest).filter(Quest.title == q_data["title"]).first()
+
+            if existing_quest:
+                existing_quest.description = q_data["description"]
+                existing_quest.exp_reward = q_data["exp_reward"]
+                existing_quest.frequency = q_data["frequency"]
+                existing_quest.is_active = True
+                print(f"  [UPDATE] {q_data['title']}")
+            else:
+                new_quest = Quest(**q_data, is_active=True)
+                db.add(new_quest)
+                print(f"  [CREATE] {q_data['title']}")
+
         db.commit()
+        print("✅ Quest synchronization complete!")
+
     except Exception as e:
-        print(f"❌ Error creating quests: {e}")
+        print(f"❌ Error during initialization: {e}")
+        db.rollback()
     finally:
         db.close()
 
 if __name__ == "__main__":
-    init_force()
+    print("🚀 Initializing Quest Data...")
+    init_default_quests()

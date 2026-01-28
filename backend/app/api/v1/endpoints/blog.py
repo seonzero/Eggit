@@ -3,6 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from github import Github, GithubException
 from celery.result import AsyncResult
+from typing import List
+from pydantic import BaseModel
+from datetime import datetime
 
 from app.api.deps import get_current_user, get_db
 from app.models.user import User
@@ -15,27 +18,14 @@ from app.schemas.blog import (
     AsyncTaskResponse
 )
 from app.core.security import decrypt_token
-
-# [Fix] 없는 task 임포트 제거
 from app.worker import (
     task_deploy_chirpy, 
     task_deploy_docs, 
     celery_app
 )
-## 병합 오류 발생 임시 조치함 추후 스키마로 따로 옮길 것
-from sqlalchemy import func
-from app.api.deps import get_db, get_current_user
-from app.models.user import User
-from app.models.blog_post import BlogPost
-from datetime import datetime
-from pydantic import BaseModel
-from typing import List
-## ===============================================
-
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
-
 
 # 레포지토리별 색상 매핑
 REPOSITORY_COLORS = {
@@ -43,11 +33,6 @@ REPOSITORY_COLORS = {
     "blog-b": "#10B981",  # 초록색
     "default": "#8B5CF6"  # 보라색 (기본)
 }
-
-## ========================================================================
-# 블로그 관련 엔드포인트
-## ========================================================================
-
 
 # 1. 메인 블로그 생성
 @router.post("/main", response_model=BlogDeployResponse, status_code=status.HTTP_202_ACCEPTED)
@@ -126,7 +111,6 @@ def deploy_docs_site(
     except Exception as e:
         logger.error(f"Error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
-    
 
 # 3. 작업 상태 조회
 @router.get("/tasks/{task_id}")
@@ -171,21 +155,17 @@ async def create_blog_post(
     db: Session = Depends(get_db)
 ):
     """
-    블로그 포스팅 기록 생성
-    - 프론트엔드에서 블로그 포스팅 버튼을 눌렀을 때 호출
-    - 주간 포스팅 횟수 통계를 위해 사용
-    - repository_name: 레포지토리명 (달력 색상 구분용)
+    블로그 포스팅 기록 (GitHub API 연동 예정)
     """
-    blog_post = BlogPost(
+    # TODO: GitHub API와 연동하여 실제 포스팅 유무 확인 및 퀘스트 처리
+    # 현재는 DB 저장을 하지 않으므로 더미 응답 반환 (혹은 에러 처리가 필요할 수 있음)
+    return BlogPostResponse(
+        id=0,
         user_id=current_user.id,
         repository_name=post.repository_name,
-        title=post.title
+        title=post.title,
+        created_at=datetime.utcnow()
     )
-    db.add(blog_post)
-    db.commit()
-    db.refresh(blog_post)
-    
-    return blog_post
 
 @router.get("/activity", response_model=List[ActivityItem])
 async def get_blog_activity(
@@ -193,29 +173,7 @@ async def get_blog_activity(
     db: Session = Depends(get_db)
 ):
     """
-    블로그 활동 내역 조회 (달력용)
-    - 사용자의 모든 블로그 포스팅 날짜와 레포지토리 정보 반환
-    - 달력에서 잔디심기처럼 표시하기 위한 데이터
+    블로그 활동 내역 조회 (GitHub API 연동 예정)
     """
-    # 사용자의 모든 블로그 포스팅 조회
-    posts = db.query(BlogPost).filter(
-        BlogPost.user_id == current_user.id
-    ).all()
-    
-    # 날짜별로 변환
-    activity_items = []
-    for post in posts:
-        # datetime을 YYYY-MM-DD 형식으로 변환
-        date_str = post.created_at.strftime("%Y-%m-%d")
-        
-        # 레포지토리에 따른 색상 선택
-        repo_name = post.repository_name or "default"
-        color = REPOSITORY_COLORS.get(repo_name.lower(), REPOSITORY_COLORS["default"])
-        
-        activity_items.append(ActivityItem(
-            date=date_str,
-            color=color,
-            repository_name=post.repository_name
-        ))
-    
-    return activity_items
+    # TODO: GitHub API를 사용하여 실제 활동 내역 조회
+    return []
