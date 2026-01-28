@@ -3,7 +3,7 @@ from app.api.deps import get_current_user
 from app.models.user import User
 from app.core.security import decrypt_token
 from app.schemas.blog_helper import BlogInfo, BlogPostRequest, BlogPostResponse, FinalPostRequest
-from app.services.blog_discovery_service import BlogDiscoveryService
+from backend.app.services.blog_info_service import BlogDiscoveryService
 from app.services.github_context_builder import GithubContextBuilder
 from app.services.ai.blog_post_generator import AiBlogPostGenerator
 from app.worker import task_post_to_blog # (아래에서 정의할 워커)

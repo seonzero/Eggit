@@ -1,132 +1,167 @@
 from pydantic import BaseModel, Field, EmailStr, field_validator
-from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, Literal, Union
 import re
 
 # =================================================================
-# 1. 공통 응답 스키마 (Response)
+# [공통 응답 스키마]
 # =================================================================
 class BlogDeployResponse(BaseModel):
-    """블로그 생성 요청에 대한 응답"""
     task_id: str = Field(..., description="Celery 비동기 작업 ID")
-    status: str = Field(..., description="현재 상태 (processing, success, failed)")
+    status: str = Field(..., description="현재 상태")
     message: str = Field(..., description="응답 메시지")
-    result_url: Optional[str] = Field(None, description="배포될 블로그 예상 URL")
+    result_url: Optional[str] = Field(None, description="배포될 URL")
 
+class AsyncTaskResponse(BaseModel):
+    task_id: str = Field(..., description="Celery Task ID")
+    status: str = Field(..., description="작업 상태")
+    message: str = Field(..., description="안내 메시지")
 
 # =================================================================
-# 2. 테마 설정 모델 (Chirpy vs Docs 분리)
+# [테마 설정 모델]
 # =================================================================
-
 class BaseThemeSettings(BaseModel):
-    """테마 설정 공통 베이스"""
-    font_import_url: Optional[str] = Field(None, description="Google Fonts URL")
-    font_family_base: Optional[str] = Field(None, description="CSS Font Family")
+    font_import_url: Optional[str] = Field(None)
+    font_family_base: Optional[str] = Field(None)
 
     @field_validator('*')
     @classmethod
     def validate_hex_color(cls, v, info):
-        # 색상 관련 필드만 정규식 검사
         if isinstance(v, str) and v.startswith("#"):
             if not re.match(r"^#(?:[0-9a-fA-F]{3}){1,2}$", v):
                 raise ValueError(f'{info.field_name}은(는) #RRGGBB 형식이어야 합니다.')
         return v
 
 class ChirpyThemeSettings(BaseThemeSettings):
-    """
-    개인 기술 블로그(Chirpy)용 5가지 핵심 팔레트
-    """
-    main_bg: str = Field("#f0f8ff", description="메인 배경색")
-    sidebar_bg: str = Field("#2c3e50", description="사이드바 배경색")
-    sidebar_text: str = Field("#ffffff", description="사이드바 텍스트색")
-    active_color: str = Field("#00cd1b", description="포인트 활성색 (링크, 버튼)")
-    card_bg: str = Field("#ffffff", description="카드/콘텐츠 박스 배경색")
+    main_bg: str = Field("#f0f8ff")
+    sidebar_bg: str = Field("#2c3e50")
+    sidebar_text: str = Field("#ffffff")
+    active_color: str = Field("#00cd1b")
+    card_bg: str = Field("#ffffff")
 
 class DocsThemeSettings(BaseThemeSettings):
-    """
-    [수정됨] 문서 사이트(Just the Docs)용 3가지 핵심 팔레트
-    """
-    sidebar_bg: str = Field("#f5f6fa", description="사이드바 배경색 ($nav-background-color)")
-    main_bg: str = Field("#ffffff", description="메인 컨텐츠 배경색 ($body-background-color)")
-    link_color: str = Field("#7253ed", description="링크 및 포인트 색상 ($link-color)")
-
+    sidebar_bg: str = Field("#f5f6fa")
+    main_bg: str = Field("#ffffff")
+    link_color: str = Field("#7253ed")
 
 # =================================================================
-# 3. 블로그 생성 요청 DTO
+# [블로그 생성 요청 DTO]
 # =================================================================
-
 class BlogCreateMain(BaseModel):
-    """메인 기술 블로그(Chirpy) 생성 요청"""
     blog_title: str = Field(..., min_length=2, max_length=50)
-    blog_tagline: Optional[str] = Field("My Tech Blog", max_length=100)
-    description: Optional[str] = Field("A technical blog about development.")
+    blog_tagline: Optional[str] = Field("My Tech Blog")
+    description: Optional[str] = Field("A technical blog")
     author_name: Optional[str] = Field(None)
     author_email: Optional[EmailStr] = Field(None)
-    
-    # Chirpy 전용 테마 설정 사용
-    theme_settings: Optional[ChirpyThemeSettings] = Field(
-        default_factory=ChirpyThemeSettings,
-        description="Chirpy 테마 전용 설정"
-    )
-    github_username: str = Field(..., description="GitHub 사용자명")
+    theme_settings: Optional[ChirpyThemeSettings] = Field(default_factory=ChirpyThemeSettings)
 
 class BlogCreateDocs(BaseModel):
-    """
-    [수정됨] 문서 사이트(Just the Docs) 생성 요청
-    """
     target_repo: str = Field(..., pattern=r"^[\w-]+/[\w.-]+$")
-    project_name: str = Field(..., min_length=2, max_length=50)
+    project_name: str = Field(..., min_length=2)
     description: Optional[str] = Field(None)
-
-    # Docs 전용 테마 설정(3가지 색상) 사용
-    theme_settings: Optional[DocsThemeSettings] = Field(
-        default_factory=DocsThemeSettings,
-        description="Just the Docs 전용 3색 설정"
-    )
+    theme_settings: Optional[DocsThemeSettings] = Field(default_factory=DocsThemeSettings)
 
     @field_validator('target_repo')
     @classmethod
     def validate_repo_format(cls, v):
         if '/' not in v:
-            raise ValueError('레포지토리 형식은 "username/repo-name" 이어야 합니다.')
+            raise ValueError('username/repo-name 형식이어야 합니다.')
         return v
 
 # =================================================================
-# 4. AI 블로그 포스팅 생성 기능
+# [블로그 관리 및 탐색]
+# =================================================================
+class BlogRepoInfo(BaseModel):
+    repo_name: str
+    blog_title: str
+    default_branch: str = "main"
+    theme_type: Literal["chirpy", "docs", "unknown"]
+
+class BlogPostItem(BaseModel):
+    path: str
+    title: str
+    category: str = "Uncategorized"
+    date: Optional[str] = None
+    sha: str
+
+class BlogStructureResponse(BaseModel):
+    categories: List[str] = Field(default_factory=list)
+    posts: List[BlogPostItem] = Field(default_factory=list)
+
+class PostContentResponse(BaseModel):
+    content: str
+    sha: str
+
+# =================================================================
+# [AI 포스팅 생성]
 # =================================================================
 
-class BlogPostGenerationRequest(BaseModel):
+class GenerateContentRequest(BaseModel):
+    source_repo: str
+    period_days: int = 3
+    template_type: Literal["tech_blog", "docs"] = "tech_blog"
+    user_prompt: Optional[str] = ""
+    blog_repo: str
+    selected_category: Optional[str] = "General"
+
+# AI 하위 모델 정의
+class TopicItem(BaseModel):
+    title: str = Field(..., description="추천 제목")
+    reason: str = Field(..., description="추천 이유")
+
+class ConceptItem(BaseModel):
+    name: str = Field(..., description="개념 명")
+    description: str = Field(..., description="개념 설명")
+
+class CodeExampleItem(BaseModel):
+    title: str = Field(..., description="코드 제목")
+    code: str = Field(..., description="코드 내용")
+    description: str = Field(..., description="코드 설명")
+
+# AI 생성 결과 응답
+class GeneratedContentResponse(BaseModel):
+    recommended_topics: List[TopicItem] = Field(..., description="추천 제목 리스트")
+    key_concepts: List[ConceptItem] = Field(..., description="핵심 개념 리스트")
+    code_examples: List[CodeExampleItem] = Field(..., description="코드 예제 리스트")
+    markdown_template: str = Field(..., description="초안 마크다운 본문")
+
+# =================================================================
+# [최종 포스팅 업로드 (Final Post Upload)]
+# =================================================================
+
+class PostOptions(BaseModel):
+    """Chirpy 등에서 사용하는 기능 온/오프 옵션"""
+    math: bool = False
+    mermaid: bool = False
+    pin: bool = False
+
+class PostImage(BaseModel):
+    """Chirpy 이미지 포맷 지원"""
+    path: str
+    alt: Optional[str] = None
+    lqip: Optional[str] = None # Base64 미리보기 이미지
+
+class FinalPostRequest(BaseModel):
     """
-    AI 기술 블로그 포스팅 뼈대 생성 요청
+    사용자가 작성 완료한 포스트를 GitHub에 업로드하기 위한 요청 모델
     """
-    target_repo: str = Field(..., pattern=r"^[\w-]+/[\w.-]+$", description="분석할 레포지토리 (owner/repo)")
-    branch: str = Field("main", description="분석할 브랜치 명")
+    # --- 필수 기본 정보 ---
+    mode: Literal["create", "update"]
+    blog_repo: str
+    branch: str = "main"
+    theme_type: Literal["tech_blog", "chirpy", "docs", "unknown"] # tech_blog/chirpy 혼용 허용
     
-    period_days: int = Field(3, description="분석 기간 (1, 3, 7일)")
+    title: str
+    category: str # "Main/Sub" 형태의 문자열
+    markdown_content: str
     
-    user_intent: Optional[str] = Field(None, description="작성 의도 (Prompt)")
+    # --- Chirpy 전용 확장 필드 (Optional) ---
+    tags: List[str] = Field(default_factory=list)
+    description: Optional[str] = None
+    image: Optional[PostImage] = None 
+    options: PostOptions = Field(default_factory=PostOptions)
     
-    # [중요] 디버그 모드 필드 추가 (기본값 False)
-    debug_mode: bool = Field(False, description="True일 경우 AI 호출 없이 데이터 수집 결과만 반환")
+    author: Optional[str] = None # 작성자명 (필요 시)
 
-    @field_validator('target_repo')
-    @classmethod
-    def validate_repo_format(cls, v):
-        if '/' not in v:
-            raise ValueError('레포지토리 형식은 "username/repo-name" 이어야 합니다.')
-        return v
-
-    @field_validator('period_days')
-    @classmethod
-    def validate_period(cls, v):
-        if v not in [1, 3, 7]:
-            raise ValueError('기간은 1, 3, 7일 중 하나여야 합니다.')
-        return v
-
-# [New] 비동기 작업 응답용 공통 스키마 (API 문서화 용도)
-class AsyncTaskResponse(BaseModel):
-    task_id: str = Field(..., description="Celery Task ID")
-    status: str = Field(..., description="작업 상태")
-    message: str = Field(..., description="안내 메시지")
-
-
+    # --- Update 모드 전용 ---
+    file_path: Optional[str] = None # 기존 파일 경로 (파일명 변경 방지용)
+    original_sha: Optional[str] = None # GitHub 충돌 방지용 SHA

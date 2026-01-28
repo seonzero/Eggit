@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from datetime import datetime
 from celery import Celery
 from app.core.config import settings
 from celery.utils.log import get_task_logger
@@ -8,7 +9,9 @@ from app.services.github_blog_service import BlogDeployService
 from app.services.github_client import GithubClient
 from app.services.github_context_builder import GithubContextBuilder
 from app.services.ai.ai_docs_site_generator import AiDocsBlogGenerator  # AI 서비스
-
+from app.services.blog_post_builder import BlogPostBuilder
+from app.schemas.blog import FinalPostRequest
+from github import Github, GithubException
 # [Fix] 로거 설정을 변경 (기존 logging.getLogger 삭제)
 # Celery 워커 환경에 최적화된 로거를 가져옵니다.
 logger = get_task_logger(__name__)
@@ -228,44 +231,72 @@ def task_generate_docs_structure(self, token: str, request_data: dict):
 # =================================================================
 
 @celery_app.task(bind=True)
-def task_post_to_blog(self, token: str, post_data: dict):
+def task_post_to_blog(self, token: str, post_data_dict: dict):
     """
-    사용자가 최종 수정한 마크다운을 GitHub 블로그에 업로드 (Commit)
+    [Async] 블로그 포스팅 업로드 (Create / Update)
     """
     try:
-        from github import Github
+        # 1. Pydantic 모델로 변환 (유효성 검사 및 객체 접근 편리함)
+        req = FinalPostRequest(**post_data_dict)
+        
         g = Github(token)
-        repo = g.get_repo(post_data['target_blog_repo'])
+        repo = g.get_repo(req.blog_repo)
         
-        # 파일 경로 결정 로직
-        # Chirpy: _posts/YYYY-MM-DD-title.md
-        # Docs: docs/Category/title.md (혹은 카테고리가 없으면 루트)
+        # 2. Builder를 통해 경로 및 최종 컨텐츠 생성
+        builder = BlogPostBuilder(req)
         
-        # 여기서는 간단하게 Chirpy 스타일(_posts)을 기본으로 하거나
-        # Just the Docs라면 docs/카테고리/파일명 으로 분기 처리 필요
-        
-        # (간소화된 예시: _posts 폴더가 있으면 거기로, 아니면 docs로)
-        path = ""
-        try:
-            repo.get_contents("_posts")
-            path = f"_posts/{post_data['file_name']}"
-        except:
-            # _posts가 없으면 Just the Docs로 가정하고 docs/카테고리/파일명
-            # 카테고리 폴더가 없으면 생성해야 함 (GitHub API는 파일 생성 시 자동 폴더 생성됨)
-            category_slug = post_data['category'].lower().replace(" ", "-")
-            path = f"docs/{category_slug}/{post_data['file_name']}"
+        # Update 모드이면서 기존 파일 경로가 있다면 유지
+        # (단, 제목이 바뀌었을 때 파일명도 바꿀지 여부는 정책 결정 필요. 여기선 기존 경로 유지)
+        if req.mode == 'update' and req.file_path:
+            target_path = req.file_path
+            # 내용은 메타데이터 변경 등이 있을 수 있으므로 재생성
+            _, content = builder.build()
+        else:
+            # Create 모드이거나 경로 정보가 없으면 새로 생성
+            target_path, content = builder.build()
 
-        # 파일 생성 (Commit)
-        repo.create_file(
-            path=path,
-            message=f"New post: {post_data['file_name']}",
-            content=post_data['markdown_content'],
-            branch="main" # 혹은 gh-pages
-        )
-        
-        return {"status": "success", "url": f"https://github.com/{post_data['target_blog_repo']}/blob/main/{path}"}
-        
+        commit_msg = f"[{req.mode.upper()}] {req.title} (via Eggit)"
+
+        # 3. GitHub API 호출
+        if req.mode == 'create':
+            try:
+                repo.create_file(
+                    path=target_path,
+                    message=commit_msg,
+                    content=content,
+                    branch=req.branch
+                )
+            except GithubException as e:
+                if e.status == 422:
+                    raise Exception(f"파일이 이미 존재합니다: {target_path}")
+                raise e
+                
+        elif req.mode == 'update':
+            sha = req.original_sha
+            if not sha:
+                # SHA가 없으면 파일 조회해서 가져오기 (Fail-safe)
+                try:
+                    remote_file = repo.get_contents(target_path, ref=req.branch)
+                    sha = remote_file.sha
+                except:
+                    raise Exception("수정할 원본 파일을 찾을 수 없습니다.")
+            
+            repo.update_file(
+                path=target_path,
+                message=commit_msg,
+                content=content,
+                sha=sha,
+                branch=req.branch
+            )
+
+        return {
+            "status": "success",
+            "mode": req.mode,
+            "path": target_path,
+            "url": f"https://github.com/{req.blog_repo}/blob/{req.branch}/{target_path}"
+        }
+
     except Exception as e:
-        # 파일 중복 에러 등 처리
-        print(f"Post failed: {e}")
-        raise self.retry(exc=e, max_retries=1)
+        logger.error(f"❌ Post Task Failed: {e}")
+        # Pydantic ValidationError 등의 상세 내용을 위해 str(e) 포함
+        raise self.retry(exc=e, max_retries=3, countdown=5)

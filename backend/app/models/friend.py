@@ -25,7 +25,7 @@ class Friendship(Base):
     # 언제 요청했는지 / 언제 친구됐는지
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
-
+    
     # 관계 설정 (User 모델에서 접근할 때 사용)
     requester = relationship("User", foreign_keys=[requester_id])
     addressee = relationship("User", foreign_keys=[addressee_id])

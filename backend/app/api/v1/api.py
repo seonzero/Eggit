@@ -17,3 +17,4 @@ api_router.include_router(presence.router, prefix="/presence", tags=["presence"]
 api_router.include_router(quest.router, prefix="/quests", tags=["quests"])
 api_router.include_router(blog.router, prefix="/blog", tags=["blog"])
 api_router.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
+
