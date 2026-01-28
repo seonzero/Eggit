@@ -83,7 +83,7 @@ const BlogCalendar = () => {
                                 {posts.map((post, idx) => (
                                     <div key={idx} className="flex items-center gap-1.5">
                                         <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: post.color }}></div>
-                                        <span>Post #{idx + 1}</span>
+                                        <span>{post.repository_name}</span>
                                     </div>
                                 ))}
                             </div>
