@@ -1,21 +1,12 @@
-import os
 from app.db.session import SessionLocal
 from app.models.quest import Quest, QuestTitle, QuestFrequency
 
 def init_default_quests():
     """기본 퀘스트 데이터 동기화 (Upsert 방식)"""
     
-    # 1. [안전성] 개발 환경 체크
-    # docker-compose 등에서 APP_ENV를 설정하지 않으면 기본적으로 안전하게 처리
-    current_env = os.getenv("APP_ENV", "production") 
-    if current_env not in ["development", "local"]:
-        print(f"🚫 실행 불가: 현재 환경({current_env})에서는 이 스크립트를 실행할 수 없습니다.")
-        print("  (APP_ENV를 'development' 또는 'local'로 설정해야 합니다.)")
-        return
-
     db = SessionLocal()
     try:
-        # 2. [유지보수] 퀘스트 데이터 정의
+        # 퀘스트 데이터 정의
         default_quests_data = [
             {
                 "title": QuestTitle.DAILY_CHECKIN,
@@ -55,22 +46,19 @@ def init_default_quests():
             }
         ]
 
-        print(f"🔄 Syncing default quests (Env: {current_env})...")
+        print("🔄 Syncing default quests...")
         
-        # 3. [데이터 무결성] Upsert 로직 (기존 ID 유지, 내용만 업데이트)
+        # Upsert 로직 (기존 ID 유지, 내용만 업데이트)
         for q_data in default_quests_data:
-            # 제목(Title)을 기준으로 기존 퀘스트 검색
             existing_quest = db.query(Quest).filter(Quest.title == q_data["title"]).first()
 
             if existing_quest:
-                # 있으면 내용만 업데이트 (ID 유지 -> UserQuest 레코드 보존)
                 existing_quest.description = q_data["description"]
                 existing_quest.exp_reward = q_data["exp_reward"]
                 existing_quest.frequency = q_data["frequency"]
                 existing_quest.is_active = True
                 print(f"  [UPDATE] {q_data['title']}")
             else:
-                # 없으면 새로 생성
                 new_quest = Quest(**q_data, is_active=True)
                 db.add(new_quest)
                 print(f"  [CREATE] {q_data['title']}")
@@ -85,8 +73,5 @@ def init_default_quests():
         db.close()
 
 if __name__ == "__main__":
-    print("=" * 60)
-    print("🚀 Syncing Default Quest Data")
-    print("=" * 60)
+    print("🚀 Initializing Quest Data...")
     init_default_quests()
-    print("=" * 60)
