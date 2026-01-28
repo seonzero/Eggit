@@ -40,13 +40,6 @@ const MainPage = () => {
     return (
         <div className="h-screen bg-gray-100 flex flex-col font-sans text-gray-900 overflow-hidden">
 
-            {/* 배율 안내 메시지 */}
-            {/* <div className="bg-blue-50 border-b border-blue-200 px-4 py-2 text-center">
-                <p className="text-sm text-blue-800">
-                    💡 <strong>최적의 사용 환경:</strong> 브라우저 배율 <strong>80-90%</strong>를 권장합니다 (Ctrl + 마우스 휠)
-                </p>
-            </div> */}
-
             {/* Main Content (No Header) */}
             <main className="flex-1 w-full p-4 overflow-hidden">
 
@@ -64,7 +57,11 @@ const MainPage = () => {
                     </div>
 
                     {/* Right Panel (25% ≈ 3/12) */}
-                    <div className="col-span-3 h-full overflow-y-auto">
+                    {/* [정합성 수정] 
+                        RightSidePanel 자체가 h-full 및 내부 스크롤을 관리하므로, 
+                        부모 컨테이너는 overflow-y-auto가 아닌 overflow-hidden이어야 합니다.
+                    */}
+                    <div className="col-span-3 h-full overflow-hidden relative z-10">
                         <RightSidePanel />
                     </div>
 
