@@ -37,12 +37,32 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-# 레포지토리별 색상 매핑
+# 레포지토리별 색상 매핑 (특정 레포 커스텀용)
 REPOSITORY_COLORS = {
     "blog-a": "#3B82F6",  # 파란색
     "blog-b": "#10B981",  # 초록색
-    "default": "#8B5CF6"  # 보라색 (기본)
 }
+
+# 자동 색상 할당을 위한 팔레트
+COLOR_PALETTE = [
+    "#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", 
+    "#EC4899", "#06B6D4", "#84CC16", "#6366F1", "#F97316"
+]
+
+def get_repo_color(repo_name: str | None) -> str:
+    if not repo_name:
+        return "#94A3B8" # Gray
+    
+    repo_lower = repo_name.lower()
+    # 1. 특정 매핑 확인
+    for key, color in REPOSITORY_COLORS.items():
+        if key in repo_lower:
+            return color
+            
+    # 2. 해시값을 기반으로 팔레트에서 선택 (일관된 색상 유지)
+    import hashlib
+    hash_val = int(hashlib.md5(repo_lower.encode()).hexdigest(), 16)
+    return COLOR_PALETTE[hash_val % len(COLOR_PALETTE)]
 
 ## ========================================================================
 # 블로그 관련 엔드포인트
@@ -272,23 +292,23 @@ async def get_blog_activity(
     ).all()
     
     activity_items = []
+    seen = set()  # (date_str, repo_name) 중복 방지용
+    
     for post in posts:
         date_str = post.created_at.strftime("%Y-%m-%d")
+        repo_name = post.repository_name or "Unknown"
         
-        # 레포지토리에 따른 색상 선택 (유연하게 처리)
-        repo_lower = (post.repository_name or "").lower()
-        
-        # 이름에 포함되어 있는지 체크 (예: "my-blog-a" 도 "blog-a" 색상 적용)
-        color = REPOSITORY_COLORS["default"]
-        for key, hex_color in REPOSITORY_COLORS.items():
-            if key != "default" and key in repo_lower:
-                color = hex_color
-                break
+        # 날짜와 레포지토리가 동일한 기록은 하나만 표시
+        if (date_str, repo_name) in seen:
+            continue
+            
+        seen.add((date_str, repo_name))
+        color = get_repo_color(repo_name)
         
         activity_items.append(ActivityItem(
             date=date_str,
             color=color,
-            repository_name=post.repository_name
+            repository_name=repo_name
         ))
     
     return activity_items

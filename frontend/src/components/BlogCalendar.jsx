@@ -15,8 +15,6 @@ const BlogCalendar = () => {
             headers: { Authorization: `Bearer ${token}` }
         })
             .then(res => {
-                // 백엔드 데이터 형식에 맞춰 변환 (date, url, color 등)
-                // 만약 백엔드에서 [{ date: '2026-01-20', post_count: 2, posts: [...] }] 형태로 온다면 이에 맞춰 매핑 필요
                 setBlogPosts(res.data);
             })
             .catch(e => {
@@ -47,12 +45,10 @@ const BlogCalendar = () => {
 
         const days = [];
 
-        // Empty cells before month starts
         for (let i = 0; i < startingDayOfWeek; i++) {
             days.push(<div key={`empty-${i}`} className="flex-1 flex items-center justify-center"></div>);
         }
 
-        // Days of the month
         for (let day = 1; day <= daysInMonth; day++) {
             const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
             const posts = getPostsForDate(dateStr);
@@ -68,7 +64,6 @@ const BlogCalendar = () => {
                         {day}
                     </span>
 
-                    {/* Blog post indicators - Enhanced Visibility */}
                     {posts.length > 0 && (
                         <div className="absolute inset-x-1.5 bottom-1 flex flex-col gap-[2px]">
                             {posts.map((post, idx) => (
@@ -82,7 +77,6 @@ const BlogCalendar = () => {
                         </div>
                     )}
 
-                    {/* Tooltip */}
                     {hoveredDate === dateStr && posts.length > 0 && (
                         <div className="absolute bottom-full mb-1.5 bg-gray-900 text-white px-3 py-1.5 rounded-lg text-[9px] whitespace-nowrap z-50 shadow-xl">
                             <div className="space-y-1">
@@ -111,6 +105,11 @@ const BlogCalendar = () => {
 
     const prevMonth = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1));
     const nextMonth = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1));
+
+    // 레포지토리 정보 추출 (달력 하단 범례용)
+    const uniqueRepos = Array.from(
+        new Map(blogPosts.map(post => [post.repository_name, post.color])).entries()
+    ).map(([name, color]) => ({ name, color }));
 
     return (
         <div className="bg-white rounded-xl border-2 border-gray-200 p-4 shadow-sm flex flex-col h-full flex-1">
@@ -146,17 +145,19 @@ const BlogCalendar = () => {
                 {renderCalendar()}
             </div>
 
-            {/* Legend */}
+            {/* Legend - Dynamic rendering */}
             <div className="mt-4 pt-3 border-t border-gray-50 flex-shrink-0">
-                <div className="flex items-center gap-4 text-[9px] text-gray-400 font-bold uppercase tracking-widest">
-                    <div className="flex items-center gap-1.5">
-                        <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-                        <span>Blog A</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                        <div className="w-2 h-2 rounded-full bg-green-500"></div>
-                        <span>Blog B</span>
-                    </div>
+                <div className="flex flex-wrap items-center gap-4 text-[9px] text-gray-400 font-bold uppercase tracking-widest">
+                    {uniqueRepos.length > 0 ? (
+                        uniqueRepos.map((repo, idx) => (
+                            <div key={idx} className="flex items-center gap-1.5">
+                                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: repo.color }}></div>
+                                <span className="text-gray-700">{repo.name || 'Unknown'}</span>
+                            </div>
+                        ))
+                    ) : (
+                        <div className="text-gray-300 italic text-[8px]">No posts recorded yet</div>
+                    )}
                 </div>
             </div>
         </div>

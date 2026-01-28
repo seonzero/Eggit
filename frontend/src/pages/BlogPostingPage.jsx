@@ -80,6 +80,7 @@ export default function BlogPostingPage() {
                     isEditMode={isEditMode}
                     setIsEditMode={setIsEditMode}
                     onGenerateContent={handleGenerateContent}
+                    onBlogPost={handleBlogPost}
                 />
             </div>
         </>

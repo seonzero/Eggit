@@ -5,13 +5,9 @@ export default function AIAssistant({
     setUserPrompt,
     isEditMode,
     setIsEditMode,
-    onGenerateContent
+    onGenerateContent,
+    onBlogPost
 }) {
-    // TODO: 백엔드 API 연동
-    // POST /ai/suggest - AI 제안 받기
-    // POST /blog/post - 블로그 포스팅
-    // PUT /blog/post/{id} - 블로그 수정
-
     return (
         <div className="w-80 bg-gray-50 p-4 flex flex-col gap-4 overflow-hidden relative">
 
@@ -71,10 +67,10 @@ export default function AIAssistant({
 
             {/* Floating Action Button */}
             <button
-                onClick={() => setIsEditMode(!isEditMode)}
+                onClick={onBlogPost}
                 className="w-full py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all shadow-lg hover:shadow-xl hover:scale-105 font-semibold text-sm"
             >
-                {isEditMode ? "수정 (Update)" : "게시 (Post)"}
+                {isEditMode ? "수정 완료 (Update)" : "블로그 게시 (Post)"}
             </button>
 
         </div>
