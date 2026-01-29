@@ -15,9 +15,10 @@ class QuestTitle(str, enum.Enum):
     DAILY_CHECKIN = "Daily Check-in"
     TECH_BLOG_CUSTOM = "Write Tech Blog or Custom"
     PROJECT_DOC = "Write Project Doc"
-    VISIT_FRIEND_BLOG = "Visit Friends' Blog"
+    VISIT_FRIEND_HOME = "Visit Friends' Homepage"
     THREE_DAY_STREAK = "3-day streak"
     COMMIT_FIVE_TIMES = "Commit 5 times"
+    GUESTBOOK_THREE_TIMES = "Write 3 Guestbooks"
 
 # 퀘스트 완료 상태
 class QuestStatus(str, enum.Enum):

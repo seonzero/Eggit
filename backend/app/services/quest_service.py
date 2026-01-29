@@ -219,3 +219,42 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
     
     db.commit()
     return {"exp_gained": quest.exp_reward, "new_level": avatar.level}
+
+def check_guestbook_quest_achievements(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
+    """
+    방명록 작성 시 실행되는 위클리 퀘스트 성취 확인 로직
+    - 이번 주 월요일 이후 작성한 방명록 개수가 3개 이상이면 보상 지급
+    """
+    quest = db.query(Quest).filter(
+        Quest.title == QuestTitle.GUESTBOOK_THREE_TIMES,
+        Quest.is_active == True
+    ).first()
+    
+    if not quest:
+        return None
+
+    now = datetime.now(timezone.utc)
+    monday = get_monday_of_week(now)
+
+    # 1. 이미 이번 주에 완료했는지 확인
+    already_done = db.query(UserQuest).filter(
+        UserQuest.user_id == user_id,
+        UserQuest.quest_id == quest.id,
+        UserQuest.status == QuestStatus.COMPLETED,
+        UserQuest.completed_at >= monday
+    ).first()
+
+    if already_done:
+        return None
+
+    # 2. 이번 주 작성한 방명록 개수 확인
+    from app.models.guestbook import Guestbook
+    count = db.query(Guestbook).filter(
+        Guestbook.author_id == user_id,
+        Guestbook.created_at >= monday
+    ).count()
+
+    if count >= 3:
+        return complete_quest_by_title(db, user_id, QuestTitle.GUESTBOOK_THREE_TIMES)
+        
+    return None

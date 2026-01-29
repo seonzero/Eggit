@@ -252,3 +252,71 @@ def cancel_friend_request(
     db.commit()
     
     return {"message": "친구 요청이 취소되었습니다."}
+
+
+# 친구 홈피 방문 및 카운팅 (POST /api/v1/friends/{friend_id}/visit)
+@router.post("/{friend_id}/visit")
+def visit_friend_home(
+    friend_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+):
+    """
+    친구 홈피 방문 기록 및 퀘스트 처리
+    - 하루 1회 유니크 방문 체크 (visitor_id, owner_id, date)
+    - 유니크 방문 시 피방문자의 total_visits 증가
+    - 방문자(로그인 유저)의 'Visit Friends' Blog' 데일리 퀘스트 완료 처리
+    """
+    from app.models.visit import UserVisit
+    from app.models.quest import QuestTitle
+    from app.services import quest_service
+    from datetime import datetime, timezone
+    
+    # 1. 대상 유저 존재 확인
+    target_user = db.query(User).filter(User.id == friend_id).first()
+    if not target_user:
+        raise HTTPException(status_code=404, detail="해당 유저를 찾을 수 없습니다.")
+    
+    if target_user.id == current_user.id:
+        raise HTTPException(status_code=400, detail="자신의 홈피 방문은 카운팅되지 않습니다.")
+
+    # 2. 오늘 이미 방문했는지 확인
+    today = datetime.now(timezone.utc).date()
+    existing_visit = db.query(UserVisit).filter(
+        UserVisit.visitor_id == current_user.id,
+        UserVisit.owner_id == friend_id,
+        UserVisit.visit_date == today
+    ).first()
+    
+    visit_result = "already_visited_today"
+    
+    if not existing_visit:
+        try:
+            # 방문 기록 저장
+            new_visit = UserVisit(
+                visitor_id=current_user.id,
+                owner_id=friend_id,
+                visit_date=today
+            )
+            db.add(new_visit)
+            
+            # 피방문자 누적 방문수 증가
+            target_user.total_visits += 1
+            db.commit()
+            visit_result = "new_visit_recorded"
+        except Exception:
+            db.rollback()
+            # 중복 제약 조건 등으로 에러 발생 시 (동시성) 이미 방문한 것으로 간주
+            visit_result = "already_visited_today"
+
+    # 3. '친구 방문' 데일리 퀘스트 완료 처리 (방문자 기준)
+    quest_reward = quest_service.complete_quest_by_title(
+        db, current_user.id, QuestTitle.VISIT_FRIEND_HOME
+    )
+    
+    return {
+        "status": "success",
+        "visit_status": visit_result,
+        "total_visits": target_user.total_visits,
+        "quest_reward": quest_reward
+    }
