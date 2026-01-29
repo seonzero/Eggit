@@ -7,6 +7,7 @@ import BlogCreationPage from './pages/BlogCreationPage';
 import BlogPostingPage from './pages/BlogPostingPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import AiDebugConsole from './pages/AiDebugConsole';
+import Guestbook from './pages/Guestbook';
 
 /**
  * 앱 루트 컴포넌트 - 라우팅 설정
@@ -24,7 +25,7 @@ function App() {
         <Route path="/test" element={<ProtectedRoute><DeveloperTest /></ProtectedRoute>} />
         <Route path="/blog/create" element={<ProtectedRoute><BlogCreationPage /></ProtectedRoute>} />
         <Route path="/blog/post" element={<ProtectedRoute><BlogPostingPage /></ProtectedRoute>} />
-
+        <Route path="/guestbook" element={<ProtectedRoute><Guestbook /></ProtectedRoute>} />
 
         {/* [추가됨] AI 데이터 입출력 테스트 및 디버깅 페이지 */}
         <Route path="/debug" element={<ProtectedRoute><AiDebugConsole /></ProtectedRoute>} />

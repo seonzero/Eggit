@@ -23,6 +23,7 @@ const ChatSidebar = ({ isOpen, onClose }) => {
     });
     const [hoveredFriend, setHoveredFriend] = useState(null);
     const messagesEndRef = useRef(null);
+    const modalRef = useRef(null);
 
     const { unreadCounts, clearUnreadCount } = useMessageStore();
 
@@ -67,6 +68,20 @@ const ChatSidebar = ({ isOpen, onClose }) => {
         window.addEventListener('openChat', handleOpenChat);
         return () => window.removeEventListener('openChat', handleOpenChat);
     }, [friendsList, clearUnreadCount]);
+
+    // Close modal when clicking outside
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (modalRef.current && !modalRef.current.contains(event.target)) {
+                setHoveredFriend(null);
+            }
+        };
+
+        if (hoveredFriend) {
+            document.addEventListener('mousedown', handleClickOutside);
+            return () => document.removeEventListener('mousedown', handleClickOutside);
+        }
+    }, [hoveredFriend]);
 
     // Presence WebSocket - Always connected when component mounts (tracks site presence, not sidebar state)
     useEffect(() => {
@@ -283,38 +298,31 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                         <div
                                             className="flex items-center gap-3 p-3 rounded-2xl border-2 border-transparent hover:border-blue-100 hover:bg-blue-50/30 transition-all cursor-pointer group relative"
                                             onClick={() => handleStartChat(friend)}
-                                            onMouseEnter={() => {
-                                                // Clear any pending timeout
-                                                if (window.hoverTimeout) {
-                                                    clearTimeout(window.hoverTimeout);
-                                                }
-                                                setHoveredFriend(friend.user_id);
-                                            }}
-                                            onMouseLeave={() => {
-                                                // Set timeout to hide modal
-                                                window.hoverTimeout = setTimeout(() => {
-                                                    setHoveredFriend(null);
-                                                }, 300);
-                                            }}
                                         >
                                             {/* Avatar */}
-                                            <div className="relative flex-shrink-0">
+                                            <div
+                                                className="relative flex-shrink-0"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setHoveredFriend(hoveredFriend === friend.user_id ? null : friend.user_id);
+                                                }}
+                                            >
                                                 <div className={`w-12 h-12 bg-gray-50 border-2 rounded-2xl overflow-hidden shadow-sm transition-all ${hoveredFriend === friend.user_id ? 'border-blue-500 ring-2 ring-blue-200' : 'border-white'
                                                     }`}>
                                                     <img src={`https://github.com/${friend.username}.png`} alt={friend.username} className="w-full h-full object-cover" onError={(e) => { e.target.src = "https://ui-avatars.com/api/?name=" + friend.username }} />
                                                 </div>
                                                 <div className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-4 border-white ${friend.is_online ? 'bg-green-500' : 'bg-gray-300'}`}></div>
 
-                                                {/* Profile Modal */}
+                                                {/* Profile Modal (Click-based) */}
                                                 {hoveredFriend === friend.user_id && (
                                                     <div
+                                                        ref={modalRef}
                                                         className="absolute left-0 top-full mt-2 bg-white border-2 border-gray-200 rounded-xl shadow-2xl p-2 z-50 min-w-[220px] animate-fade-in"
-                                                        onMouseEnter={() => setHoveredFriend(friend.user_id)}
-                                                        onMouseLeave={() => setHoveredFriend(null)}
                                                     >
                                                         <button
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
+                                                                setHoveredFriend(null);
                                                                 navigate(`/friend/${friend.user_id}`);
                                                             }}
                                                             className="w-full px-4 py-3 text-left text-sm font-bold text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-lg transition-all flex items-center gap-3 group/btn"
@@ -327,7 +335,7 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                                         <button
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                // Backend will provide blog URL via friend data
+                                                                setHoveredFriend(null);
                                                                 const blogUrl = friend.blog_url || `https://${friend.username}.github.io`;
                                                                 window.open(blogUrl, '_blank');
                                                             }}
@@ -343,15 +351,19 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                             </div>
 
                                             {/* Name & Link Icon */}
-                                            <div
-                                                className="flex-1 min-w-0"
-                                            >
+                                            <div className="flex-1 min-w-0">
                                                 <div className="flex items-center gap-2 flex-wrap">
                                                     <span className={`text-sm font-black text-gray-800 tracking-tight transition-all ${hoveredFriend === friend.user_id ? 'underline decoration-2 decoration-blue-500' : ''
                                                         }`}>
                                                         {friend.username}
                                                     </span>
-                                                    <span className="text-sm">🔗</span>
+                                                    <span
+                                                        className="inline-flex items-center justify-center w-6 h-6 text-xs cursor-pointer bg-slate-100 border-b-2 border-slate-300 rounded-lg hover:bg-slate-200 active:translate-y-0.5 active:border-b-0 transition-all shadow-sm"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setHoveredFriend(hoveredFriend === friend.user_id ? null : friend.user_id);
+                                                        }}
+                                                    >🔗</span>
                                                 </div>
                                                 <p className="text-[9px] font-bold text-gray-400 uppercase mt-0.5 tracking-tighter">{friend.is_online ? 'Active' : 'Away'}</p>
                                             </div>
