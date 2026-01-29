@@ -260,16 +260,34 @@ async def chat_endpoint(
             
             # 7. 각 사용자에게 맞는 메시지 전송
             room_id = manager.get_room_id(user_id, friend_id)
+            sent_to_ws = set() # 중복 전송 방지
+            
             for uid, ws in manager.rooms.get(room_id, []):
                 try:
                     if uid == user_id:
-                        # 보낸 사람에게는 sender="me"
                         await ws.send_text(json.dumps(message_for_sender))
                     else:
-                        # 받는 사람에게는 sender=보낸사람username
                         await ws.send_text(json.dumps(message_for_receiver))
+                    sent_to_ws.add(ws)
                 except Exception as e:
                     print(f"메시지 전송 실패 (user {uid}): {e}")
+
+            # 8. 상대방의 다른 모든 연결(Presence 등)에게도 글로벌 알림 전송 (배경 알림용)
+            if manager.is_user_online(friend_id):
+                global_notification = {
+                    "type": "new_message",
+                    "sender_id": user_id,
+                    "sender_username": sender_username,
+                    "text": data, # 원본 메시지
+                    "timestamp": datetime.now().isoformat() + "Z"
+                }
+                friend_connections = manager.user_connections.get(friend_id, set())
+                for friend_ws in friend_connections:
+                    if friend_ws not in sent_to_ws: # 이미 채팅방에서 받았으면 제외
+                        try:
+                            await friend_ws.send_text(json.dumps(global_notification))
+                        except:
+                            pass
 
     except WebSocketDisconnect:
         # 연결 끊김 처리

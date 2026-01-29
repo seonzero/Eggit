@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Bell, Settings, Send as SendIcon, LogOut, UserX, BarChart2, Globe, ArrowRight, X, Layers, BookOpen, PenTool } from 'lucide-react';
 import { Panel } from './CommonUI';
 import ChatSidebar from './ChatSidebar';
+import useMessageStore from '../store/useMessageStore';
 
 const RightSidePanel = () => {
     const navigate = useNavigate();
@@ -12,6 +13,10 @@ const RightSidePanel = () => {
     const [activeTab, setActiveTab] = useState(null); // 'alarm', 'settings', 'chat', null
     const [toast, setToast] = useState({ show: false, message: '', icon: '' });
     const [blogUrl, setBlogUrl] = useState('');
+    const { unreadCounts } = useMessageStore();
+
+    // Total unread messages
+    const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
 
     const loadData = () => {
         const token = localStorage.getItem('access_token');
@@ -62,13 +67,24 @@ const RightSidePanel = () => {
         setActiveTab(current => current === id ? null : id);
     };
 
+    // Listen for openChat events from notification clicks
+    useEffect(() => {
+        const handleOpenChat = (event) => {
+            setActiveTab('chat');
+            // ChatSidebar will handle the friendId via its own event listener
+        };
+
+        window.addEventListener('openChat', handleOpenChat);
+        return () => window.removeEventListener('openChat', handleOpenChat);
+    }, []);
+
     return (
         <div className="h-full flex flex-col space-y-3 pr-1 relative">
-            
+
             {/* 1. Dashboard Section (Tech, Posts, Visits, Guestbook) */}
             <Panel className="flex-shrink-0 bg-white p-3 border-gray-200 rounded-2xl shadow-sm">
                 <div className="grid grid-cols-2 gap-2.5">
-                    
+
                     {/* 기술 스택 */}
                     <div className="bg-gray-50 rounded-xl p-3 flex flex-col justify-between border border-gray-100 h-24">
                         <div className="flex items-center gap-1.5 mb-1">
@@ -107,7 +123,7 @@ const RightSidePanel = () => {
                     </div>
 
                     {/* 방명록 버튼 */}
-                    <button 
+                    <button
                         onClick={() => navigate('/guestbook')}
                         className="bg-indigo-600 hover:bg-indigo-700 rounded-xl p-3 flex flex-col justify-center items-center text-white transition-all shadow-md active:scale-95 h-20 group"
                     >
@@ -135,7 +151,7 @@ const RightSidePanel = () => {
                             {dailyQuests.filter(q => q.done).length} / {dailyQuests.length}
                         </span>
                     </div>
-                    
+
                     <div className="flex-1 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
                         {dailyQuests.length > 0 ? dailyQuests.map((q) => (
                             <div key={q.id} className={`p-3 rounded-xl border transition-all duration-200 group ${q.done ? 'bg-gray-50 border-gray-100 opacity-60' : 'bg-white border-gray-200 hover:border-blue-300 hover:shadow-md'}`}>
@@ -194,7 +210,7 @@ const RightSidePanel = () => {
             </Panel>
 
             {/* Sidebars and Index Bar Container */}
-            <div className={`fixed top-0 right-0 h-full flex z-[150] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${activeTab ? 'translate-x-0' : 'translate-x-[384px]'}`}>
+            <div className={`fixed top-0 right-0 h-full flex z-[1000] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${activeTab ? 'translate-x-0' : 'translate-x-[384px]'}`}>
                 {/* 1. Index Buttons */}
                 <div className="w-14 flex flex-col py-10 space-y-5 items-end flex-shrink-0">
                     {buttons.map((btn) => (
@@ -205,8 +221,13 @@ const RightSidePanel = () => {
                                 ${activeTab === btn.id ? `${btn.activeBg} text-white border-transparent z-20` : `bg-white ${btn.color} border-gray-200 hover:bg-gray-50 z-10`}
                             `}
                         >
-                            <div className={`${activeTab === btn.id ? '' : 'translate-x-[-1px]'}`}>
+                            <div className={`${activeTab === btn.id ? '' : 'translate-x-[-1px]'} relative`}>
                                 {btn.icon}
+                                {btn.id === 'chat' && totalUnread > 0 && (
+                                    <div className="absolute -top-3 -right-3 w-5 h-5 bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white animate-bounce shadow-lg">
+                                        {totalUnread > 9 ? '9+' : totalUnread}
+                                    </div>
+                                )}
                             </div>
                             {!activeTab && (
                                 <div className="absolute right-full mr-3 px-2 py-1 bg-gray-900 text-white text-[10px] font-black rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
