@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import axios from 'axios';
+import apiClient from '../utils/apiClient';
 import useUserStore from '../store/useUserStore';
 import useAuthStore from '../store/useAuthStore';
 
@@ -27,12 +27,6 @@ const MainPage = () => {
 
 
     useEffect(() => {
-        const token = useAuthStore.getState().getToken();
-        if (!token) {
-            navigate("/login", { replace: true });
-            return;
-        }
-
         // Check if returning home from location state
         if (location.state?.showLoading && !targetUsername) {
             setIsLoading(true);
@@ -44,10 +38,8 @@ const MainPage = () => {
             setIsReturningHome(false); // 가고 있을 때는 홈으로 돌아오는게 아님
         }
 
-        const headers = { Authorization: `Bearer ${token}` };
-
-        // 1. Fetch my info
-        axios.get(`${import.meta.env.VITE_API_URL}/users/me`, { headers }).then(async (res) => {
+        // 1. Fetch my info via apiClient (cookies handles auth)
+        apiClient.get('/users/me').then(async (res) => {
             const myUser = res.data;
             setUser(myUser);
 
@@ -61,11 +53,14 @@ const MainPage = () => {
                 setIsMe(true);
                 setTargetUserId(myUser.id);
                 // If coming from MY HOME button, show loading briefly
-                if (isLoading) {
-                    setTimeout(() => {
-                        setIsLoading(false);
-                        setIsReturningHome(false);
-                    }, 300);
+                const shouldShowLoading = isLoading || location.state?.showLoading;
+
+                if (shouldShowLoading) {
+                    // 데이터 로드 완료 즉시 로딩 해제
+                    setIsLoading(false);
+                    setIsReturningHome(false);
+                    // Clear location state
+                    window.history.replaceState({}, '');
                 } else {
                     setIsLoading(false);
                 }
@@ -73,34 +68,30 @@ const MainPage = () => {
                 setIsMe(false);
                 try {
                     // Fetch target user id by username
-                    const userRes = await axios.get(`${import.meta.env.VITE_API_URL}/users/by-username/${targetUsername}`, {
-                        headers: { Authorization: `Bearer ${token}` }
-                    });
+                    const userRes = await apiClient.get(`/users/by-username/${targetUsername}`);
                     const targetUser = userRes.data;
                     setTargetUserId(targetUser.id);
                     setFriendName(targetUser.username);
 
                     // Visit API
-                    axios.post(`${import.meta.env.VITE_API_URL}/friends/${targetUser.id}/visit`, {}, {
-                        headers: { Authorization: `Bearer ${token}` }
-                    }).catch(err => console.error("방문 기록 실패:", err));
+                    apiClient.post(`/friends/${targetUser.id}/visit`, {})
+                        .catch(err => console.error("방문 기록 실패:", err));
 
-                    // Show loading for at least 0.3 seconds for smooth transition
-                    setTimeout(() => {
-                        setIsLoading(false);
-                    }, 300);
+                    // 즉시 로딩 해제
+                    setIsLoading(false);
                 } catch (err) {
                     console.error("친구 정보 로드 실패:", err);
                     setIsLoading(false);
-                    // navigate("/"); // Optional: redirect if user doesn't exist
+                    // navigate("/"); 
                 }
             }
         }).catch((err) => {
             console.error("사용자 정보 로드 실패:", err);
+            // 401 등의 에러 발생 시 로그인 페이지로
             useAuthStore.getState().logout();
             navigate("/login", { replace: true });
         });
-    }, [navigate, setUser, targetUsername, location.state]);
+    }, [navigate, setUser, targetUsername]); // location.state 의존성 제거 (무한루프 방지 및 초기 로드 시만 체크)
 
     // Show loading screen
     if (isLoading) {
