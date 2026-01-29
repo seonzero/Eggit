@@ -18,13 +18,21 @@ class QuestDto(BaseModel):
     type: str  # DAILY or WEEKLY
 
 @router.get("/", response_model=List[QuestDto])
-def read_my_quests(
+def read_quests_list(
+    user_id: int = None,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_user),
 ):
     """
-    내 퀘스트 목록 및 달성 여부 조회
+    퀘스트 목록 및 달성 여부 조회 (자신 혹은 타인)
     """
+    effective_user_id = user_id if user_id else current_user.id
+    
+    # 해당 유저 존재 확인
+    target_user = db.query(User).filter(User.id == effective_user_id).first()
+    if not target_user:
+        raise HTTPException(status_code=404, detail="User not found")
+
     # 1. 모든 활성 퀘스트 조회
     active_quests = db.query(Quest).filter(Quest.is_active == True).all()
     
@@ -33,18 +41,17 @@ def read_my_quests(
     
     completed_quest_ids = [
         uq.quest_id for uq in db.query(UserQuest).filter(
-            UserQuest.user_id == current_user.id,
+            UserQuest.user_id == effective_user_id,
             UserQuest.status == QuestStatus.COMPLETED,
             func.date(UserQuest.completed_at) == today
         ).all()
     ]
     
-    # 3. 응답 구성 (Frontend 형식에 맞춤)
+    # 3. 응답 구성
     result = []
     for q in active_quests:
         is_done = q.id in completed_quest_ids
         
-        # frequency가 Enum인 경우 value를 가져오고, 아니면 문자열 그대로 사용
         freq_type = q.frequency.value if hasattr(q.frequency, 'value') else str(q.frequency)
         if "." in freq_type:
             freq_type = freq_type.split(".")[-1]

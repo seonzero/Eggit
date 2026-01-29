@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Panel } from './CommonUI';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Trash2, X } from 'lucide-react';
 import NotificationPopup from './NotificationPopup';
+import useUserStore from '../store/useUserStore';
 import TitleLogo from '../assets/images/TitleLogo.png';
 import Room1Bg from '../assets/images/Room1.png';
 
@@ -25,50 +26,93 @@ const avatarQuotes = [
     "커밋 한 번에 행복 한 번! 😊"
 ];
 
-const MainCenterPanel = () => {
+const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
+    const { user: currentUser } = useUserStore();
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [chatLogs, setChatLogs] = useState([]);
     const [chatMinimized, setChatMinimized] = useState(false);
     const [currentQuote, setCurrentQuote] = useState("");
-    const [needsTest, setNeedsTest] = useState(false); // Track if user needs to complete test
+    const [needsTest, setNeedsTest] = useState(false);
     const [notification, setNotification] = useState({ show: false, message: '', type: 'info' });
+    const [guestbookText, setGuestbookText] = useState("");
 
-    useEffect(() => {
+    const loadAvatar = () => {
         const token = localStorage.getItem('access_token');
         if (!token) return;
 
-        axios.get(`${import.meta.env.VITE_API_URL}/avatar/me`, {
+        const url = isMe
+            ? `${import.meta.env.VITE_API_URL}/avatar/me`
+            : `${import.meta.env.VITE_API_URL}/avatar/user/${targetUserId}`;
+
+        axios.get(url, {
             headers: { Authorization: `Bearer ${token}` }
         })
             .then(res => {
                 setAvatarData(res.data);
-                // Check if user is in EGG stage - use case insensitive check and fallback
                 const stage = res.data.growth_stage?.toUpperCase();
-                if (stage === 'EGG' || res.data.level === 1) {
+                if (isMe && (stage === 'EGG' || res.data.level === 1)) {
                     setNeedsTest(true);
                 }
                 setLoading(false);
             })
             .catch(err => {
                 console.error('Avatar API Error:', err);
-                setAvatarData({ growth_stage: 'EGG', level: 1, exp: 0, max_exp: 10 });
-                setNeedsTest(true);
+                if (isMe) {
+                    setAvatarData({ growth_stage: 'EGG', level: 1, exp: 0, max_exp: 10 });
+                    setNeedsTest(true);
+                }
                 setLoading(false);
             });
+    };
 
-        // Initialize chat with a greeting
-        setChatLogs([{
-            id: 'greeting',
-            type: 'greeting',
-            text: '안녕! 오늘도 힘내서 코딩하자! 💪',
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        }]);
-    }, []);
+    const loadGuestbookLogs = async () => {
+        if (isMe || !targetUserId) return;
+        try {
+            const token = localStorage.getItem('access_token');
+            const res = await axios.get(`${import.meta.env.VITE_API_URL}/guestbook/${targetUserId}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
 
-    // Set a random quote and sync with logger
+            // Convert guestbook entries to log format
+            const logs = res.data.map(msg => ({
+                id: `guest-${msg.id}`,
+                dbId: msg.id,
+                type: 'guestbook',
+                authorId: msg.author_id,
+                text: `${msg.author_name}: ${msg.content}`,
+                timestamp: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                rawTimestamp: new Date(msg.created_at).getTime()
+            }));
+
+            setChatLogs(logs.sort((a, b) => a.rawTimestamp - b.rawTimestamp).slice(-50));
+        } catch (err) {
+            console.error("방명록 로드 실패:", err);
+        }
+    };
+
     useEffect(() => {
+        loadAvatar();
+
+        if (isMe) {
+            setChatLogs([{
+                id: 'greeting',
+                type: 'greeting',
+                text: '안녕! 오늘도 힘내서 코딩하자! 💪',
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            }]);
+        } else {
+            loadGuestbookLogs();
+        }
+    }, [isMe, targetUserId]);
+
+    useEffect(() => {
+        if (!isMe) {
+            setCurrentQuote("");
+            return;
+        }
+
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
         setCurrentQuote(randomQuote);
 
@@ -79,7 +123,47 @@ const MainCenterPanel = () => {
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         };
         setChatLogs(prev => [...prev.slice(-19), newLog]);
-    }, []);
+    }, [isMe]);
+
+    const handleWriteGuestbook = async (e) => {
+        e.preventDefault();
+        const tid = targetUserId;
+        if (!guestbookText.trim() || !tid) return;
+
+        try {
+            const token = localStorage.getItem('access_token');
+            const payload = {
+                owner_id: parseInt(tid),
+                content: guestbookText
+            };
+
+            await axios.post(`${import.meta.env.VITE_API_URL}/guestbook`, payload, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+
+            showNotification("방명록을 남겼습니다! ✨", "success");
+            setGuestbookText("");
+            loadGuestbookLogs();
+        } catch (err) {
+            console.error("방명록 작성 실패:", err);
+            showNotification(`작성 실패: ${err.response?.data?.detail || "오류 발생"}`, "error");
+        }
+    };
+
+    const handleDeleteGuestbook = async (dbId) => {
+        if (!window.confirm("방명록을 삭제하시겠습니까?")) return;
+        try {
+            const token = localStorage.getItem('access_token');
+            await axios.delete(`${import.meta.env.VITE_API_URL}/guestbook/${dbId}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            showNotification("방명록이 삭제되었습니다.", "info");
+            loadGuestbookLogs();
+        } catch (err) {
+            console.error("방명록 삭제 실패:", err);
+            showNotification("삭제 실패했습니다.", "error");
+        }
+    };
 
     const getAvatarSrc = (data) => {
         if (!data) return null;
@@ -112,29 +196,20 @@ const MainCenterPanel = () => {
                 onClose={() => setNotification({ show: false, message: '', type: 'info' })}
             />
             <div className="flex flex-col h-full relative">
-                {/* Nest (둥지) Area */}
                 <div className="h-full relative overflow-hidden">
-                    {/* Room1 Background Image */}
                     <div
                         className="absolute inset-0 bg-cover bg-center bg-no-repeat"
                         style={{ backgroundImage: `url(${Room1Bg})` }}
                     ></div>
-
-                    {/* Dot Pattern Overlay */}
                     <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
-
-                    {/* Top Logo */}
                     <div className="absolute top-2 left-1/2 -translate-x-1/2 z-0 pointer-events-none">
                         <img src={TitleLogo} alt="Eggit Logo" className="w-48 h-auto drop-shadow-md opacity-80" />
                     </div>
                 </div>
 
-                {/* Avatar & Bubble & Gift Section */}
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-24" style={{ zIndex: 5 }}>
                     <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
-
-                        {/* Avatar Bubble (Speech style, synchronized with logger) - Hidden if user needs test */}
-                        {currentQuote && !needsTest && (
+                        {currentQuote && !needsTest && isMe && (
                             <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
                                 <div className="bg-white/70 backdrop-blur-md border-2 border-gray-800 px-6 py-2.5 rounded-2xl shadow-xl max-w-[300px] text-center">
                                     <p className="text-gray-900 font-bold text-sm" style={{ fontFamily: 'RoundedFixedsys' }}>{currentQuote}</p>
@@ -143,17 +218,15 @@ const MainCenterPanel = () => {
                             </div>
                         )}
 
-                        {/* Avatar (Reverted size) */}
                         <div className="relative w-60 h-60 flex items-center justify-center transition-transform duration-500 hover:scale-105 z-20">
                             {avatarSrc ? (
-                                <img src={avatarSrc} alt="My Avatar" className="h-full w-full object-contain drop-shadow-2xl animate-float" />
+                                <img src={avatarSrc} alt="Avatar" className="h-full w-full object-contain drop-shadow-2xl animate-float" />
                             ) : (
                                 <span className="text-7xl">🥚</span>
                             )}
                         </div>
 
-                        {/* Interactive Speech Bubble for Egg Users Who Need Test */}
-                        {needsTest && (
+                        {needsTest && isMe && (
                             <button
                                 onClick={() => navigate('/test')}
                                 className="absolute bottom-[65%] left-1/2 -translate-x-1/2 z-50 group pointer-events-auto"
@@ -165,27 +238,25 @@ const MainCenterPanel = () => {
                                     <p className="text-amber-600 font-black text-sm flex items-center justify-center gap-2">
                                         깨우러 가볼까요? <ArrowRight size={18} className="animate-bounce-x" />
                                     </p>
-                                    {/* Arrow for the bubble */}
                                     <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-5 h-5 bg-gradient-to-br from-amber-50 to-orange-50 border-r-3 border-b-3 border-amber-400 rotate-45"></div>
                                 </div>
                             </button>
                         )}
 
-                        {/* Gift Box Button - Positioned exactly above the maximized logger (h-[35%] + margin) */}
-                        <button
-                            onClick={() => showNotification("🎉 선물이 도착했습니다! (기능 준비 중)", "success")}
-                            className="absolute right-8 bottom-[36%] w-14 h-14 bg-white border-4 border-yellow-400 rounded-2xl shadow-xl flex items-center justify-center text-3xl cursor-pointer hover:scale-110 active:scale-90 transition-transform z-30"
-                            title="둥지 선물함"
-                        >
-                            🎁
-                        </button>
+                        {isMe && (
+                            <button
+                                onClick={() => showNotification("🎉 선물이 도착했습니다! (기능 준비 중)", "success")}
+                                className="absolute right-8 bottom-[36%] w-14 h-14 bg-white border-4 border-yellow-400 rounded-2xl shadow-xl flex items-center justify-center text-3xl cursor-pointer hover:scale-110 active:scale-90 transition-transform z-30"
+                                title="둥지 선물함"
+                            >
+                                🎁
+                            </button>
+                        )}
                     </div>
                 </div>
 
-                {/* NEST_LOGGER (MapleStory style) - Cleaned Header */}
                 <div className={`absolute bottom-4 left-4 right-4 transition-all duration-300 ${chatMinimized ? 'h-12' : 'h-[35%]'}`} style={{ zIndex: 10 }}>
                     <div className="h-full bg-black/70 backdrop-blur-md rounded-2xl border-2 border-white/20 shadow-2xl flex flex-col overflow-hidden relative">
-                        {/* Toggle Button Only */}
                         <button
                             onClick={() => setChatMinimized(!chatMinimized)}
                             className="absolute top-2 right-2 p-1.5 hover:bg-white/10 rounded-lg transition-colors z-20 bg-black/40 border border-white/10"
@@ -197,21 +268,58 @@ const MainCenterPanel = () => {
 
                         <div className={`flex-1 overflow-y-auto px-5 py-4 space-y-2 ${chatMinimized ? 'hidden' : ''}`}>
                             {chatLogs.map((log) => (
-                                <div key={log.id} className="flex items-start gap-2 animate-slide-in">
-                                    <span className={`text-[10px] font-black ${log.type === 'complete' ? 'text-green-400' :
-                                        log.type === 'greeting' ? 'text-blue-400' :
-                                            log.type === 'quote' ? 'text-yellow-300' : 'text-orange-400'
-                                        } flex-shrink-0`}>[{log.timestamp}]</span>
-                                    <span className={`text-sm font-bold leading-relaxed ${log.type === 'quote' ? 'text-yellow-50' : 'text-white'}`}>
-                                        {log.text}
-                                    </span>
+                                <div key={log.id} className="flex items-center justify-between group/log animate-slide-in">
+                                    <div className="flex items-start gap-2 min-w-0">
+                                        <span className={`text-[10px] font-black ${log.type === 'complete' ? 'text-green-400' :
+                                            log.type === 'greeting' ? 'text-blue-400' :
+                                                log.type === 'quote' ? 'text-yellow-300' :
+                                                    log.type === 'guestbook' ? 'text-pink-400' : 'text-orange-400'
+                                            } flex-shrink-0`}>[{log.timestamp}]</span>
+                                        <span className={`text-sm font-bold leading-relaxed truncate ${log.type === 'quote' ? 'text-yellow-50' : 'text-white'}`}>
+                                            {log.text}
+                                        </span>
+                                    </div>
+                                    {log.type === 'guestbook' && (isMe || log.authorId === currentUser?.id) && (
+                                        <button
+                                            onClick={() => handleDeleteGuestbook(log.dbId)}
+                                            className="opacity-0 group-hover/log:opacity-100 p-1 hover:bg-white/10 rounded transition-all text-red-400 flex-shrink-0"
+                                            title="삭제"
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                    )}
                                 </div>
                             ))}
                         </div>
+
+                        {!isMe && !chatMinimized && (
+                            <form onSubmit={handleWriteGuestbook} className="px-5 py-3 bg-white/5 border-t border-white/10 flex gap-2">
+                                <input
+                                    type="text"
+                                    value={guestbookText}
+                                    onChange={(e) => setGuestbookText(e.target.value)}
+                                    placeholder="친구에게 방명록을 남겨보세요..."
+                                    className="flex-1 bg-transparent border-none outline-none text-white text-sm font-bold placeholder:text-gray-500"
+                                />
+                                <button type="submit" className="text-blue-400 font-black text-xs uppercase hover:text-blue-300 transition-colors">Write</button>
+                            </form>
+                        )}
+
                         {chatMinimized && chatLogs.length > 0 && (
                             <div className="flex-1 px-5 py-2 flex items-center gap-3">
-                                <span className="text-[10px] text-blue-400 font-black">[{chatLogs[chatLogs.length - 1].timestamp}]</span>
-                                <span className="text-sm text-white font-bold truncate pr-8">{chatLogs[chatLogs.length - 1].text}</span>
+                                {(() => {
+                                    const logs = [...chatLogs].reverse();
+                                    const displayLog = !isMe
+                                        ? (logs.find(l => l.type === 'guestbook') || logs[0])
+                                        : logs[0];
+
+                                    return (
+                                        <>
+                                            <span className="text-[10px] text-blue-400 font-black">[{displayLog.timestamp}]</span>
+                                            <span className="text-sm text-white font-bold truncate pr-8">{displayLog.text}</span>
+                                        </>
+                                    );
+                                })()}
                             </div>
                         )}
                     </div>

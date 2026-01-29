@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { PlusSquare, PenTool, ExternalLink } from 'lucide-react';
+import { PlusSquare, PenTool, ExternalLink, Home } from 'lucide-react';
 import useUserStore from '../store/useUserStore';
 import { Panel, ActionButton } from './CommonUI';
 import BlogCalendar from './BlogCalendar';
@@ -36,9 +36,10 @@ const getAnimalNameWithPrefix = (matchType, growthStage) => {
     }
 };
 
-const LeftSidePanel = () => {
+const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
-    const { user } = useUserStore();
+    const { user: currentUser } = useUserStore();
+    const [targetUser, setTargetUser] = useState(null);
     const [hasBlog, setHasBlog] = useState(false);
     const [avatarData, setAvatarData] = useState(null);
 
@@ -70,20 +71,41 @@ const LeftSidePanel = () => {
         const token = localStorage.getItem('access_token');
         if (!token) return;
 
-        axios.get(`${import.meta.env.VITE_API_URL}/blog/check`, {
+        const effectiveUserId = isMe ? null : targetUserId;
+        const checkUrl = effectiveUserId
+            ? `${import.meta.env.VITE_API_URL}/blog/check?user_id=${effectiveUserId}`
+            : `${import.meta.env.VITE_API_URL}/blog/check`;
+
+        const avatarUrl = effectiveUserId
+            ? `${import.meta.env.VITE_API_URL}/avatar/user/${effectiveUserId}`
+            : `${import.meta.env.VITE_API_URL}/avatar/me`;
+
+        const userUrl = effectiveUserId
+            ? `${import.meta.env.VITE_API_URL}/users/${effectiveUserId}`
+            : `${import.meta.env.VITE_API_URL}/users/me`;
+
+        axios.get(checkUrl, {
             headers: { Authorization: `Bearer ${token}` }
         }).then(res => setHasBlog(res.data.exists)).catch(e => setHasBlog(false));
 
-        axios.get(`${import.meta.env.VITE_API_URL}/avatar/me`, {
+        axios.get(avatarUrl, {
             headers: { Authorization: `Bearer ${token}` }
         }).then(res => setAvatarData(res.data)).catch(e => console.error(e));
+
+        if (!isMe) {
+            axios.get(userUrl, {
+                headers: { Authorization: `Bearer ${token}` }
+            }).then(res => setTargetUser(res.data)).catch(e => console.error(e));
+        } else {
+            setTargetUser(currentUser);
+        }
     };
 
     useEffect(() => {
         loadData();
         const interval = setInterval(loadData, 10000);
         return () => clearInterval(interval);
-    }, []);
+    }, [isMe, targetUserId, currentUser]);
 
     const avatarImageSrc = getAvatarImageSrc(avatarData);
     const avatarName = avatarData ? getAnimalNameWithPrefix(avatarData.match_type, avatarData.growth_stage) : '알';
@@ -103,7 +125,7 @@ const LeftSidePanel = () => {
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2 overflow-hidden mb-1">
                             <span className="font-bold text-gray-800 truncate text-base">
-                                {user?.username || 'Guest'}
+                                {targetUser?.username || 'Guest'}
                             </span>
                             <div className="px-2 py-0.5 bg-blue-50 text-blue-600 text-[10px] font-bold rounded-full border border-blue-100 whitespace-nowrap">
                                 Lv.{avatarData?.level || 1}
@@ -126,31 +148,45 @@ const LeftSidePanel = () => {
                 </div>
 
 
-                <div className="grid grid-cols-2 gap-2 mb-2">
-                    <ActionButton icon={PlusSquare} label="생성" onClick={() => navigate('/blog/create')} />
-                    <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => navigate('/blog/post')} />
-                </div>
+                {!isMe && (
+                    <div className="mb-4">
+                        <button
+                            onClick={() => navigate('/')}
+                            className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black transition-all shadow-lg active:scale-95 flex items-center justify-center gap-3 group"
+                        >
+                            <Home size={20} className="group-hover:scale-110 transition-transform" />
+                            <span className="text-sm uppercase tracking-wider">My Home</span>
+                        </button>
+                    </div>
+                )}
+
+                {isMe && (
+                    <div className="grid grid-cols-2 gap-2 mb-2">
+                        <ActionButton icon={PlusSquare} label="생성" onClick={() => navigate('/blog/create')} />
+                        <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => navigate('/blog/post')} />
+                    </div>
+                )}
 
 
                 <div className="input-panel-icon">
-                <button
-                    onClick={() => user?.username && window.open(`https://${user.username}.github.io`, '_blank')}
-                    disabled={!hasBlog}
-                    className={`w-full py-4 rounded-lg border-2 text-base font-bold transition-colors flex items-center justify-center gap-2
+                    <button
+                        onClick={() => targetUser?.username && window.open(`https://${targetUser.username}.github.io`, '_blank')}
+                        disabled={!hasBlog}
+                        className={`w-full py-4 rounded-lg border-2 text-base font-bold transition-colors flex items-center justify-center gap-2
                         ${hasBlog
-                            ? 'bg-gray-50 hover:bg-gray-100 border-gray-300 text-gray-700 hover:border-gray-400 cursor-pointer'
-                            : 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-70'
-                        }`}
-                >
-                    <span>내 블로그</span>
-                    <ExternalLink size={20} />
-                </button>
+                                ? 'bg-gray-50 hover:bg-gray-100 border-gray-300 text-gray-700 hover:border-gray-400 cursor-pointer'
+                                : 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-70'
+                            }`}
+                    >
+                        <span>{isMe ? '내 블로그' : '친구 블로그'}</span>
+                        <ExternalLink size={20} />
+                    </button>
                 </div>
             </Panel>
 
             {/* Calendar Section - Full Height */}
             <div className="flex-1 flex flex-col">
-                <BlogCalendar />
+                <BlogCalendar userId={isMe ? null : targetUserId} />
             </div>
         </div>
     );

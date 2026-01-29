@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from datetime import datetime
 from typing import Optional
 
@@ -11,9 +11,8 @@ class GuestbookCreate(GuestbookBase):
 class GuestbookResponse(GuestbookBase):
     id: int
     owner_id: int
-    author_id: Optional[int]
-    author_name: Optional[str]
+    author_id: Optional[int] = None
+    author_name: Optional[str] = None
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

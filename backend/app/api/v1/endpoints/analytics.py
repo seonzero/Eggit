@@ -22,15 +22,22 @@ def get_monday_of_week(date: datetime) -> datetime:
 
 @router.get("/", response_model=WeeklyAnalytics)
 async def get_analytics(
+    user_id: int = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
-    대시보드용 통계 데이터 조회 (GitHub API 연동 예정)
+    대시보드용 통계 데이터 조회
     """
+    target_user = current_user
+    if user_id:
+        target_user = db.query(User).filter(User.id == user_id).first()
+        if not target_user:
+            return WeeklyAnalytics(weekly_posts=0, weekly_commits=0, weekly_visitors=0)
+
     # TODO: GitHub API를 사용하여 이번 주 포스팅/커밋 수 조회
     return WeeklyAnalytics(
         weekly_posts=0,
         weekly_commits=0,
-        weekly_visitors=0
+        weekly_visitors=target_user.total_visits # 우선 total_visits를 보여줌
     )

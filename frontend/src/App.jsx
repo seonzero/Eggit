@@ -22,6 +22,7 @@ function App() {
 
         {/* 보호된 라우트 */}
         <Route path="/" element={<ProtectedRoute><MainPage /></ProtectedRoute>} />
+        <Route path="/friend/:username" element={<ProtectedRoute><MainPage /></ProtectedRoute>} />
         <Route path="/test" element={<ProtectedRoute><DeveloperTest /></ProtectedRoute>} />
         <Route path="/blog/create" element={<ProtectedRoute><BlogCreationPage /></ProtectedRoute>} />
         <Route path="/blog/post" element={<ProtectedRoute><BlogPostingPage /></ProtectedRoute>} />

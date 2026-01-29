@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { X, Search, MessageSquare, ArrowLeft, Home, ExternalLink, Send } from 'lucide-react';
 import axios from 'axios';
 import NotificationPopup from './NotificationPopup';
 import useMessageStore from '../store/useMessageStore';
 
 const ChatSidebar = ({ isOpen, onClose }) => {
+    const navigate = useNavigate();
     const [activeChat, setActiveChat] = useState(null);
     const [friendsList, setFriendsList] = useState([]);
     const [pendingRequests, setPendingRequests] = useState([]);
@@ -255,7 +257,21 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                     </div>
                     <div className="flex items-center gap-1">
                         {activeChat && (
-                            <button onClick={() => setActiveChat(null)} className="p-2 text-gray-500 hover:bg-white rounded-xl transition-all"><ArrowLeft size={20} /></button>
+                            <>
+                                <button
+                                    onClick={() => {
+                                        onClose();
+                                        navigate(`/friend/${activeChat.username}`);
+                                    }}
+                                    className="p-2 text-blue-500 hover:bg-white rounded-xl transition-all"
+                                    title="친구 홈 가기"
+                                >
+                                    <Home size={20} />
+                                </button>
+                                <button onClick={() => setActiveChat(null)} className="p-2 text-gray-500 hover:bg-white rounded-xl transition-all">
+                                    <ArrowLeft size={20} />
+                                </button>
+                            </>
                         )}
                         <button onClick={onClose} className="p-2 text-gray-500 hover:bg-white rounded-xl transition-all"><X size={20} /></button>
                     </div>
@@ -323,7 +339,8 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
                                                                 setHoveredFriend(null);
-                                                                navigate(`/friend/${friend.user_id}`);
+                                                                onClose();
+                                                                navigate(`/friend/${friend.username}`);
                                                             }}
                                                             className="w-full px-4 py-3 text-left text-sm font-bold text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-lg transition-all flex items-center gap-3 group/btn"
                                                         >

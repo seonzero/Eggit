@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Send, Trash2, User, Clock } from 'lucide-react';
+import { ArrowLeft, Send, User, Clock, Trash2 } from 'lucide-react';
+import axios from 'axios';
 import { Panel } from '../components/CommonUI';
+import useUserStore from '../store/useUserStore';
 
 /**
  * Guestbook Page
@@ -9,26 +11,67 @@ import { Panel } from '../components/CommonUI';
  */
 const Guestbook = () => {
     const navigate = useNavigate();
-    const [messages, setMessages] = useState([
-        { id: 1, author: "EggMaster", content: "멋진 아바타네요! 응원합니다!", timestamp: "2026-01-28 14:20" },
-        { id: 2, author: "CodeKing", content: "오늘의 커밋도 화이팅입니다! 🚀", timestamp: "2026-01-29 09:15" },
-        { id: 3, author: "Githuber", content: "방명록 흔들고 갑니다~ 총총", timestamp: "2026-01-29 11:45" },
-    ]);
+    const { user } = useUserStore();
+    const [messages, setMessages] = useState([]);
     const [newMessage, setNewMessage] = useState("");
+    const [loading, setLoading] = useState(true);
 
-    const handleSendMessage = (e) => {
+    const API_URL = import.meta.env.VITE_API_URL;
+
+    const fetchMessages = async () => {
+        if (!user?.id) return;
+        try {
+            const token = localStorage.getItem('access_token');
+            // 본인 방명록 조회
+            const res = await axios.get(`${API_URL}/guestbook/${user.id}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            setMessages(res.data);
+        } catch (err) {
+            console.error("방명록 로딩 실패:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (user) {
+            fetchMessages();
+        }
+    }, [user]);
+
+    const handleSendMessage = async (e) => {
         e.preventDefault();
-        if (!newMessage.trim()) return;
+        if (!newMessage.trim() || !user) return;
 
-        const message = {
-            id: Date.now(),
-            author: "나", // 실제 로그인한 유저로 변경 필요
-            content: newMessage,
-            timestamp: new Date().toLocaleString(),
-        };
+        try {
+            const token = localStorage.getItem('access_token');
+            await axios.post(`${API_URL}/guestbook`, {
+                owner_id: user.id,
+                content: newMessage
+            }, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            setNewMessage("");
+            fetchMessages();
+        } catch (err) {
+            console.error("방명록 작성 실패:", err);
+            alert("방명록 작성에 실패했습니다.");
+        }
+    };
 
-        setMessages([message, ...messages]);
-        setNewMessage("");
+    const handleDeleteMessage = async (id) => {
+        if (!window.confirm("방명록을 삭제하시겠습니까?")) return;
+        try {
+            const token = localStorage.getItem('access_token');
+            await axios.delete(`${API_URL}/guestbook/${id}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            fetchMessages();
+        } catch (err) {
+            console.error("방명록 삭제 실패:", err);
+            alert("방명록 삭제에 실패했습니다.");
+        }
     };
 
     return (
@@ -45,7 +88,7 @@ const Guestbook = () => {
                         <span className="font-bold text-gray-700">돌아가기</span>
                     </button>
                     <h1 className="text-3xl font-black text-gray-800 tracking-tight">방명록</h1>
-                    <div className="w-24"></div> {/* Balance spacer */}
+                    <div className="w-24"></div>
                 </div>
 
                 {/* Input Area */}
@@ -81,38 +124,51 @@ const Guestbook = () => {
                         모든 메시지 ({messages.length})
                     </h2>
 
-                    {messages.map((msg) => (
-                        <div
-                            key={msg.id}
-                            className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm hover:shadow-md transition-all group relative overflow-hidden"
-                        >
-                            {/* Decorative line */}
-                            <div className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity"></div>
-
-                            <div className="flex items-start gap-4">
-                                <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center flex-shrink-0 text-indigo-500 shadow-inner">
-                                    <User size={24} />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between mb-2">
-                                        <span className="font-extrabold text-gray-800 text-lg tracking-tight">
-                                            {msg.author}
-                                        </span>
-                                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-gray-400 bg-gray-50 px-3 py-1 rounded-full">
-                                            <Clock size={12} />
-                                            {msg.timestamp}
-                                        </div>
+                    {loading ? (
+                        <div className="text-center py-10 text-gray-400 font-bold tracking-widest animate-pulse">
+                            메시지를 불러오는 중...
+                        </div>
+                    ) : (
+                        messages.map((msg) => (
+                            <div
+                                key={msg.id}
+                                className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm hover:shadow-md transition-all group relative overflow-hidden"
+                            >
+                                <div className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                                <div className="flex items-start gap-4">
+                                    <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center flex-shrink-0 text-indigo-500 shadow-inner">
+                                        <User size={24} />
                                     </div>
-                                    <p className="text-gray-600 font-bold leading-relaxed break-words">
-                                        {msg.content}
-                                    </p>
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-center justify-between mb-2">
+                                            <div className="flex items-center gap-3">
+                                                <span className="font-extrabold text-gray-800 text-lg tracking-tight">
+                                                    {msg.author_name}
+                                                </span>
+                                                <button
+                                                    onClick={() => handleDeleteMessage(msg.id)}
+                                                    className="opacity-0 group-hover:opacity-100 p-1.5 text-red-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
+                                                    title="삭제"
+                                                >
+                                                    <Trash2 size={16} />
+                                                </button>
+                                            </div>
+                                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-gray-400 bg-gray-50 px-3 py-1 rounded-full">
+                                                <Clock size={12} />
+                                                {new Date(msg.created_at).toLocaleString()}
+                                            </div>
+                                        </div>
+                                        <p className="text-gray-600 font-bold leading-relaxed break-words">
+                                            {msg.content}
+                                        </p>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    ))}
+                        ))
+                    )}
                 </div>
 
-                {messages.length === 0 && (
+                {!loading && messages.length === 0 && (
                     <div className="py-20 text-center space-y-4 opacity-30">
                         <div className="text-6xl text-gray-400">📝</div>
                         <p className="font-black text-xl text-gray-500">아직 메시지가 없어요. 첫 인사를 남겨보세요!</p>
