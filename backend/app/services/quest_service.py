@@ -89,9 +89,9 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
         return None
     
     old_level = avatar.level
-    avatar_service.add_experience(db, avatar, daily_quest.exp_reward)
+    # avatar_service.add_experience(db, avatar, daily_quest.exp_reward) # 수동 수령으로 변경
     
-    # 3. 출석 기록 데이터베이스 업데이트
+    # 3. 출석 기록 데이터베이스 업데이트 (COMPLETED로 설정, 경험치는 지급하지 않음)
     if existing_quest:
         existing_quest.status = QuestStatus.COMPLETED
         existing_quest.completed_at = now
@@ -105,18 +105,18 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
         db.add(new_user_quest)
     
     db.commit()
-    db.refresh(avatar)
+    # db.refresh(avatar) # 아바타 변경 없으므로 일단 제외
     
-    # 4. 연쇄 퀘스트 확인 (위클리 연속 출석 등)
+    # 4. 연쇄 퀘스트 확인
     streak_reward = check_weekly_streak_achievements(db, user_id)
     
-    message = f"출석 완료! +{daily_quest.exp_reward} EXP 획득"
+    message = "출석 퀘스트 달성! 버튼을 눌러 보상을 받으세요."
     if streak_reward and not streak_reward.get("already_completed"):
-        message += f" | {streak_reward['quest_title']} 달성! +{streak_reward['exp_gained']} EXP 추가 획득"
+        message += f" | {streak_reward['quest_title']}도 달성되었습니다!"
  
     return {
         "already_completed": False,
-        "exp_gained": daily_quest.exp_reward,
+        "exp_gained": 0,
         "streak_reward": streak_reward,
         "old_level": old_level,
         "new_level": avatar.level,
@@ -159,13 +159,7 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
             if current_year == last_year and current_week == last_week:
                 return {"already_completed": True, "message": "이번 주에 이미 완료한 위클리 퀘스트입니다."}
 
-    from app.crud import crud_avatar
-    avatar = crud_avatar.get_avatar_by_user_id(db, user_id)
-    if not avatar:
-        return None
-        
-    avatar_service.add_experience(db, avatar, quest.exp_reward)
-    
+    # 보상 지급을 하지 않고 상태만 COMPLETED로 변경
     if existing_quest:
         existing_quest.completed_at = datetime.now(timezone.utc)
         existing_quest.status = QuestStatus.COMPLETED
@@ -181,8 +175,46 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
     db.commit()
     return {
         "quest_title": quest.title,
-        "exp_gained": quest.exp_reward, 
-        "new_level": avatar.level
+        "status": QuestStatus.COMPLETED
+    }
+
+def claim_quest_reward(db: Session, user_id: int, quest_id: int) -> Dict[str, Any]:
+    """
+    사용자가 직접 버튼을 눌러 보상을 수령함
+    - 상태가 COMPLETED인 것만 가능
+    - 수령 후 상태를 CLAIMED로 변경 및 경험치 지급
+    """
+    user_quest = db.query(UserQuest).filter(
+        UserQuest.user_id == user_id,
+        UserQuest.quest_id == quest_id,
+        UserQuest.status == QuestStatus.COMPLETED
+    ).first()
+
+    if not user_quest:
+        return {"success": False, "message": "수령할 수 있는 보상이 없거나 이미 수령했습니다."}
+
+    from app.crud import crud_avatar
+    avatar = crud_avatar.get_avatar_by_user_id(db, user_id)
+    if not avatar:
+        return {"success": False, "message": "아바타를 찾을 수 없습니다."}
+
+    quest = db.query(Quest).filter(Quest.id == quest_id).first()
+    if not quest:
+        return {"success": False, "message": "퀘스트 정보를 찾을 수 없습니다."}
+
+    old_level = avatar.level
+    avatar_service.add_experience(db, avatar, quest.exp_reward)
+    
+    user_quest.status = QuestStatus.CLAIMED
+    db.commit()
+    db.refresh(avatar)
+
+    return {
+        "success": True,
+        "exp_gained": quest.exp_reward,
+        "old_level": old_level,
+        "new_level": avatar.level,
+        "status": QuestStatus.CLAIMED
     }
 
 def check_guestbook_quest_achievements(db: Session, user_id: int) -> Optional[Dict[str, Any]]:

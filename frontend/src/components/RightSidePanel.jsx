@@ -76,6 +76,41 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         showToast('대표 블로그가 설정되었습니다!', '✅');
     };
 
+    /**
+     * [퀘스트 수동 보상 수령]
+     * '달성(COMPLETED)' 상태인 퀘스트를 클릭했을 때 호출됩니다.
+     * 백엔드 API를 호출하여 경험치를 지급받고, 로컬 상태를 갱신합니다.
+     */
+    const handleClaimReward = async (questId) => {
+        if (!isMe) return; // 본인 계정에서만 수령 가능
+
+        try {
+            const res = await api.post(`/quests/claim/${questId}`);
+            if (res.data.success) {
+                showToast(`보상 수령 완료! +${res.data.exp_gained} XP`, '✨');
+
+                // 1. 퀘스트 목록 로컬 상태 즉시 갱신
+                setQuests(prev => prev.map(q =>
+                    q.id === questId ? { ...q, status: 'CLAIMED' } : q
+                ));
+
+                // 2. 다른 컴포넌트(LeftSidePanel 등)에 아바타 정보가 갱신되었음을 알림
+                window.dispatchEvent(new Event('avatarUpdated'));
+            }
+        } catch (err) {
+            console.error("보상 수령 실패:", err);
+            showToast('보상 수령에 실패했습니다.', '❌');
+        }
+    };
+
+    // 퀘스트 상태값 상수화 (가독성 향상)
+    const STATUS = {
+        NOT_STARTED: 'NOT_STARTED',
+        IN_PROGRESS: 'IN_PROGRESS',
+        COMPLETED: 'COMPLETED', // 조건 달성 (보상 수령 대기)
+        CLAIMED: 'CLAIMED'      // 보상 수령 완료 (체크 표시)
+    };
+
     const dailyQuests = quests.filter(q => q.type !== 'WEEKLY');
     const weeklyQuests = quests.filter(q => q.type === 'WEEKLY');
 
@@ -165,69 +200,123 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                             <span className="text-xs font-black text-gray-800 uppercase tracking-wider">일일 퀘스트</span>
                         </div>
                         <span className="text-[10px] font-bold text-blue-500 bg-blue-50 px-2 py-0.5 rounded-full">
-                            {dailyQuests.filter(q => q.done).length} / {dailyQuests.length}
+                            {dailyQuests.filter(q => q.status === STATUS.CLAIMED).length} / {dailyQuests.length}
                         </span>
                     </div>
 
-                    <div className="flex-1 overflow-y-auto space-y-1.5 custom-scrollbar">
-                        {dailyQuests.length > 0 ? dailyQuests.map((q) => (
-                            <div key={q.id} className={`p-2 rounded-lg border transition-all duration-200 ${q.done ? 'bg-gray-50 border-gray-100 opacity-60' : 'bg-white border-gray-200'}`}>
-                                <div className="flex items-start gap-2">
-                                    {q.done && (
-                                        <div className="mt-0.5 flex-shrink-0">
-                                            <span className="text-blue-500 text-sm font-bold">✓</span>
-                                        </div>
+                    <div className="flex-1 overflow-y-auto space-y-2 custom-scrollbar p-1">
+                        {dailyQuests.length > 0 ? dailyQuests.map((q) => {
+                            const isCompleted = q.status === STATUS.COMPLETED;
+                            const isClaimed = q.status === STATUS.CLAIMED;
+
+                            return (
+                                <div
+                                    key={q.id}
+                                    onClick={() => isCompleted && handleClaimReward(q.id)}
+                                    className={`
+                                            group p-2.5 rounded-xl border transition-all duration-300 relative overflow-hidden
+                                            ${isClaimed
+                                            ? 'bg-gray-50 border-gray-100 opacity-60 scale-[0.98]'
+                                            : isCompleted && isMe
+                                                ? 'bg-blue-50/50 border-blue-400 cursor-pointer shadow-[0_0_15px_rgba(59,130,246,0.2)] hover:shadow-[0_0_20px_rgba(59,130,246,0.4)] hover:scale-[1.02] active:scale-95'
+                                                : 'bg-white border-gray-200 hover:border-gray-300'
+                                        }
+                                        `}
+                                >
+                                    {/* 보상 수령 가능 시 반짝이는 배경 효과 */}
+                                    {isCompleted && isMe && (
+                                        <div className="absolute inset-0 bg-gradient-to-r from-blue-400/10 to-transparent animate-shimmer pointer-events-none"></div>
                                     )}
-                                    <div className="flex-1 min-w-0">
-                                        <p className={`font-bold text-sm break-words ${q.done ? 'text-gray-400 line-through' : 'text-gray-800'}`}>
-                                            {q.title || q.text || "제목 없음"}
-                                        </p>
-                                    </div>
-                                    <div className="flex flex-col items-end flex-shrink-0">
-                                        <span className="text-[10px] font-black text-yellow-500 bg-yellow-50 px-1.5 py-0.5 rounded whitespace-nowrap">
-                                            +{q.exp || 10} XP
-                                        </span>
+
+                                    <div className="flex items-start gap-2 relative z-10">
+                                        <div className="mt-1 flex-shrink-0">
+                                            {isClaimed ? (
+                                                <span className="text-blue-500 text-sm font-black">✓</span>
+                                            ) : isCompleted ? (
+                                                <div className="w-3 h-3 rounded-full bg-blue-500 animate-ping"></div>
+                                            ) : (
+                                                <div className="w-2 h-2 rounded-full bg-gray-200 mt-1"></div>
+                                            )}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <p className={`font-bold text-sm leading-tight break-words ${isClaimed ? 'text-gray-400 line-through' : 'text-gray-800'}`}>
+                                                {q.text || "제목 없음"}
+                                            </p>
+                                            {isCompleted && isMe && (
+                                                <p className="text-[10px] font-black text-blue-500 mt-0.5 animate-bounce">클릭하여 보상 받기!</p>
+                                            )}
+                                        </div>
+                                        <div className="flex flex-col items-end flex-shrink-0">
+                                            <span className={`text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap transition-colors ${isClaimed ? 'bg-gray-100 text-gray-400' : 'bg-yellow-50 text-yellow-600'
+                                                }`}>
+                                                +{q.exp || 10} XP
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        )) : (
+                            );
+                        }) : (
                             <div className="h-full flex items-center justify-center text-gray-300 text-xs">등록된 퀘스트가 없습니다</div>
                         )}
                     </div>
                 </div>
 
-                {/* Weekly Quests */}
-                <div className="h-1/3 flex flex-col min-h-0 pt-2 border-t border-gray-100">
+                <div className="h-fit flex flex-col min-h-0 pt-2 border-t border-gray-100">
                     <div className="flex items-center justify-between mb-1.5">
                         <div className="flex items-center gap-2">
                             <span className="text-xs font-black text-indigo-600 uppercase tracking-wider">주간 도전과제</span>
                         </div>
                         <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">
-                            {weeklyQuests.filter(q => q.done).length} / {weeklyQuests.length}
+                            {weeklyQuests.filter(q => q.status === STATUS.CLAIMED).length} / {weeklyQuests.length}
                         </span>
                     </div>
-                    <div className="space-y-1.5">
-                        {weeklyQuests.map((q) => (
-                            <div key={q.id} className={`p-2 rounded-lg border-2 border-dashed transition-all ${q.done ? 'bg-indigo-50 border-indigo-100 opacity-60' : 'bg-indigo-50/30 border-indigo-200'}`}>
-                                <div className="flex items-start gap-2">
-                                    {q.done && (
-                                        <div className="flex-shrink-0">
-                                            <span className="text-indigo-600 text-sm font-bold">✓</span>
+                    <div className="space-y-2">
+                        {weeklyQuests.map((q) => {
+                            const isCompleted = q.status === STATUS.COMPLETED;
+                            const isClaimed = q.status === STATUS.CLAIMED;
+
+                            return (
+                                <div
+                                    key={q.id}
+                                    onClick={() => isCompleted && handleClaimReward(q.id)}
+                                    className={`
+                                        p-2.5 rounded-xl border-2 border-dashed transition-all duration-300
+                                        ${isClaimed
+                                            ? 'bg-indigo-50 border-indigo-100 opacity-60 scale-[0.98]'
+                                            : isCompleted && isMe
+                                                ? 'bg-indigo-50 border-indigo-400 cursor-pointer shadow-[0_0_15px_rgba(79,70,229,0.2)] hover:scale-[1.02] active:scale-95'
+                                                : 'bg-indigo-50/30 border-indigo-200'
+                                        }
+                                    `}
+                                >
+                                    <div className="flex items-start gap-2">
+                                        <div className="mt-1 flex-shrink-0">
+                                            {isClaimed ? (
+                                                <span className="text-indigo-600 text-sm font-black">✓</span>
+                                            ) : isCompleted ? (
+                                                <div className="w-3 h-3 rounded-full bg-indigo-500 animate-ping"></div>
+                                            ) : (
+                                                <div className="w-2 h-2 rounded-full bg-indigo-200 mt-1"></div>
+                                            )}
                                         </div>
-                                    )}
-                                    <div className="flex-1 min-w-0">
-                                        <p className={`font-bold text-sm break-words ${q.done ? 'text-indigo-800 line-through' : 'text-indigo-900'}`}>
-                                            {q.title || q.text}
-                                        </p>
-                                    </div>
-                                    <div className="flex flex-col items-end flex-shrink-0">
-                                        <span className="text-[10px] font-black text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded whitespace-nowrap">
-                                            +{q.exp || 50} XP
-                                        </span>
+                                        <div className="flex-1 min-w-0">
+                                            <p className={`font-bold text-sm break-words ${isClaimed ? 'text-indigo-800 line-through' : 'text-indigo-900'}`}>
+                                                {q.title || q.text}
+                                            </p>
+                                            {isCompleted && isMe && (
+                                                <p className="text-[10px] font-black text-indigo-600 mt-0.5">클릭하여 보상 수령 ✨</p>
+                                            )}
+                                        </div>
+                                        <div className="flex flex-col items-end flex-shrink-0">
+                                            <span className={`text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap transition-colors ${isClaimed ? 'bg-indigo-100 text-indigo-400' : 'bg-indigo-100/50 text-indigo-500'
+                                                }`}>
+                                                +{q.exp || 50} XP
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 </div>
             </Panel >
