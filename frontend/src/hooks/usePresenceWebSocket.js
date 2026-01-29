@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import useMessageStore from '../store/useMessageStore';
+import useAuthStore from '../store/useAuthStore';
 
 /**
  * Global Presence WebSocket Hook
@@ -10,7 +11,7 @@ const usePresenceWebSocket = () => {
     const wsRef = useRef(null);
 
     useEffect(() => {
-        const token = localStorage.getItem('access_token');
+        const token = useAuthStore.getState().getToken();
         if (!token) return;
 
         // Convert HTTP API URL to WebSocket URL
@@ -53,14 +54,15 @@ const usePresenceWebSocket = () => {
         };
 
         websocket.onerror = (error) => {
-            console.error('[Presence] WebSocket error:', error);
+            // Silently fail if backend WebSocket is not available
+            // console.error('[Presence] WebSocket error:', error);
         };
 
         wsRef.current = websocket;
 
         // Cleanup on unmount
         return () => {
-            if (wsRef.current) {
+            if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
                 console.log('[Presence] Closing connection');
                 wsRef.current.close();
             }

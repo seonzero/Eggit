@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import useUserStore from '../store/useUserStore';
+import useAuthStore from '../store/useAuthStore';
 
 import LeftSidePanel from '../components/LeftSidePanel';
 import MainCenterPanel from '../components/MainCenterPanel';
 import RightSidePanel from '../components/RightSidePanel';
+import FriendHomeLoading from '../components/FriendHomeLoading';
 
 /**
  * MainPage
@@ -14,29 +16,59 @@ import RightSidePanel from '../components/RightSidePanel';
  */
 const MainPage = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const { username: targetUsername } = useParams();
     const { user, setUser } = useUserStore();
     const [isMe, setIsMe] = useState(true);
     const [targetUserId, setTargetUserId] = useState(null);
+    const [isLoading, setIsLoading] = useState(location.state?.showLoading || !!targetUsername);
+    const [friendName, setFriendName] = useState('');
+    const [isReturningHome, setIsReturningHome] = useState(false);
+
 
     useEffect(() => {
-        const token = localStorage.getItem("access_token");
+        const token = useAuthStore.getState().getToken();
         if (!token) {
             navigate("/login", { replace: true });
             return;
         }
 
+        // Check if returning home from location state
+        if (location.state?.showLoading && !targetUsername) {
+            setIsLoading(true);
+            setIsReturningHome(true);
+        }
+
+        if (targetUsername) {
+            setIsLoading(true);
+            setIsReturningHome(false); // 가고 있을 때는 홈으로 돌아오는게 아님
+        }
+
+        const headers = { Authorization: `Bearer ${token}` };
+
         // 1. Fetch my info
-        axios.get(`${import.meta.env.VITE_API_URL}/users/me`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(async (res) => {
+        axios.get(`${import.meta.env.VITE_API_URL}/users/me`, { headers }).then(async (res) => {
             const myUser = res.data;
             setUser(myUser);
 
             // 2. Determine if it's my home or friend's home
             if (!targetUsername || targetUsername === myUser.username) {
+                // Check if we're returning home from a friend's page
+                if (!isMe && targetUserId) {
+                    setIsReturningHome(true);
+                    setIsLoading(true);
+                }
                 setIsMe(true);
                 setTargetUserId(myUser.id);
+                // If coming from MY HOME button, show loading briefly
+                if (isLoading) {
+                    setTimeout(() => {
+                        setIsLoading(false);
+                        setIsReturningHome(false);
+                    }, 300);
+                } else {
+                    setIsLoading(false);
+                }
             } else {
                 setIsMe(false);
                 try {
@@ -46,25 +78,37 @@ const MainPage = () => {
                     });
                     const targetUser = userRes.data;
                     setTargetUserId(targetUser.id);
+                    setFriendName(targetUser.username);
 
                     // Visit API
                     axios.post(`${import.meta.env.VITE_API_URL}/friends/${targetUser.id}/visit`, {}, {
                         headers: { Authorization: `Bearer ${token}` }
                     }).catch(err => console.error("방문 기록 실패:", err));
+
+                    // Show loading for at least 0.3 seconds for smooth transition
+                    setTimeout(() => {
+                        setIsLoading(false);
+                    }, 300);
                 } catch (err) {
                     console.error("친구 정보 로드 실패:", err);
+                    setIsLoading(false);
                     // navigate("/"); // Optional: redirect if user doesn't exist
                 }
             }
         }).catch((err) => {
             console.error("사용자 정보 로드 실패:", err);
-            localStorage.removeItem("access_token");
+            useAuthStore.getState().logout();
             navigate("/login", { replace: true });
         });
-    }, [navigate, setUser, targetUsername]);
+    }, [navigate, setUser, targetUsername, location.state]);
+
+    // Show loading screen
+    if (isLoading) {
+        return <FriendHomeLoading friendName={friendName} isReturningHome={isReturningHome} />;
+    }
 
     return (
-        <div className="h-screen bg-gray-100 flex flex-col font-sans text-gray-900 overflow-hidden">
+        <div className={`h-screen flex flex-col font-sans text-gray-900 overflow-hidden ${isMe ? 'bg-gray-100' : 'bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50'}`}>
 
             {/* Main Content (No Header) */}
             <main className="flex-1 w-full p-4 overflow-hidden">

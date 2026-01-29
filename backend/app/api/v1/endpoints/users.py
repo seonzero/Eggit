@@ -8,6 +8,10 @@ from app.models.user import User
 from app.models.friend import Friendship
 from app.models.chat import ChatMessage
 from app.models.avatar import Avatar
+from app.models.quest import UserQuest
+from app.models.guestbook import Guestbook
+from app.models.visit import UserVisit
+from app.models.calendar import Calendar
 
 router = APIRouter()
 
@@ -82,25 +86,20 @@ async def delete_user_account(
 ):
     user_id = current_user.id
     try:
-        friendships = db.query(Friendship).filter(
-            or_(Friendship.requester_id == user_id, Friendship.addressee_id == user_id)
-        ).all()
-        for friendship in friendships:
-            db.delete(friendship)
+        # 1. 연관 데이터 삭제 (순서 준수: FK 제약 조건)
+        db.query(UserQuest).filter(UserQuest.user_id == user_id).delete()
+        db.query(Calendar).filter(Calendar.user_id == user_id).delete()
+        db.query(UserVisit).filter(or_(UserVisit.visitor_id == user_id, UserVisit.owner_id == user_id)).delete()
+        db.query(Guestbook).filter(Guestbook.owner_id == user_id).delete()
+        db.query(ChatMessage).filter(or_(ChatMessage.sender_id == user_id, ChatMessage.receiver_id == user_id)).delete()
+        db.query(Friendship).filter(or_(Friendship.requester_id == user_id, Friendship.addressee_id == user_id)).delete()
+        db.query(Avatar).filter(Avatar.user_id == user_id).delete()
         
-        chat_messages = db.query(ChatMessage).filter(
-            or_(ChatMessage.sender_id == user_id, ChatMessage.receiver_id == user_id)
-        ).all()
-        for message in chat_messages:
-            db.delete(message)
-        
-        avatar = db.query(Avatar).filter(Avatar.user_id == user_id).first()
-        if avatar:
-            db.delete(avatar)
-        
+        # 2. 유저 삭제
         db.delete(current_user)
         db.commit()
         return {"message": "회원 탈퇴가 완료되었습니다."}
     except Exception as e:
         db.rollback()
+        print(f"회원 탈퇴 에러: {str(e)}")
         raise HTTPException(status_code=500, detail=f"에러 발생: {str(e)}")

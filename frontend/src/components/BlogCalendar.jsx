@@ -20,7 +20,10 @@ const BlogCalendar = () => {
                 setBlogPosts(res.data);
             })
             .catch(e => {
-                console.error('Calendar Activity Load Error:', e);
+                // Silently fail if endpoint not implemented yet (404)
+                if (e.response?.status !== 404) {
+                    console.error('Calendar Activity Load Error:', e);
+                }
                 setBlogPosts([]);
             });
     }, []);

@@ -1,10 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Bell, Settings, Send as SendIcon, LogOut, UserX, BarChart2, Globe, ArrowRight, X, Layers, BookOpen, PenTool } from 'lucide-react';
+import { Bell, Settings, Flame, Target, Trophy, BookOpen, Calendar, Layers, TrendingUp, Award, X, LogOut, ArrowRight, UserX, Send, PenTool, BarChart2, Globe } from 'lucide-react';
 import { Panel } from './CommonUI';
 import ChatSidebar from './ChatSidebar';
+import BlogCalendar from './BlogCalendar';
+import useAuthStore from '../store/useAuthStore';
 import useMessageStore from '../store/useMessageStore';
+import apiClient from '../utils/apiClient';
 
 const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
@@ -20,26 +23,17 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
 
     const loadData = () => {
-        const token = localStorage.getItem('access_token');
-        if (!token) return;
-
         // Quests depend on whose home we are in
-        const questsUrl = isMe
-            ? `${import.meta.env.VITE_API_URL}/quests`
-            : `${import.meta.env.VITE_API_URL}/quests?user_id=${targetUserId}`;
+        const questsUrl = isMe ? '/quests' : `/quests?user_id=${targetUserId}`;
 
-        axios.get(questsUrl, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setQuests(res.data)).catch(err => console.error(err));
+        apiClient.get(questsUrl)
+            .then(res => setQuests(res.data))
+            .catch(err => console.error(err));
 
         // Analytics depends on whose home we are in
-        const analyticsUrl = isMe
-            ? `${import.meta.env.VITE_API_URL}/analytics`
-            : `${import.meta.env.VITE_API_URL}/analytics?user_id=${targetUserId}`;
+        const analyticsUrl = isMe ? '/analytics' : `/analytics?user_id=${targetUserId}`;
 
-        axios.get(analyticsUrl, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => {
+        apiClient.get(analyticsUrl).then(res => {
             setAnalytics(prev => ({
                 ...prev,
                 totalPosts: res.data.weekly_posts,
@@ -75,9 +69,37 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         setTimeout(() => setToast({ show: false, message: '', icon: '' }), 3000);
     };
 
-    const handleLogout = () => {
-        localStorage.removeItem('access_token');
-        navigate('/login');
+    const handleLogout = async () => {
+        try {
+            // 백엔드에 로그아웃 요청 (쿠키 만료)
+            await axios.post(`${import.meta.env.VITE_API_URL}/auth/logout`, {}, {
+                withCredentials: true
+            });
+        } catch (err) {
+            console.error('Logout API failed:', err);
+        } finally {
+            // 로컬 상태 정리
+            useAuthStore.getState().logout();
+            navigate('/login');
+        }
+    };
+
+    const handleDeleteAccount = async () => {
+        if (!confirm('정말로 탈퇴하시겠습니까? 모든 데이터가 삭제되며 복구할 수 없습니다.')) return;
+
+        const token = localStorage.getItem('access_token');
+        try {
+            // apiClient 사용 (토큰 자동 주입 및 401 처리)
+            await apiClient.delete('/users/me');
+            showToast('회원 탈퇴가 완료되었습니다.', '👋');
+            setTimeout(() => {
+                useAuthStore.getState().logout();
+                navigate('/login');
+            }, 1500);
+        } catch (err) {
+            console.error('Account deletion failed:', err);
+            showToast('탈퇴 처리 중 오류가 발생했습니다.', '❌');
+        }
     };
 
     const handleSaveBlogUrl = () => {
@@ -92,7 +114,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const buttons = [
         { id: 'alarm', icon: <Bell size={24} />, color: 'text-yellow-500', activeBg: 'bg-yellow-500', label: '알림' },
         ...(isMe ? [{ id: 'settings', icon: <Settings size={24} />, color: 'text-gray-400', activeBg: 'bg-indigo-600', label: '설정' }] : []),
-        { id: 'chat', icon: <SendIcon size={24} />, color: 'text-blue-500', activeBg: 'bg-blue-500', label: '채팅' },
+        { id: 'chat', icon: <Send size={24} />, color: 'text-blue-500', activeBg: 'bg-blue-500', label: '채팅' },
     ];
 
     const toggleTab = (id) => {
@@ -305,7 +327,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                         <div className="flex items-center gap-3"><LogOut size={20} className="text-gray-400 group-hover:text-gray-600" /><span className="font-bold">로그아웃</span></div>
                                         <ArrowRight size={18} className="text-gray-300" />
                                     </button>
-                                    <button onClick={() => confirm('정말 탈퇴하시겠습니까?') && handleLogout()} className="w-full p-4 bg-red-50/50 hover:bg-red-50 rounded-2xl flex items-center justify-between transition-colors group">
+                                    <button onClick={handleDeleteAccount} className="w-full p-4 bg-red-50/50 hover:bg-red-50 rounded-2xl flex items-center justify-between transition-colors group">
                                         <div className="flex items-center gap-3"><UserX size={20} className="text-red-300" /><span className="font-bold text-red-600">회원 탈퇴</span></div>
                                     </button>
                                 </div>

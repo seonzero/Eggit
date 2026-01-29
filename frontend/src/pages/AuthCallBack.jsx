@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
+import useAuthStore from '../store/useAuthStore';
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/child/*.png', { eager: true });
@@ -55,13 +56,15 @@ export default function AuthCallback() {
 
             // API call immediately (animation runs in parallel)
             axios.post(`${import.meta.env.VITE_API_URL}/auth/login/github`, null, {
-                params: { code }
+                params: { code },
+                withCredentials: true  // 🍪 쿠키 수신
             })
                 .then((res) => {
                     console.log("로그인 성공:", res.data);
 
-                    // 1. 토큰 저장
-                    localStorage.setItem("access_token", res.data.access_token);
+                    // 1. 토큰은 이제 HttpOnly 쿠키로 자동 저장됨 (백엔드가 Set-Cookie)
+                    // 호환성 유지를 위해 auth store에도 저장
+                    useAuthStore.getState().setToken(res.data.access_token);
 
                     // 2. 아바타 정보 저장 (있다면)
                     if (res.data.avatar) {

@@ -1,13 +1,14 @@
 import { Navigate } from 'react-router-dom';
 import usePresenceWebSocket from '../hooks/usePresenceWebSocket';
 import MessageNotificationStack from './MessageNotificationStack';
+import useAuthStore from '../store/useAuthStore';
 
 /**
  * 전역 인증 가드 컴포넌트
  * 토큰이 없으면 로그인 페이지로 강제 리다이렉트합니다.
  */
 const ProtectedRoute = ({ children }) => {
-    const token = localStorage.getItem("access_token");
+    const token = useAuthStore(state => state.token);
 
     // Global presence WebSocket - keeps user online as long as they are on a protected page
     usePresenceWebSocket();

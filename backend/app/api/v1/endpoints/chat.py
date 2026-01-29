@@ -174,7 +174,11 @@ async def chat_endpoint(
     friend_id: int,
     token: str = None,  # URL에서 토큰 받기 (?token=...)
 ):
-    print(f"[WebSocket] 연결 시도: friend_id={friend_id}, token exists={token is not None}")
+    print(f"[WebSocket] 연결 시도: friend_id={friend_id}")
+    
+    # 0. 토큰 획득 (쿼리 스트링 -> 쿠키 순서)
+    if not token:
+        token = websocket.cookies.get("access_token")
     
     # 먼저 연결을 수락해야 메시지를 보낼 수 있음
     await websocket.accept()
