@@ -1,29 +1,61 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Bell, Settings, Send as SendIcon, LogOut, UserX, BarChart2, Globe, ArrowRight, X, Layers, BookOpen, PenTool } from 'lucide-react';
+import { Bell, Settings, Send as SendIcon, LogOut, UserX, BarChart2, Globe, ArrowRight, X, Layers, BookOpen, GitCommit } from 'lucide-react';
 import { Panel } from './CommonUI';
 import ChatSidebar from './ChatSidebar';
 
 const RightSidePanel = () => {
     const navigate = useNavigate();
+    
+    // [State] 데이터 상태 관리
     const [quests, setQuests] = useState([]);
-    const [analytics, setAnalytics] = useState({ totalCommits: 0, totalPosts: 0, weeklyVisitors: 84, techStack: ['React', 'Node.js'] }); // techStack 예시 데이터 추가
-    const [activeTab, setActiveTab] = useState(null); // 'alarm', 'settings', 'chat', null
+    const [analytics, setAnalytics] = useState({ 
+        totalCommits: 0, totalPrs: 0, totalStars: 0,
+        todayVisitors: 0, totalVisitors: 0,
+        techStack: [] 
+    }); 
+    
+    const [activeTab, setActiveTab] = useState(null); 
     const [toast, setToast] = useState({ show: false, message: '', icon: '' });
     const [blogUrl, setBlogUrl] = useState('');
 
-    const loadData = () => {
+    // [API] 데이터 로드
+    const loadData = async () => {
         const token = localStorage.getItem('access_token');
         if (!token) return;
 
-        axios.get(`${import.meta.env.VITE_API_URL}/quests`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setQuests(res.data)).catch(err => console.error(err));
+        const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
 
-        axios.get(`${import.meta.env.VITE_API_URL}/analytics`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setAnalytics(prev => ({ ...prev, ...res.data }))).catch(e => console.error(e));
+        try {
+            // 1. 퀘스트 목록 조회
+            // 백엔드 응답 형식: List[QuestDto] -> [{id, text, exp, done, type}, ...]
+            const questsRes = await axios.get(`${apiBase}/quests/`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            
+            if (Array.isArray(questsRes.data)) {
+                setQuests(questsRes.data);
+            }
+
+            // 2. 대시보드 통계 조회
+            const dashboardRes = await axios.get(`${apiBase}/dashboard/summary`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            const data = dashboardRes.data;
+            
+            setAnalytics({
+                totalCommits: data.github_stats?.total_commits || 0,
+                totalPrs: data.github_stats?.total_prs || 0,
+                totalStars: data.github_stats?.total_stars || 0,
+                todayVisitors: data.today_visitors || 0,
+                totalVisitors: data.total_visitors || 0,
+                techStack: data.tech_stack || [] 
+            });
+
+        } catch (err) {
+            console.error("데이터 로드 실패:", err);
+        }
 
         const savedBlog = localStorage.getItem('representative_blog_url');
         if (savedBlog) setBlogUrl(savedBlog);
@@ -48,83 +80,91 @@ const RightSidePanel = () => {
         showToast('대표 블로그가 설정되었습니다!', '✅');
     };
 
-    const dailyQuests = quests.filter(q => q.type !== 'WEEKLY'); // 실제 데이터 필드명에 따라 'frequency' 등으로 수정 필요할 수 있음
+    // [Logic] 퀘스트 필터링 (백엔드 QuestDto의 'type' 필드 사용)
+    const dailyQuests = quests.filter(q => q.type === 'DAILY');
     const weeklyQuests = quests.filter(q => q.type === 'WEEKLY');
 
-    // Tab buttons list
+    // 탭 버튼 설정
     const buttons = [
         { id: 'alarm', icon: <Bell size={24} />, color: 'text-yellow-500', activeBg: 'bg-yellow-500', label: '알림' },
         { id: 'settings', icon: <Settings size={24} />, color: 'text-gray-400', activeBg: 'bg-indigo-600', label: '설정' },
         { id: 'chat', icon: <SendIcon size={24} />, color: 'text-blue-500', activeBg: 'bg-blue-500', label: '채팅' },
     ];
 
-    const toggleTab = (id) => {
-        setActiveTab(current => current === id ? null : id);
-    };
+    const toggleTab = (id) => setActiveTab(current => current === id ? null : id);
 
     return (
         <div className="h-full flex flex-col space-y-3 pr-1 relative">
             
-            {/* 1. Dashboard Section (Tech, Posts, Visits, Guestbook) */}
+            {/* 1. Dashboard Section */}
             <Panel className="flex-shrink-0 bg-white p-3 border-gray-200 rounded-2xl shadow-sm">
                 <div className="grid grid-cols-2 gap-2.5">
                     
                     {/* 기술 스택 */}
-                    <div className="bg-gray-50 rounded-xl p-3 flex flex-col justify-between border border-gray-100 h-24">
-                        <div className="flex items-center gap-1.5 mb-1">
+                    <div className="bg-gray-50 rounded-xl p-3 flex flex-col justify-between border border-gray-100 h-24 overflow-hidden relative">
+                        <div className="flex items-center gap-1.5 mb-1 z-10">
                             <Layers size={14} className="text-indigo-500" />
-                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-tight">기술 스택</span>
+                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-tight">주요 기술 스택</span>
                         </div>
-                        <div className="flex flex-wrap gap-1">
-                            {/* 예시 데이터 매핑 */}
-                            {(analytics.techStack || ['React', 'Spring']).map((stack, i) => (
-                                <span key={i} className="px-1.5 py-0.5 bg-white border border-gray-200 rounded text-[10px] font-bold text-gray-600 shadow-sm">
-                                    {stack}
-                                </span>
-                            ))}
+                        <div className="flex flex-wrap gap-1 z-10 content-start">
+                            {analytics.techStack && analytics.techStack.length > 0 ? (
+                                analytics.techStack.slice(0, 3).map((stack, i) => (
+                                    <span key={i} className="px-1.5 py-0.5 bg-white border border-gray-200 rounded text-[10px] font-bold text-gray-600 shadow-sm flex items-center gap-1">
+                                        <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: stack.color || '#ccc' }}></span>
+                                        {stack.name}
+                                    </span>
+                                ))
+                            ) : (
+                                <span className="text-[10px] text-gray-400">분석 중...</span>
+                            )}
                         </div>
                     </div>
 
-                    {/* 이번주 포스팅 */}
+                    {/* GitHub 활동 */}
                     <div className="bg-blue-50/50 rounded-xl p-3 flex flex-col justify-between border border-blue-100 h-24">
                         <div className="flex items-center gap-1.5 mb-1">
-                            <PenTool size={14} className="text-blue-500" />
-                            <span className="text-[10px] font-bold text-blue-400 uppercase tracking-tight">이번주 포스팅</span>
+                            <GitCommit size={14} className="text-blue-500" />
+                            <span className="text-[10px] font-bold text-blue-400 uppercase tracking-tight">GitHub 활동</span>
                         </div>
-                        <div className="flex items-baseline gap-1 mt-auto">
-                            <span className="text-3xl font-black text-blue-600">{analytics.totalPosts}</span>
-                            <span className="text-xs font-bold text-blue-400">건</span>
+                        <div className="flex items-end justify-between mt-auto">
+                            <div className="flex flex-col">
+                                <span className="text-[10px] text-gray-400">Commits</span>
+                                <span className="text-2xl font-black text-blue-600">{analytics.totalCommits}</span>
+                            </div>
+                            <div className="flex flex-col items-end">
+                                <span className="text-[10px] text-gray-400">Stars</span>
+                                <span className="text-sm font-bold text-yellow-500">★ {analytics.totalStars}</span>
+                            </div>
                         </div>
                     </div>
 
                     {/* 방문자 수 */}
                     <div className="bg-gray-50 rounded-xl p-3 flex flex-col justify-between border border-gray-100 h-20">
-                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-tight">총 방문자</span>
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-tight">오늘 방문자</span>
                         <div className="flex items-center justify-between">
-                            <span className="text-2xl font-black text-gray-800">{analytics.weeklyVisitors}</span>
-                            <BarChart2 size={18} className="text-gray-300" />
+                            <span className="text-2xl font-black text-gray-800">{analytics.todayVisitors}</span>
+                            <div className="flex flex-col items-end">
+                                <span className="text-[9px] text-gray-400">Total {analytics.totalVisitors}</span>
+                                <BarChart2 size={18} className="text-gray-300" />
+                            </div>
                         </div>
                     </div>
 
-                    {/* 방명록 버튼 */}
-                    <button 
-                        onClick={() => navigate('/guestbook')}
-                        className="bg-indigo-600 hover:bg-indigo-700 rounded-xl p-3 flex flex-col justify-center items-center text-white transition-all shadow-md active:scale-95 h-20 group"
-                    >
+                    {/* 방명록 */}
+                    <button onClick={() => navigate('/guestbook')} className="bg-indigo-600 hover:bg-indigo-700 rounded-xl p-3 flex flex-col justify-center items-center text-white transition-all shadow-md active:scale-95 h-20 group">
                         <BookOpen size={20} className="mb-1 group-hover:scale-110 transition-transform" />
                         <span className="text-xs font-bold">방명록</span>
                     </button>
                 </div>
             </Panel>
 
-            {/* 2. Quest Board (Larger & Visualized) */}
+            {/* 2. Quest Board (백엔드 데이터 매핑 수정 완료) */}
             <Panel className="flex-1 min-h-0 flex flex-col shadow-sm p-4 overflow-hidden bg-white border-gray-200 rounded-2xl relative">
-                {/* Decorative Background Icon */}
                 <div className="absolute -right-4 -bottom-4 text-gray-50 pointer-events-none">
                     <Globe size={120} />
                 </div>
 
-                {/* Daily Quests */}
+                {/* 일일 퀘스트 */}
                 <div className="flex-1 flex flex-col min-h-0 mb-4 z-10">
                     <div className="flex items-center justify-between mb-2 px-1">
                         <div className="flex items-center gap-2">
@@ -132,6 +172,7 @@ const RightSidePanel = () => {
                             <span className="text-xs font-black text-gray-800 uppercase tracking-wider">일일 퀘스트</span>
                         </div>
                         <span className="text-[10px] font-bold text-blue-500 bg-blue-50 px-2 py-0.5 rounded-full">
+                            {/* q.done 사용 (백엔드: bool) */}
                             {dailyQuests.filter(q => q.done).length} / {dailyQuests.length}
                         </span>
                     </div>
@@ -141,19 +182,23 @@ const RightSidePanel = () => {
                             <div key={q.id} className={`p-3 rounded-xl border transition-all duration-200 group ${q.done ? 'bg-gray-50 border-gray-100 opacity-60' : 'bg-white border-gray-200 hover:border-blue-300 hover:shadow-md'}`}>
                                 <div className="flex items-start gap-3">
                                     <div className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${q.done ? 'border-blue-500 bg-blue-500' : 'border-gray-300 group-hover:border-blue-400'}`}>
+                                        {/* q.done 사용 */}
                                         {q.done && <span className="text-white text-[10px] font-bold">✓</span>}
                                     </div>
                                     <div className="flex-1 min-w-0">
+                                        {/* q.text 사용 (백엔드 필드명 일치) */}
                                         <p className={`font-bold text-sm mb-0.5 truncate ${q.done ? 'text-gray-400 line-through' : 'text-gray-800'}`}>
-                                            {q.title || q.text || "제목 없음"}
+                                            {q.text || "퀘스트 제목 없음"}
                                         </p>
+                                        {/* 설명 필드 없음 - 하드코딩 대체 */}
                                         <p className="text-[11px] text-gray-500 line-clamp-2 leading-tight">
-                                            {q.description || "이 퀘스트를 완료하여 경험치를 획득하세요!"}
+                                            매일 꾸준히 달성하여 성장하세요!
                                         </p>
                                     </div>
                                     <div className="flex flex-col items-end">
                                         <span className="text-[10px] font-black text-yellow-500 bg-yellow-50 px-1.5 py-0.5 rounded">
-                                            +{q.exp_reward || 10} XP
+                                            {/* q.exp 사용 (백엔드 필드명 일치) */}
+                                            +{q.exp || 10} XP
                                         </span>
                                     </div>
                                 </div>
@@ -164,13 +209,14 @@ const RightSidePanel = () => {
                     </div>
                 </div>
 
-                {/* Weekly Quests */}
+                {/* 주간 퀘스트 */}
                 <div className="h-1/3 flex flex-col min-h-0 pt-3 border-t border-gray-100 z-10">
                     <div className="flex items-center justify-between mb-2 px-1">
                         <div className="flex items-center gap-2">
                             <span className="text-xs font-black text-indigo-600 uppercase tracking-wider">주간 도전과제</span>
                         </div>
                         <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">
+                            {/* q.done 사용 */}
                             {weeklyQuests.filter(q => q.done).length} / {weeklyQuests.length}
                         </span>
                     </div>
@@ -180,10 +226,10 @@ const RightSidePanel = () => {
                                 <div className="flex items-start justify-between">
                                     <div className="flex-1 min-w-0">
                                         <p className={`font-bold text-xs truncate ${q.done ? 'text-indigo-800 line-through' : 'text-indigo-900'}`}>
-                                            {q.title || q.text}
+                                            {q.text}
                                         </p>
                                         <p className="text-[10px] text-indigo-400 truncate mt-0.5">
-                                            {q.description || "꾸준함이 성장의 지름길입니다."}
+                                            한 주 동안의 목표를 달성해보세요.
                                         </p>
                                     </div>
                                 </div>
@@ -193,31 +239,19 @@ const RightSidePanel = () => {
                 </div>
             </Panel>
 
-            {/* Sidebars and Index Bar Container */}
+            {/* Side Tabs & Panels */}
             <div className={`fixed top-0 right-0 h-full flex z-[150] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${activeTab ? 'translate-x-0' : 'translate-x-[384px]'}`}>
-                {/* 1. Index Buttons */}
+                {/* Icons Bar */}
                 <div className="w-14 flex flex-col py-10 space-y-5 items-end flex-shrink-0">
                     {buttons.map((btn) => (
-                        <button
-                            key={btn.id}
-                            onClick={() => toggleTab(btn.id)}
-                            className={`w-14 h-14 border-2 border-r-0 rounded-l-xl flex items-center justify-center shadow-[-4px_0_15px_rgba(0,0,0,0.1)] transition-all relative group
-                                ${activeTab === btn.id ? `${btn.activeBg} text-white border-transparent z-20` : `bg-white ${btn.color} border-gray-200 hover:bg-gray-50 z-10`}
-                            `}
-                        >
-                            <div className={`${activeTab === btn.id ? '' : 'translate-x-[-1px]'}`}>
-                                {btn.icon}
-                            </div>
-                            {!activeTab && (
-                                <div className="absolute right-full mr-3 px-2 py-1 bg-gray-900 text-white text-[10px] font-black rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                                    {btn.label}
-                                </div>
-                            )}
+                        <button key={btn.id} onClick={() => toggleTab(btn.id)} className={`w-14 h-14 border-2 border-r-0 rounded-l-xl flex items-center justify-center shadow-[-4px_0_15px_rgba(0,0,0,0.1)] transition-all relative group ${activeTab === btn.id ? `${btn.activeBg} text-white border-transparent z-20` : `bg-white ${btn.color} border-gray-200 hover:bg-gray-50 z-10`}`}>
+                            <div className={`${activeTab === btn.id ? '' : 'translate-x-[-1px]'}`}>{btn.icon}</div>
+                            {!activeTab && <div className="absolute right-full mr-3 px-2 py-1 bg-gray-900 text-white text-[10px] font-black rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">{btn.label}</div>}
                         </button>
                     ))}
                 </div>
 
-                {/* 2. Panels */}
+                {/* Content Panel */}
                 <div className="w-96 h-full bg-white border-l-4 border-gray-300 shadow-2xl flex flex-col overflow-hidden">
                     {activeTab === 'alarm' && (
                         <div className="flex flex-col h-full animate-fade-in font-sans">
@@ -231,7 +265,6 @@ const RightSidePanel = () => {
                             </div>
                         </div>
                     )}
-
                     {activeTab === 'settings' && (
                         <div className="flex flex-col h-full animate-fade-in font-sans">
                             <div className="px-6 py-5 border-b-2 border-gray-100 flex justify-between items-center bg-gray-50 flex-shrink-0">
@@ -258,14 +291,10 @@ const RightSidePanel = () => {
                             </div>
                         </div>
                     )}
-
-                    {activeTab === 'chat' && (
-                        <ChatSidebar isOpen={true} onClose={() => setActiveTab(null)} />
-                    )}
+                    {activeTab === 'chat' && <ChatSidebar isOpen={true} onClose={() => setActiveTab(null)} />}
                 </div>
             </div>
 
-            {/* Notification Toast */}
             {toast.show && (
                 <div className="fixed bottom-10 right-20 bg-white border-4 border-gray-900 px-6 py-4 rounded-3xl shadow-2xl flex items-center gap-4 animate-slide-up z-[200]">
                     <span className="text-2xl">{toast.icon}</span>

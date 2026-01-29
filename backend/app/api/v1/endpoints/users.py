@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from app.api.deps import get_db, get_current_user  # 의존성 주입 가정
 from app.core.security import decrypt_token # 아까 작성한 복호화 함수
-from app.services.github_service import GitHubService # 작성하신 서비스 클래스
+from app.services.github.github_service import GitHubService # 작성하신 서비스 클래스
 from app.models.user import User # User 모델
 from app.models.friend import Friendship
 from app.models.chat import ChatMessage

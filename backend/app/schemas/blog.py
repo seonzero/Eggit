@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field, EmailStr, field_validator
-from typing import Optional, List, Literal, Union
+from typing import Optional, List, Literal, Union, Dict, Any
 import re
+from datetime import datetime
 
 # =================================================================
 # [공통 응답 스키마]
@@ -129,10 +130,12 @@ class GeneratedContentResponse(BaseModel):
 # =================================================================
 
 class PostOptions(BaseModel):
-    """Chirpy 등에서 사용하는 기능 온/오프 옵션"""
+    """Chirpy/Docs 기능 온/오프 옵션"""
     math: bool = False
     mermaid: bool = False
     pin: bool = False
+    # [추가] Just the Docs 전용 옵션 (nav_order 등)
+    nav_order: Optional[Union[str, int]] = None 
 
 class PostImage(BaseModel):
     """Chirpy 이미지 포맷 지원"""
@@ -148,13 +151,13 @@ class FinalPostRequest(BaseModel):
     mode: Literal["create", "update"]
     blog_repo: str
     branch: str = "main"
-    theme_type: Literal["tech_blog", "chirpy", "docs", "unknown"] # tech_blog/chirpy 혼용 허용
+    theme_type: Literal["tech_blog", "chirpy", "docs", "unknown"] 
     
     title: str
-    category: str # "Main/Sub" 형태의 문자열
+    category: str # "Main/Sub" 형태 또는 Docs의 "Parent"
     markdown_content: str
     
-    # --- Chirpy 전용 확장 필드 (Optional) ---
+    # --- Chirpy/Docs 확장 필드 (Optional) ---
     tags: List[str] = Field(default_factory=list)
     description: Optional[str] = None
     image: Optional[PostImage] = None 
@@ -164,4 +167,4 @@ class FinalPostRequest(BaseModel):
 
     # --- Update 모드 전용 ---
     file_path: Optional[str] = None # 기존 파일 경로 (파일명 변경 방지용)
-    original_sha: Optional[str] = None # GitHub 충돌 방지용 SHA
+    original_sha: Optional[str] = None # GitHub 충돌 방지용

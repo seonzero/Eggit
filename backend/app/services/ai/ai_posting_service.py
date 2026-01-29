@@ -6,7 +6,7 @@ from app.core.config import settings
 
 # [Working Pattern] Pydantic 모델 및 빌더
 from app.schemas.blog import GeneratedContentResponse
-from app.services.github_context_builder import GithubContextBuilder
+from app.services.github.github_context_builder import GithubContextBuilder
 
 logger = logging.getLogger(__name__)
 

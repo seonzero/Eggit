@@ -70,9 +70,6 @@ const LeftSidePanel = () => {
         const token = localStorage.getItem('access_token');
         if (!token) return;
 
-        axios.get(`${import.meta.env.VITE_API_URL}/blog/check`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setHasBlog(res.data.exists)).catch(e => setHasBlog(false));
 
         axios.get(`${import.meta.env.VITE_API_URL}/avatar/me`, {
             headers: { Authorization: `Bearer ${token}` }

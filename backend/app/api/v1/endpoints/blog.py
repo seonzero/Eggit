@@ -1,8 +1,9 @@
 import logging
+import base64
 from typing import List, Optional, Literal
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query, Body
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Body, UploadFile, File, Form
 from sqlalchemy.orm import Session
 from celery.result import AsyncResult
 from github import Github, GithubException
@@ -17,7 +18,7 @@ from app.core.security import decrypt_token
 from app.services.ai.ai_posting_service import AiPostingService 
 from app.worker import task_post_to_blog
 # [Services]
-from app.services.blog_info_service import BlogInfoService
+from app.services.blog.blog_info_service import BlogInfoService
 from app.schemas.blog import FinalPostRequest, AsyncTaskResponse # FinalPostRequest 임포트 확인
 # [Workers]
 from app.worker import (
@@ -43,7 +44,7 @@ from app.schemas.blog import (
     BlogStructureResponse, 
     PostContentResponse
 )
-
+from app.schemas.blog import BlogPostItem
 # ========================================================================
 # [Temporary Schemas for Activity Log]
 # Ideally, move these to app/schemas/blog.py
@@ -250,16 +251,98 @@ def upload_post(
     
     # Celery Task 실행
     # Pydantic 모델을 dict로 변환하여 전달
-    task = task_post_to_blog.delay(token, request.model_dump())
-    
+
+    task = task_post_to_blog.delay(token, request.model_dump(), current_user.id)
+
     return AsyncTaskResponse(
         task_id=task.id,
         status="processing",
         message=f"Uploading post '{request.title}' to {request.blog_repo}..."
-    )
+    )                                                                                                                                                                                                                                                                                       
 
+@router.post("/upload/image")
+async def upload_blog_image(
+    repo_name: str = Form(...),
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    이미지를 GitHub 레포지토리의 assets/img/posts/ 폴더에 업로드
+    """
+    token = decrypt_token(current_user.github_access_token)
+    g = Github(token)
+    
+    try:
+        repo = g.get_repo(repo_name)
+        content = await file.read()
+        
+        # 1. 파일 경로 설정 (assets/img/posts/오늘날짜-파일명)
+        today_str = datetime.now().strftime("%Y/%m/%d")
+        file_path = f"assets/img/posts/{today_str}/{file.filename}"
+        
+        # 2. GitHub에 파일 생성 (이미 존재하면 덮어쓰기 위해 SHA 확인로직 넣을 수 있으나 보통 파일명이 겹치지 않게 처리)
+        commit_msg = f"Upload image: {file.filename} (via Eggit)"
+        
+        try:
+            # 기존 파일 확인 (있으면 덮어쓰기)
+            contents = repo.get_contents(file_path)
+            repo.update_file(file_path, commit_msg, content, contents.sha)
+        except:
+            # 새 파일 생성
+            repo.create_file(file_path, commit_msg, content)
+
+        # 3. 프론트엔드가 기대하는 응답값 반환
+        # Chirpy 테마는 도메인 상대 경로를 사용하므로 /assets/... 형태로 반환
+        final_path = f"/{file_path}"
+        
+        # LQIP(미리보기용 저화질 이미지) 생성 로직은 복잡하므로 
+        # 여기서는 원본을 base64로 간단히 처리하거나 생략 가능
+        return {
+            "path": final_path,
+            "alt": file.filename.split('.')[0],
+            "lqip": f"data:{file.content_type};base64,{base64.b64encode(content[:100]).decode()}" 
+        }
+
+    except Exception as e:
+        logger.error(f"Image upload error: {e}")
+        raise HTTPException(status_code=500, detail=f"GitHub 이미지 업로드 실패: {str(e)}")
+    
 # ========================================================================
 # 3. [Activity] Activity Log & Stats (기존 기능 보존)
 # ========================================================================
+
+
+# [Step 1] 카테고리 목록 조회
+@router.get("/categories", response_model=List[str])
+async def get_blog_categories(
+    repo: str = Query(..., description="Target Repo Name"),
+    branch: str = Query(..., description="Target Branch"),
+    theme: str = Query(..., description="Theme Type (chirpy | docs)"),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    [독립적 탐색 1단계]
+    블로그 테마에 따라 카테고리 목록을 추출하여 반환
+    """
+    token = decrypt_token(current_user.github_access_token)
+    service = BlogInfoService(token)
+    return await service.get_categories(repo, branch, theme)
+
+# [Step 2] 포스트 목록 조회 (특정 카테고리 선택 시)
+@router.get("/posts", response_model=List[BlogPostItem])
+async def get_blog_posts(
+    repo: str = Query(...),
+    branch: str = Query(...),
+    theme: str = Query(...),
+    category: str = Query(..., description="Selected Category"),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    [독립적 탐색 2단계]
+    선택된 카테고리에 속한 포스트 목록 반환 (업데이트 모드용)
+    """
+    token = decrypt_token(current_user.github_access_token)
+    service = BlogInfoService(token)
+    return await service.get_posts_by_category(repo, branch, theme, category)
 
 

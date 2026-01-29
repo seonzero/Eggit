@@ -1,6 +1,6 @@
 import asyncio
 from typing import Dict, Any, List
-from app.services.github_client import GithubClient
+from app.services.github.github_client import GithubClient
 from datetime import datetime, timedelta
 
 class GithubContextBuilder:

@@ -22,6 +22,8 @@ def get_application():
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:5173",    # Vite 리액트 기본 포트
+        "http://localhost:4000",    # ★★★ [필수] Jekyll Local Server
+        "http://127.0.0.1:4000",    # ★★★ [필수] Jekyll IP 접속 대비
     ]
 
     _app.add_middleware(

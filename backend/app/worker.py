@@ -5,13 +5,17 @@ from celery import Celery
 from app.core.config import settings
 from celery.utils.log import get_task_logger
 # 서비스 임포트
-from app.services.github_blog_service import BlogDeployService
-from app.services.github_client import GithubClient
-from app.services.github_context_builder import GithubContextBuilder
+from app.services.blog.github_blog_service import BlogDeployService
+from app.services.github.github_client import GithubClient
+from app.services.github.github_context_builder import GithubContextBuilder
 from app.services.ai.ai_docs_site_generator import AiDocsBlogGenerator  # AI 서비스
-from app.services.blog_post_builder import BlogPostBuilder
+from app.services.blog.blog_post_builder import BlogPostBuilder
 from app.schemas.blog import FinalPostRequest
 from github import Github, GithubException
+from app.db.session import SessionLocal  # DB 세션 생성용
+from app.models.dashboard import BlogPost     # 대시보드 로그 모델
+from app.models.quest import QuestTitle        # 퀘스트 타이틀 Enum
+from app.services import quest_service         # 퀘스트 처리 서비스
 # [Fix] 로거 설정을 변경 (기존 logging.getLogger 삭제)
 # Celery 워커 환경에 최적화된 로거를 가져옵니다.
 logger = get_task_logger(__name__)
@@ -229,74 +233,85 @@ def task_generate_docs_structure(self, token: str, request_data: dict):
 # =================================================================
 # 5. AI 포스팅용 워커 
 # =================================================================
-
 @celery_app.task(bind=True)
-def task_post_to_blog(self, token: str, post_data_dict: dict):
+def task_post_to_blog(self, token: str, post_data_dict: dict, user_id: int):
     """
-    [Async] 블로그 포스팅 업로드 (Create / Update)
+    [Async] 블로그 포스팅 업로드 + 대시보드 기록 + 퀘스트 완료
     """
     try:
-        # 1. Pydantic 모델로 변환 (유효성 검사 및 객체 접근 편리함)
         req = FinalPostRequest(**post_data_dict)
-        
         g = Github(token)
         repo = g.get_repo(req.blog_repo)
-        
-        # 2. Builder를 통해 경로 및 최종 컨텐츠 생성
         builder = BlogPostBuilder(req)
         
-        # Update 모드이면서 기존 파일 경로가 있다면 유지
-        # (단, 제목이 바뀌었을 때 파일명도 바꿀지 여부는 정책 결정 필요. 여기선 기존 경로 유지)
+        # 1. 파일 경로 및 컨텐츠 생성
         if req.mode == 'update' and req.file_path:
             target_path = req.file_path
-            # 내용은 메타데이터 변경 등이 있을 수 있으므로 재생성
             _, content = builder.build()
         else:
-            # Create 모드이거나 경로 정보가 없으면 새로 생성
             target_path, content = builder.build()
 
         commit_msg = f"[{req.mode.upper()}] {req.title} (via Eggit)"
 
-        # 3. GitHub API 호출
+        # 2. GitHub API 호출 (실제 업로드)
         if req.mode == 'create':
-            try:
-                repo.create_file(
-                    path=target_path,
-                    message=commit_msg,
-                    content=content,
-                    branch=req.branch
-                )
-            except GithubException as e:
-                if e.status == 422:
-                    raise Exception(f"파일이 이미 존재합니다: {target_path}")
-                raise e
-                
-        elif req.mode == 'update':
-            sha = req.original_sha
-            if not sha:
-                # SHA가 없으면 파일 조회해서 가져오기 (Fail-safe)
-                try:
-                    remote_file = repo.get_contents(target_path, ref=req.branch)
-                    sha = remote_file.sha
-                except:
-                    raise Exception("수정할 원본 파일을 찾을 수 없습니다.")
-            
-            repo.update_file(
-                path=target_path,
-                message=commit_msg,
-                content=content,
-                sha=sha,
-                branch=req.branch
+            repo.create_file(path=target_path, message=commit_msg, content=content, branch=req.branch)
+        else:
+            repo.update_file(path=target_path, message=commit_msg, content=content, sha=req.original_sha, branch=req.branch)
+
+        # 3. [성공 시점] 후속 작업 (DB 기록 및 퀘스트)
+        db = SessionLocal()
+        try:
+            # A. 대시보드 기록 (BlogPost 모델 저장)
+            # URL 생성 로직: GitHub Pages 기본 규칙 적용
+            username = req.blog_repo.split("/")[0]
+            if req.theme_type == "chirpy":
+                # Chirpy 예시: https://username.github.io/posts/slug/
+                # slug는 보통 파일명에서 날짜를 뺀 부분
+                slug = target_path.split("/")[-1].replace(".md", "")
+                if "-" in slug and len(slug) > 11: slug = slug[11:] # YYYY-MM-DD- 제거
+                post_url = f"https://{username}.github.io/posts/{slug}/"
+            else:
+                # Docs 예시: https://username.github.io/repo-name/path
+                repo_only_name = req.blog_repo.split("/")[-1]
+                path_clean = target_path.replace(".md", "")
+                post_url = f"https://{username}.github.io/{repo_only_name}/{path_clean}"
+
+            new_activity = BlogPost(
+                user_id=user_id,
+                title=req.title,
+                category=req.category,
+                repository_name=req.blog_repo,
+                theme_type=req.theme_type,
+                post_url=post_url
             )
+            db.add(new_activity)
+
+            # B. 퀘스트 완료 처리
+            # 테마에 따라 다른 퀘스트 타이틀 매칭
+            target_quest = QuestTitle.TECH_BLOG_CUSTOM if req.theme_type == "chirpy" else QuestTitle.PROJECT_DOC
+            
+            quest_result = quest_service.complete_quest_by_title(
+                db, 
+                user_id=user_id, 
+                quest_title=target_quest
+            )
+
+            db.commit()
+            logger.info(f"✅ Activity Logged & Quest '{target_quest}' processed for User {user_id}")
+
+        except Exception as db_err:
+            logger.error(f"⚠️ DB Post-Process Failed: {db_err}")
+            db.rollback()
+        finally:
+            db.close()
 
         return {
             "status": "success",
-            "mode": req.mode,
             "path": target_path,
-            "url": f"https://github.com/{req.blog_repo}/blob/{req.branch}/{target_path}"
+            "url": post_url
         }
 
     except Exception as e:
         logger.error(f"❌ Post Task Failed: {e}")
-        # Pydantic ValidationError 등의 상세 내용을 위해 str(e) 포함
         raise self.retry(exc=e, max_retries=3, countdown=5)
