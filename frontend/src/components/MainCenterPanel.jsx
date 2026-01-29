@@ -2,7 +2,10 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Panel } from './CommonUI';
+import { ArrowRight } from 'lucide-react';
+import NotificationPopup from './NotificationPopup';
 import TitleLogo from '../assets/images/TitleLogo.png';
+import Room1Bg from '../assets/images/Room1.png';
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/**/*.png', { eager: true });
@@ -29,6 +32,8 @@ const MainCenterPanel = () => {
     const [chatLogs, setChatLogs] = useState([]);
     const [chatMinimized, setChatMinimized] = useState(false);
     const [currentQuote, setCurrentQuote] = useState("");
+    const [needsTest, setNeedsTest] = useState(false); // Track if user needs to complete test
+    const [notification, setNotification] = useState({ show: false, message: '', type: 'info' });
 
     useEffect(() => {
         const token = localStorage.getItem('access_token');
@@ -39,11 +44,17 @@ const MainCenterPanel = () => {
         })
             .then(res => {
                 setAvatarData(res.data);
+                // Check if user is in EGG stage - use case insensitive check and fallback
+                const stage = res.data.growth_stage?.toUpperCase();
+                if (stage === 'EGG' || res.data.level === 1) {
+                    setNeedsTest(true);
+                }
                 setLoading(false);
             })
             .catch(err => {
                 console.error('Avatar API Error:', err);
-                setAvatarData({ stage: 'EGG', exp: 0, maxExp: 100 });
+                setAvatarData({ growth_stage: 'EGG', level: 1, exp: 0, max_exp: 10 });
+                setNeedsTest(true);
                 setLoading(false);
             });
 
@@ -84,39 +95,56 @@ const MainCenterPanel = () => {
         return mod ? mod.default : null;
     };
 
-    if (loading) return <Panel className="h-full rounded-xl"><div className="h-full flex items-center justify-center">Loading...</div></Panel>;
-
     const avatarSrc = getAvatarSrc(avatarData);
+
+    const showNotification = (message, type = 'info') => {
+        setNotification({ show: true, message, type });
+    };
+
+    if (loading) return <Panel className="h-full rounded-xl"><div className="h-full flex items-center justify-center">Loading...</div></Panel>;
 
     return (
         <Panel className="h-full rounded-xl border-gray-400 shadow-xl p-0 overflow-hidden">
+            <NotificationPopup
+                show={notification.show}
+                message={notification.message}
+                type={notification.type}
+                onClose={() => setNotification({ show: false, message: '', type: 'info' })}
+            />
             <div className="flex flex-col h-full relative">
                 {/* Nest (둥지) Area */}
-                <div className="h-full relative bg-gradient-to-br from-gray-50 to-blue-50/30 overflow-hidden">
+                <div className="h-full relative overflow-hidden">
+                    {/* Room1 Background Image */}
+                    <div
+                        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+                        style={{ backgroundImage: `url(${Room1Bg})` }}
+                    ></div>
+
+                    {/* Dot Pattern Overlay */}
                     <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
 
                     {/* Top Logo */}
-                    <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
-                        <img src={TitleLogo} alt="Eggit Logo" className="w-48 h-auto drop-shadow-md" />
+                    <div className="absolute top-2 left-1/2 -translate-x-1/2 z-0 pointer-events-none">
+                        <img src={TitleLogo} alt="Eggit Logo" className="w-48 h-auto drop-shadow-md opacity-80" />
                     </div>
                 </div>
 
                 {/* Avatar & Bubble & Gift Section */}
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-24" style={{ zIndex: 1 }}>
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-24" style={{ zIndex: 5 }}>
                     <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
 
-                        {/* Avatar Bubble (Speech style, synchronized with logger) */}
-                        {currentQuote && (
-                            <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-30">
-                                <div className="bg-white/90 backdrop-blur-sm border-2 border-gray-800 px-6 py-2.5 rounded-2xl shadow-xl max-w-[300px] text-center">
+                        {/* Avatar Bubble (Speech style, synchronized with logger) - Hidden if user needs test */}
+                        {currentQuote && !needsTest && (
+                            <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
+                                <div className="bg-white/70 backdrop-blur-md border-2 border-gray-800 px-6 py-2.5 rounded-2xl shadow-xl max-w-[300px] text-center">
                                     <p className="text-gray-900 font-bold text-sm" style={{ fontFamily: 'RoundedFixedsys' }}>{currentQuote}</p>
-                                    <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3 h-3 bg-white border-r-2 border-b-2 border-gray-800 rotate-45"></div>
+                                    <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3 h-3 bg-white/70 border-r-2 border-b-2 border-gray-800 rotate-45"></div>
                                 </div>
                             </div>
                         )}
 
                         {/* Avatar (Reverted size) */}
-                        <div className="relative w-60 h-60 flex items-center justify-center transition-transform duration-500 hover:scale-105">
+                        <div className="relative w-60 h-60 flex items-center justify-center transition-transform duration-500 hover:scale-105 z-20">
                             {avatarSrc ? (
                                 <img src={avatarSrc} alt="My Avatar" className="h-full w-full object-contain drop-shadow-2xl animate-float" />
                             ) : (
@@ -124,9 +152,28 @@ const MainCenterPanel = () => {
                             )}
                         </div>
 
+                        {/* Interactive Speech Bubble for Egg Users Who Need Test */}
+                        {needsTest && (
+                            <button
+                                onClick={() => navigate('/test')}
+                                className="absolute bottom-[65%] left-1/2 -translate-x-1/2 z-50 group pointer-events-auto"
+                            >
+                                <div className="bg-gradient-to-br from-amber-50 to-orange-50 backdrop-blur-md border-3 border-amber-400 px-8 py-5 rounded-3xl shadow-2xl transition-all hover:scale-105 hover:shadow-amber-200/50 active:scale-95 text-center min-w-[280px]">
+                                    <p className="text-base font-black text-gray-800 leading-tight mb-2">
+                                        🥚 알이 깨질 준비가 됐어요!
+                                    </p>
+                                    <p className="text-amber-600 font-black text-sm flex items-center justify-center gap-2">
+                                        테스트 하러 가기 <ArrowRight size={18} className="animate-bounce-x" />
+                                    </p>
+                                    {/* Arrow for the bubble */}
+                                    <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-5 h-5 bg-gradient-to-br from-amber-50 to-orange-50 border-r-3 border-b-3 border-amber-400 rotate-45"></div>
+                                </div>
+                            </button>
+                        )}
+
                         {/* Gift Box Button - Positioned exactly above the maximized logger (h-[35%] + margin) */}
                         <button
-                            onClick={() => alert("🎉 선물이 도착했습니다! (기능 준비 중)")}
+                            onClick={() => showNotification("🎉 선물이 도착했습니다! (기능 준비 중)", "success")}
                             className="absolute right-8 bottom-[36%] w-14 h-14 bg-white border-4 border-yellow-400 rounded-2xl shadow-xl flex items-center justify-center text-3xl cursor-pointer hover:scale-110 active:scale-90 transition-transform z-30"
                             title="둥지 선물함"
                         >
