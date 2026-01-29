@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Text, Boolean, ForeignKey, Enum as SqEnum
+from sqlalchemy import Column, Integer, String, DateTime, Text, Boolean, ForeignKey, JSON, Enum as SqEnum
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.models.base import Base
@@ -18,6 +18,7 @@ class QuestTitle(str, enum.Enum):
     VISIT_FRIEND_BLOG = "Visit Friends' Blog"
     THREE_DAY_STREAK = "3-day streak"
     COMMIT_FIVE_TIMES = "Commit 5 times"
+    DAILY_BLOG_CHALLENGE = "Daily Blog Challenge"
 
 # 퀘스트 완료 상태
 class QuestStatus(str, enum.Enum):
@@ -51,6 +52,9 @@ class UserQuest(Base):
     
     # 완료 시각 (Daily Quest의 경우 날짜 비교에 사용)
     completed_at = Column(DateTime, nullable=True)
+
+    # 🆕 AI 추천 데이터 (JSON)
+    ai_suggestion = Column(JSON, nullable=True)
     
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())

@@ -16,6 +16,7 @@ class QuestDto(BaseModel):
     exp: int
     done: bool
     type: str  # DAILY or WEEKLY
+    ai_suggestion: dict | None = None  # 🆕 추가
 
 @router.get("/", response_model=List[QuestDto])
 def read_my_quests(
@@ -44,20 +45,46 @@ def read_my_quests(
     for q in active_quests:
         is_done = q.id in completed_quest_ids
         
+        # 🆕 사용자 요청: Daily Blog Challenge는 완료된 경우에만 목록에 노출
+        if q.title == QuestTitle.DAILY_BLOG_CHALLENGE and not is_done:
+            continue
+
         # frequency가 Enum인 경우 value를 가져오고, 아니면 문자열 그대로 사용
         freq_type = q.frequency.value if hasattr(q.frequency, 'value') else str(q.frequency)
         if "." in freq_type:
             freq_type = freq_type.split(".")[-1]
+
+        # 해당 유저의 퀘스트 정보(AI 추천 포함) 조회
+        ai_sugg = None
+        if q.title == QuestTitle.DAILY_BLOG_CHALLENGE:
+            uq = db.query(UserQuest).filter(
+                UserQuest.user_id == current_user.id,
+                UserQuest.quest_id == q.id
+            ).order_by(UserQuest.created_at.desc()).first()
+            if uq:
+                ai_sugg = uq.ai_suggestion
 
         result.append(QuestDto(
             id=q.id,
             text=q.title,
             exp=q.exp_reward,
             done=is_done,
-            type=freq_type
+            type=freq_type,
+            ai_suggestion=ai_sugg
         ))
         
     return result
+
+@router.get("/daily-blog-challenge")
+async def get_daily_blog_challenge(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+):
+    """
+    선물 상자 클릭 시 호출: 오늘의 블로그 챌린지 주제를 가져옵니다.
+    """
+    from app.services import daily_blog_service
+    return await daily_blog_service.get_or_create_daily_blog_challenge(db, current_user)
 
 class QuestCompleteRequest(BaseModel):
     title: QuestTitle

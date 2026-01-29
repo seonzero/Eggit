@@ -43,6 +43,12 @@ def init_default_quests():
                 "description": "이번 주에 5번 이상 커밋하세요.",
                 "exp_reward": 100,
                 "frequency": QuestFrequency.WEEKLY
+            },
+            {
+                "title": QuestTitle.DAILY_BLOG_CHALLENGE,
+                "description": "AI가 추천해준 주제로 블로그를 작성하고 선물 상자를 받으세요! (퀘스트를 받으려면 선물 상자를 누르세요)",
+                "exp_reward": 30,
+                "frequency": QuestFrequency.DAILY
             }
         ]
 
