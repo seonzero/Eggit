@@ -22,7 +22,6 @@ class User(Base):
     
     # 최적화: 누적 방문자 수를 DB 컬럼으로 관리 (조회 성능 극대화)
     total_visits = Column(Integer, default=0, nullable=False)
-    
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
 

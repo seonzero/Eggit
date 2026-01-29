@@ -1,6 +1,6 @@
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
+from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
-from datetime import datetime
 from app.models.base import Base
 
 class Calendar(Base):
@@ -15,7 +15,7 @@ class Calendar(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     repository_name = Column(String(100), nullable=False)
     post_url = Column(String(500), nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=func.now(), index=True)
 
     # Relationships
     user = relationship("User", back_populates="calendars")

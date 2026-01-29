@@ -229,15 +229,16 @@ def task_generate_docs_structure(self, token: str, request_data: dict):
 def task_cleanup_old_quest_records():
     """
     매주 월요일 00:00에 실행
-    - 데일리/위클리 퀘스트 완료 기록 중 지난 기록을 삭제하여 DB 최적화
-    - 'ONE_TIME' 방식이 아닌 것들만 선별삭제 (데이터 무결성 유지)
+    - 데일리/위클리 퀘스트 완료 기록 중 30일(1개월)이 지난 기록을 삭제하여 DB 최적화
+    - 'ONE_TIME' 방식이 아닌 것들만 선별삭제하며, 데이터 이력을 보존하기 위해 최근 1개월 데이터는 남겨둠
     """
     from app.db.session import SessionLocal
     from app.models.quest import Quest, UserQuest, QuestFrequency
+    from datetime import datetime, timezone, timedelta
     
     db = SessionLocal()
     try:
-        logger.info("🧹 Starting weekly quest cleanup...")
+        logger.info("🧹 Starting weekly quest cleanup (preserving last 30 days)...")
         
         # 1. 데일리/위클리 퀘스트 ID 목록 가져오기
         repeatable_quest_ids = [
@@ -249,13 +250,17 @@ def task_cleanup_old_quest_records():
         if not repeatable_quest_ids:
             return "No repeatable quests to cleanup."
 
-        # 2. 해당 퀘스트의 UserQuest 기록 삭제
+        # 2. 한 달(30일) 전 기준점 계산
+        thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
+
+        # 3. 해당 퀘스트 중 기준점 이전의 기록만 삭제
         deleted_count = db.query(UserQuest).filter(
-            UserQuest.quest_id.in_(repeatable_quest_ids)
+            UserQuest.quest_id.in_(repeatable_quest_ids),
+            UserQuest.completed_at < thirty_days_ago
         ).delete(synchronize_session=False)
         
         db.commit()
-        logger.info(f"✅ Cleanup complete: Deleted {deleted_count} quest records.")
+        logger.info(f"✅ Cleanup complete: Deleted {deleted_count} records older than 30 days.")
         return f"Successfully deleted {deleted_count} records."
         
     except Exception as e:

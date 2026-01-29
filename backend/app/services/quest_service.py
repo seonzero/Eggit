@@ -9,11 +9,10 @@ def get_monday_of_week(dt: datetime) -> datetime:
     monday = dt - timedelta(days=dt.weekday())
     return monday.replace(hour=0, minute=0, second=0, microsecond=0)
 
-def check_and_reward_three_day_streak(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
+def check_weekly_streak_achievements(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
     """
-    연속 3일 출석체크 위클리 퀘스트 로직
-    - 월요일 00:00:00 이후의 데일리 체크인 기록을 조회
-    - 오늘 포함 최근 3일 연속 기록이 있으면 보상 지급
+    데일리 체크인 이후 실행되는 위클리 추가 성취 확인 로직
+    - 현재는 '연속 3일 출석' 퀘스트만 포함
     """
     streak_quest = db.query(Quest).filter(
         Quest.title == QuestTitle.THREE_DAY_STREAK,
@@ -27,18 +26,18 @@ def check_and_reward_three_day_streak(db: Session, user_id: int) -> Optional[Dic
     today = now.date()
     monday = get_monday_of_week(now)
     
-    # 1. 이번 주에 이미 보상을 받았는지 확인
-    existing_completion = db.query(UserQuest).filter(
+    # 1. 이번 주 보상 획득 여부 사전 확인
+    already_rewarded = db.query(UserQuest).filter(
         UserQuest.user_id == user_id,
         UserQuest.quest_id == streak_quest.id,
         UserQuest.status == QuestStatus.COMPLETED,
         UserQuest.completed_at >= monday
     ).first()
     
-    if existing_completion:
-        return None  # 이미 이번 주 보상 받음
+    if already_rewarded:
+        return None
 
-    # 2. 이번 주 월요일부터의 데일리 체크인 기록 조회
+    # 2. 이번 주 월요일 이후의 출석 데이터 수집
     daily_quest = db.query(Quest).filter(Quest.title == QuestTitle.DAILY_CHECKIN).first()
     if not daily_quest:
         return None
@@ -50,33 +49,31 @@ def check_and_reward_three_day_streak(db: Session, user_id: int) -> Optional[Dic
         UserQuest.completed_at >= monday
     ).all()
     
-    # 날짜 집합 생성
     checkin_dates = {c.completed_at.date() for c in checkins if c.completed_at}
     
-    # 3. 연속성 검사 (오늘, 어제, 그저께)
-    is_streak = True
-    for i in range(3):
-        target_date = today - timedelta(days=i)
-        if target_date < monday.date() or target_date not in checkin_dates:
-            is_streak = False
-            break
-            
-    if is_streak:
-        # 보상 지급
+    # 3. 연속 3일(오늘, 어제, 그저께) 달성 여부 확인
+    is_streak_achieved = all((today - timedelta(days=i)) in checkin_dates for i in range(3))
+    
+    # 월요일 리셋 규칙: 그저께(T-2)가 이번 주 월요일보다 이전이면 무시
+    if is_streak_achieved and (today - timedelta(days=2)) < monday.date():
+        is_streak_achieved = False
+
+    if is_streak_achieved:
+        # 보상 지급 처리
         from app.crud import crud_avatar
         avatar = crud_avatar.get_avatar_by_user_id(db, user_id)
         if avatar:
             avatar_service.add_experience(db, avatar, streak_quest.exp_reward)
             
-            # 퀘스트 기록 생성/업데이트
-            streak_record = db.query(UserQuest).filter(
+            # UserQuest 기록 생성 또는 갱신
+            user_streak = db.query(UserQuest).filter(
                 UserQuest.user_id == user_id,
                 UserQuest.quest_id == streak_quest.id
             ).first()
             
-            if streak_record:
-                streak_record.status = QuestStatus.COMPLETED
-                streak_record.completed_at = now
+            if user_streak:
+                user_streak.status = QuestStatus.COMPLETED
+                user_streak.completed_at = now
             else:
                 new_uq = UserQuest(
                     user_id=user_id,
@@ -96,7 +93,7 @@ def check_and_reward_three_day_streak(db: Session, user_id: int) -> Optional[Dic
 
 def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
     """
-    로그인 시 자동으로 Daily Check-in Quest를 처리하는 함수
+    로그인 시 자동으로 Daily Check-in Quest를 처리하고 추가 성취(연속 출석 등)를 트리거함
     """
     daily_quest = db.query(Quest).filter(
         Quest.title == QuestTitle.DAILY_CHECKIN,
@@ -106,22 +103,24 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
     if not daily_quest:
         return None
     
-    today = datetime.now(timezone.utc).date()
+    now = datetime.now(timezone.utc)
+    today = now.date()
+    
+    # 1. 중복 출석 확인
     existing_quest = db.query(UserQuest).filter(
         UserQuest.user_id == user_id,
         UserQuest.quest_id == daily_quest.id,
         UserQuest.status == QuestStatus.COMPLETED
     ).order_by(UserQuest.completed_at.desc()).first()
     
-    if existing_quest and existing_quest.completed_at:
-        completed_date = existing_quest.completed_at.date()
-        if completed_date == today:
-            return {
-                "already_completed": True,
-                "exp_gained": 0,
-                "message": "오늘 이미 출석했습니다."
-            }
+    if existing_quest and existing_quest.completed_at and existing_quest.completed_at.date() == today:
+        return {
+            "already_completed": True,
+            "exp_gained": 0,
+            "message": "오늘 이미 출석했습니다."
+        }
     
+    # 2. 보상 지급 (아바타 경험치)
     from app.crud import crud_avatar
     avatar = crud_avatar.get_avatar_by_user_id(db, user_id)
     if not avatar:
@@ -130,32 +129,33 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
     old_level = avatar.level
     avatar_service.add_experience(db, avatar, daily_quest.exp_reward)
     
+    # 3. 출석 기록 데이터베이스 업데이트
     if existing_quest:
         existing_quest.status = QuestStatus.COMPLETED
-        existing_quest.completed_at = datetime.now(timezone.utc)
+        existing_quest.completed_at = now
     else:
         new_user_quest = UserQuest(
             user_id=user_id,
             quest_id=daily_quest.id,
             status=QuestStatus.COMPLETED,
-            completed_at=datetime.now(timezone.utc)
+            completed_at=now
         )
         db.add(new_user_quest)
     
     db.commit()
     db.refresh(avatar)
     
-    # --- 연속 출석체크 위클리 퀘스트 확인 ---
-    streak_result = check_and_reward_three_day_streak(db, user_id)
+    # 4. 연쇄 퀘스트 확인 (위클리 연속 출석 등) - 데일리 체크인 성공 후에만 실행
+    streak_reward = check_weekly_streak_achievements(db, user_id)
     
     message = f"출석 완료! +{daily_quest.exp_reward} EXP 획득"
-    if streak_result:
-        message += f" | {streak_result['quest_title']} 달성! +{streak_result['exp_gained']} EXP 추가 획득"
+    if streak_reward:
+        message += f" | {streak_reward['quest_title']} 달성! +{streak_reward['exp_gained']} EXP 추가 획득"
 
     return {
         "already_completed": False,
         "exp_gained": daily_quest.exp_reward,
-        "streak_reward": streak_result,
+        "streak_reward": streak_reward,
         "old_level": old_level,
         "new_level": avatar.level,
         "new_exp": avatar.exp,

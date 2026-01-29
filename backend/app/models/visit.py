@@ -1,6 +1,6 @@
 from sqlalchemy import Column, Integer, ForeignKey, Date, UniqueConstraint
+from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
-from datetime import datetime, timezone
 from app.models.base import Base
 
 class UserVisit(Base):
@@ -13,7 +13,7 @@ class UserVisit(Base):
     id = Column(Integer, primary_key=True, index=True)
     visitor_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    visit_date = Column(Date, default=lambda: datetime.now(timezone.utc).date(), index=True)
+    visit_date = Column(Date, default=func.current_date(), index=True)
 
     # 한 유저가 특정 유저의 홈피를 하루에 한 번만 카운팅하도록 유니크 제약 조건 (DB 레벨 최적화)
     __table_args__ = (
