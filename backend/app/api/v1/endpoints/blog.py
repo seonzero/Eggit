@@ -34,6 +34,31 @@ REPOSITORY_COLORS = {
     "default": "#8B5CF6"  # 보라색 (기본)
 }
 
+@router.get("/check")
+def check_blog_exists(
+    user_id: int = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    target_user = current_user
+    if user_id:
+        target_user = db.query(User).filter(User.id == user_id).first()
+        if not target_user:
+            return {"exists": False}
+    
+    token = decrypt_token(current_user.github_access_token)
+    try:
+        g = Github(token)
+        repo_name = f"{target_user.username}.github.io"
+        try:
+            g.get_user(target_user.username).get_repo(repo_name)
+            return {"exists": True}
+        except GithubException:
+            return {"exists": False}
+    except Exception:
+        return {"exists": False}
+
+
 # 1. 메인 블로그 생성
 @router.post("/main", response_model=BlogDeployResponse, status_code=status.HTTP_202_ACCEPTED)
 def deploy_main_blog(

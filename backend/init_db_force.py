@@ -27,8 +27,8 @@ def init_default_quests():
                 "frequency": QuestFrequency.DAILY
             },
             {
-                "title": QuestTitle.VISIT_FRIEND_BLOG,
-                "description": "친구의 블로그를 방문하여 글을 읽어보세요.",
+                "title": QuestTitle.VISIT_FRIEND_HOME,
+                "description": "친구의 홈피를 방문하여 소통해보세요.",
                 "exp_reward": 10,
                 "frequency": QuestFrequency.DAILY
             },
@@ -39,9 +39,9 @@ def init_default_quests():
                 "frequency": QuestFrequency.WEEKLY
             },
             {
-                "title": QuestTitle.COMMIT_FIVE_TIMES,
-                "description": "이번 주에 5번 이상 커밋하세요.",
-                "exp_reward": 100,
+                "title": QuestTitle.GUESTBOOK_THREE_TIMES,
+                "description": "이번 주에 친구 방명록을 3개 이상 남기세요.",
+                "exp_reward": 50,
                 "frequency": QuestFrequency.WEEKLY
             }
         ]

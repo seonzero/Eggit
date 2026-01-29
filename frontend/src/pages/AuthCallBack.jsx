@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import axios from "axios";
+import api from "../api/axios";
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/child/*.png', { eager: true });
@@ -54,7 +54,7 @@ export default function AuthCallback() {
             processedRef.current = true;
 
             // API call immediately (animation runs in parallel)
-            axios.post(`${import.meta.env.VITE_API_URL}/auth/login/github`, null, {
+            api.post(`/auth/login/github`, null, {
                 params: { code }
             })
                 .then((res) => {
