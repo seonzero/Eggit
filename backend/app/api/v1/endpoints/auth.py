@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.services.github_service import GitHubService
@@ -11,7 +11,7 @@ from app.services import quest_service
 router = APIRouter()
 
 @router.post("/login/github")
-async def login_github(code: str, db: Session = Depends(deps.get_db)):
+async def login_github(code: str, response: Response, db: Session = Depends(deps.get_db)):
     # 1. GitHub Code -> Access Token 교환
     tokens = await GitHubService.get_token(code)
     
@@ -24,6 +24,16 @@ async def login_github(code: str, db: Session = Depends(deps.get_db)):
     # 4. 우리 서비스 전용 JWT 토큰 발급 (보안/세션 유지용)
     # user.id (PK)를 담아서 토큰 생성
     access_token = security.create_access_token(user.id)
+    
+    # [보안 강화] HttpOnly 쿠키에 토큰 설정
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        httponly=True,
+        samesite="lax",
+        secure=False,  # 개발 환경에서는 False (운영에서는 True 권장)
+        max_age=60 * 60 * 24 * 7  # 7일
+    )
     
     # 5. 아바타 존재 여부 확인 (설문조사 완료 여부)
     avatar = crud_avatar.get_avatar_by_user_id(db, user.id)

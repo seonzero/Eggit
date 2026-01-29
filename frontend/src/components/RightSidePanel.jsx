@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api from '../api/axios';
 import { Bell, Settings, Send as SendIcon, LogOut, UserX, BarChart2, Globe, ArrowRight, X, Layers, BookOpen, PenTool } from 'lucide-react';
 import { Panel } from './CommonUI';
 import ChatSidebar from './ChatSidebar';
@@ -19,37 +19,28 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     // Total unread messages
     const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
 
-    const loadData = () => {
-        const token = localStorage.getItem('access_token');
-        if (!token) return;
+    const loadData = async () => {
+        try {
+            // Fetch quests (personal or friend's)
+            const questParams = !isMe && targetUserId ? { user_id: targetUserId } : {};
+            const questRes = await api.get('/quests', { params: questParams });
+            setQuests(questRes.data);
 
-        // Quests depend on whose home we are in
-        const questsUrl = isMe
-            ? `${import.meta.env.VITE_API_URL}/quests`
-            : `${import.meta.env.VITE_API_URL}/quests?user_id=${targetUserId}`;
-
-        axios.get(questsUrl, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setQuests(res.data)).catch(err => console.error(err));
-
-        // Analytics depends on whose home we are in
-        const analyticsUrl = isMe
-            ? `${import.meta.env.VITE_API_URL}/analytics`
-            : `${import.meta.env.VITE_API_URL}/analytics?user_id=${targetUserId}`;
-
-        axios.get(analyticsUrl, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => {
+            // Fetch analytics
+            const analyticsParams = !isMe && targetUserId ? { user_id: targetUserId } : {};
+            const analyticsRes = await api.get('/analytics', { params: analyticsParams });
             setAnalytics(prev => ({
                 ...prev,
-                totalPosts: res.data.weekly_posts,
-                totalCommits: res.data.weekly_commits,
-                weeklyVisitors: res.data.weekly_visitors
+                totalPosts: analyticsRes.data.weekly_posts,
+                totalCommits: analyticsRes.data.weekly_commits,
+                weeklyVisitors: analyticsRes.data.weekly_visitors
             }));
-        }).catch(e => console.error(e));
 
-        const savedBlog = localStorage.getItem('representative_blog_url');
-        if (savedBlog) setBlogUrl(savedBlog);
+            const savedBlog = localStorage.getItem('representative_blog_url');
+            if (savedBlog) setBlogUrl(savedBlog);
+        } catch (err) {
+            console.error(err);
+        }
     };
 
     useEffect(() => {

@@ -1,17 +1,18 @@
 from typing import Generator, Optional
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Request
 # [변경 1] HTTPBearer와 자격 증명 모델 임포트
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials 
 from jose import jwt, JWTError
 from sqlalchemy.orm import Session
+from typing import Generator, Optional
 
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.models.user import User 
 
 # [변경 2] OAuth2PasswordBearer 대신 HTTPBearer 사용
-# (이것이 Docs에 단순 'Authorize' 버튼과 토큰 입력창을 생성합니다)
-security = HTTPBearer()
+# auto_error=False를 설정하여 쿠키를 통한 인증도 허용할 수 있게 함
+security = HTTPBearer(auto_error=False)
 
 def get_db() -> Generator:
     try:
@@ -22,18 +23,24 @@ def get_db() -> Generator:
 
 def get_current_user(
     db: Session = Depends(get_db),
-    # [변경 3] HTTPBearer를 의존성으로 주입받아 credentials 객체를 가져옴
-    credentials: HTTPAuthorizationCredentials = Depends(security)
+    request: Request = None,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
 ) -> User:
     
-    # [변경 4] 객체 내부에서 순수 토큰 문자열만 추출 (Bearer 접두사 제외된 값)
-    token = credentials.credentials
+    token = None
+    if credentials:
+        token = credentials.credentials
+    elif request:
+        token = request.cookies.get("access_token")
 
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="자격 증명을 검증할 수 없습니다.",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+    if not token:
+        raise credentials_exception
     
     try:
         # 이후 로직은 기존과 동일하게 token 문자열을 사용하면 됩니다.

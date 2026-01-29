@@ -201,7 +201,7 @@ def check_guestbook_quest_achievements(db: Session, user_id: int) -> Optional[Di
     now = datetime.now(timezone.utc)
     monday = get_monday_of_week(now)
 
-    # 이번 주에 이미 완료(COMPLETED) 또는 수령(CLAIMED)했는지 확인
+    # 이번 주에 이미 완료(COMPLETED)했는지 확인
     already_done = db.query(UserQuest).filter(
         UserQuest.user_id == user_id,
         UserQuest.quest_id == quest.id,

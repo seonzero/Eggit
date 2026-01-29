@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api from '../api/axios';
 import useUserStore from '../store/useUserStore';
 
 import LeftSidePanel from '../components/LeftSidePanel';
@@ -27,9 +27,7 @@ const MainPage = () => {
         }
 
         // 1. Fetch my info
-        axios.get(`${import.meta.env.VITE_API_URL}/users/me`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(async (res) => {
+        api.get(`/users/me`).then(async (res) => {
             const myUser = res.data;
             setUser(myUser);
 
@@ -41,16 +39,12 @@ const MainPage = () => {
                 setIsMe(false);
                 try {
                     // Fetch target user id by username
-                    const userRes = await axios.get(`${import.meta.env.VITE_API_URL}/users/by-username/${targetUsername}`, {
-                        headers: { Authorization: `Bearer ${token}` }
-                    });
+                    const userRes = await api.get(`/users/by-username/${targetUsername}`);
                     const targetUser = userRes.data;
                     setTargetUserId(targetUser.id);
 
                     // Visit API
-                    axios.post(`${import.meta.env.VITE_API_URL}/friends/${targetUser.id}/visit`, {}, {
-                        headers: { Authorization: `Bearer ${token}` }
-                    }).catch(err => console.error("방문 기록 실패:", err));
+                    api.post(`/friends/${targetUser.id}/visit`, {}).catch(err => console.error("방문 기록 실패:", err));
                 } catch (err) {
                     console.error("친구 정보 로드 실패:", err);
                     // navigate("/"); // Optional: redirect if user doesn't exist
