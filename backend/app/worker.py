@@ -220,3 +220,57 @@ def task_generate_docs_structure(self, token: str, request_data: dict):
     except Exception as e:
         logger.error(f"❌ [AI Debug] Task Failed: {str(e)}")
         raise self.retry(exc=e, countdown=5, max_retries=2)
+
+
+# =================================================================
+# 5. 주간 퀘스트 데이터 정리 워커 (Cleanup)
+# =================================================================
+@celery_app.task
+def task_cleanup_old_quest_records():
+    """
+    매주 월요일 00:00에 실행
+    - 데일리/위클리 퀘스트 완료 기록 중 지난 기록을 삭제하여 DB 최적화
+    - 'ONE_TIME' 방식이 아닌 것들만 선별삭제 (데이터 무결성 유지)
+    """
+    from app.db.session import SessionLocal
+    from app.models.quest import Quest, UserQuest, QuestFrequency
+    
+    db = SessionLocal()
+    try:
+        logger.info("🧹 Starting weekly quest cleanup...")
+        
+        # 1. 데일리/위클리 퀘스트 ID 목록 가져오기
+        repeatable_quest_ids = [
+            q.id for q in db.query(Quest.id).filter(
+                Quest.frequency.in_([QuestFrequency.DAILY, QuestFrequency.WEEKLY])
+            ).all()
+        ]
+        
+        if not repeatable_quest_ids:
+            return "No repeatable quests to cleanup."
+
+        # 2. 해당 퀘스트의 UserQuest 기록 삭제
+        deleted_count = db.query(UserQuest).filter(
+            UserQuest.quest_id.in_(repeatable_quest_ids)
+        ).delete(synchronize_session=False)
+        
+        db.commit()
+        logger.info(f"✅ Cleanup complete: Deleted {deleted_count} quest records.")
+        return f"Successfully deleted {deleted_count} records."
+        
+    except Exception as e:
+        logger.error(f"❌ Cleanup Task Failed: {e}")
+        db.rollback()
+        return str(e)
+    finally:
+        db.close()
+
+# --- Celery Beat 설정 (주기적 실행) ---
+from celery.schedules import crontab
+
+celery_app.conf.beat_schedule = {
+    "weekly-quest-cleanup": {
+        "task": "app.worker.task_cleanup_old_quest_records",
+        "schedule": crontab(hour=0, minute=0, day_of_week="monday"),
+    },
+}

@@ -19,8 +19,19 @@ class User(Base):
     
     is_active = Column(Boolean, default=True)
     tutorial_completed = Column(Boolean, default=False, nullable=False)
+    
+    # 최적화: 누적 방문자 수를 DB 컬럼으로 관리 (조회 성능 극대화)
+    total_visits = Column(Integer, default=0, nullable=False)
+    
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
 
     # Relationships
     avatar = relationship("Avatar", uselist=False, back_populates="user")
+    
+    # New relationships for Calendar, Guestbook, and Visits
+    calendars = relationship("Calendar", back_populates="user", cascade="all, delete-orphan")
+    authored_guestbook_messages = relationship("Guestbook", foreign_keys="Guestbook.author_id", back_populates="author")
+    received_guestbook_messages = relationship("Guestbook", foreign_keys="Guestbook.owner_id", back_populates="owner")
+    visits_made = relationship("UserVisit", foreign_keys="UserVisit.visitor_id", back_populates="visitor")
+    visits_received = relationship("UserVisit", foreign_keys="UserVisit.owner_id", back_populates="owner")
