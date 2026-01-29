@@ -105,8 +105,19 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         } else {
             loadGuestbookLogs();
         }
+
+        const handleAvatarUpdate = () => {
+            loadAvatar();
+            loadGuestbookLogs();
+        };
+        window.addEventListener('avatarUpdated', handleAvatarUpdate);
+
+        return () => {
+            window.removeEventListener('avatarUpdated', handleAvatarUpdate);
+        };
     }, [isMe, targetUserId]);
 
+    // Set a random quote - Only if isMe
     useEffect(() => {
         if (!isMe) {
             setCurrentQuote("");
@@ -132,6 +143,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
         try {
             const token = localStorage.getItem('access_token');
+            // Ensure owner_id is an integer
             const payload = {
                 owner_id: parseInt(tid),
                 content: guestbookText
@@ -196,19 +208,24 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 onClose={() => setNotification({ show: false, message: '', type: 'info' })}
             />
             <div className="flex flex-col h-full relative">
+                {/* Nest Area */}
                 <div className="h-full relative overflow-hidden">
                     <div
                         className="absolute inset-0 bg-cover bg-center bg-no-repeat"
                         style={{ backgroundImage: `url(${Room1Bg})` }}
                     ></div>
+
                     <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+
                     <div className="absolute top-2 left-1/2 -translate-x-1/2 z-0 pointer-events-none">
                         <img src={TitleLogo} alt="Eggit Logo" className="w-48 h-auto drop-shadow-md opacity-80" />
                     </div>
                 </div>
 
+                {/* Avatar & Bubble Section */}
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-24" style={{ zIndex: 5 }}>
                     <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
+
                         {currentQuote && !needsTest && isMe && (
                             <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
                                 <div className="bg-white/70 backdrop-blur-md border-2 border-gray-800 px-6 py-2.5 rounded-2xl shadow-xl max-w-[300px] text-center">
@@ -255,6 +272,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                     </div>
                 </div>
 
+                {/* NEST_LOGGER (MapleStory style) */}
                 <div className={`absolute bottom-4 left-4 right-4 transition-all duration-300 ${chatMinimized ? 'h-12' : 'h-[35%]'}`} style={{ zIndex: 10 }}>
                     <div className="h-full bg-black/70 backdrop-blur-md rounded-2xl border-2 border-white/20 shadow-2xl flex flex-col overflow-hidden relative">
                         <button
@@ -292,6 +310,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                             ))}
                         </div>
 
+                        {/* Guestbook Input for Friends */}
                         {!isMe && !chatMinimized && (
                             <form onSubmit={handleWriteGuestbook} className="px-5 py-3 bg-white/5 border-t border-white/10 flex gap-2">
                                 <input
@@ -308,6 +327,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                         {chatMinimized && chatLogs.length > 0 && (
                             <div className="flex-1 px-5 py-2 flex items-center gap-3">
                                 {(() => {
+                                    // If friend view, prioritize showing guestbook logs
                                     const logs = [...chatLogs].reverse();
                                     const displayLog = !isMe
                                         ? (logs.find(l => l.type === 'guestbook') || logs[0])

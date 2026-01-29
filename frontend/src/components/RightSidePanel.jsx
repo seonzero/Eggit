@@ -194,7 +194,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                     </div>
                                     <div className="flex flex-col items-end flex-shrink-0">
                                         <span className="text-[10px] font-black text-yellow-500 bg-yellow-50 px-1.5 py-0.5 rounded whitespace-nowrap">
-                                            +{q.exp_reward || 10} XP
+                                            +{q.exp || 10} XP
                                         </span>
                                     </div>
                                 </div>
@@ -231,7 +231,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                     </div>
                                     <div className="flex flex-col items-end flex-shrink-0">
                                         <span className="text-[10px] font-black text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded whitespace-nowrap">
-                                            +{q.exp_reward || 50} XP
+                                            +{q.exp || 50} XP
                                         </span>
                                     </div>
                                 </div>

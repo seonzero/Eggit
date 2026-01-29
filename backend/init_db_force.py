@@ -39,12 +39,6 @@ def init_default_quests():
                 "frequency": QuestFrequency.WEEKLY
             },
             {
-                "title": QuestTitle.COMMIT_FIVE_TIMES,
-                "description": "이번 주에 5번 이상 커밋하세요.",
-                "exp_reward": 100,
-                "frequency": QuestFrequency.WEEKLY
-            },
-            {
                 "title": QuestTitle.GUESTBOOK_THREE_TIMES,
                 "description": "이번 주에 친구 방명록을 3개 이상 남기세요.",
                 "exp_reward": 50,
