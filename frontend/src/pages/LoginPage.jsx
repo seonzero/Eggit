@@ -16,29 +16,18 @@ const LoginPage = () => {
     };
 
     return (
-        <div
-        className="min-h-screen flex items-center justify-center"
-        style={{
-            backgroundImage: "url('/assets/background.jpg')",
-            backgroundSize: "cover",
-            backgroundPosition: "center",
-            backgroundRepeat: "no-repeat",
-        }}
-        >
-      <div className="test">
-            <div className=" p-8 rounded-xl shadow-lg  max-w-sm w-full text-center space-y-8">
+        <div className="min-h-screen flex items-center justify-center bg-gray-100">
+            <div className="bg-white p-8 rounded-xl shadow-lg border border-gray-200 max-w-sm w-full text-center space-y-8">
 
                 {/* Logo Section */}
-          
                 <div className="space-y-2">
-                    
                     <div className="w-16 h-16 bg-gray-900 text-white rounded-xl flex items-center justify-center text-3xl font-black mx-auto shadow-md">
                         E
                     </div>
                     <h1 className="text-2xl font-black text-gray-800 tracking-widest">EGGIT</h1>
                     <p className="text-sm text-gray-500">당신의 커밋을 키워보세요 🐣</p>
                 </div>
-      
+
                 {/* Login Button */}
                 <button
                     onClick={handleLogin}
@@ -52,8 +41,6 @@ const LoginPage = () => {
                     로그인 시 eggit의 이용약관에 동의하게 됩니다.
                 </div>
             </div>
-      </div>
-
         </div>
     );
 };
