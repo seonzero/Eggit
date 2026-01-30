@@ -255,37 +255,7 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                 }
 
 
-                <div className="input-panel-icon space-y-2">
-                    {/* [디버그] 실제 경험치 획득 테스트 */}
-                    {isMe && (
-                        <div className="grid grid-cols-2 gap-2">
-                            <button
-                                onClick={async () => {
-                                    try {
-                                        await apiClient.post(`/avatar/gain-exp?amount=10`);
-                                        window.dispatchEvent(new Event('avatarUpdated'));
-                                    } catch (err) {
-                                        console.error("EXP 지급 실패:", err);
-                                    }
-                                }}
-                                className="py-2 bg-yellow-400 hover:bg-yellow-500 text-white rounded-lg text-[10px] font-black transition-all shadow-sm active:scale-95"
-                                style={{ fontFamily: 'RoundedFixedsys' }}
-                            >
-                                ➕ GAIN 10 EXP
-                            </button>
-                            <button
-                                onClick={() => {
-                                    setShowLevelUp(true);
-                                    setTimeout(() => setShowLevelUp(false), 2000);
-                                }}
-                                className="py-2 bg-gray-400 hover:bg-gray-500 text-white rounded-lg text-[10px] font-black transition-all shadow-sm active:scale-95"
-                                style={{ fontFamily: 'RoundedFixedsys' }}
-                            >
-                                ✨ ANIM TEST
-                            </button>
-                        </div>
-                    )}
-
+                <div className="input-panel-icon">
                     <button
                         onClick={() => targetUser?.username && window.open(`https://${targetUser.username}.github.io`, '_blank')}
                         disabled={!hasBlog}

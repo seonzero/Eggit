@@ -145,13 +145,13 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         const particleCount = Math.max(3, Math.min(Math.floor(expGained / 2), 15));
         console.log(`✨ 파티클 ${particleCount}개 생성 (EXP: ${expGained})`);
 
-        const emojis = ['⭐', '✨'];
+        const emojis = ['✦', '✧', '✨', '✴', '✳'];
 
         for (let i = 0; i < particleCount; i++) {
             setTimeout(() => {
                 const particle = document.createElement('div');
                 particle.className = 'particle';
-                particle.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+                particle.innerHTML = `<span class="particle-inner">${emojis[Math.floor(Math.random() * emojis.length)]}</span>`;
                 particle.style.cssText = `
                     left: ${startX}px;
                     top: ${startY}px;
@@ -160,8 +160,8 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 `;
                 document.body.appendChild(particle);
 
-                // 애니메이션 완료(1.8s) 후 제거
-                setTimeout(() => particle.remove(), 1000);
+                // 애니메이션 완료(2.2s) 후 제거
+                setTimeout(() => particle.remove(), 3000);
             }, i * 50); // 순차적으로 생성
         }
     };
@@ -318,15 +318,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
 
             {/* 2. Quest Board (Larger & Visualized) */}
             <Panel className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                {/* [디버그용] 파티클 테스트 버튼 */}
-                <div className="pb-4">
-                    <button
-                        onClick={(e) => createExpParticles(e.currentTarget, 30)}
-                        className="w-full py-2 bg-yellow-400/80 hover:bg-yellow-400 text-gray-900 rounded-lg text-[10px] font-black uppercase tracking-wider shadow-sm active:scale-95 transition-all border border-yellow-500"
-                    >
-                        ✨ 파티클 경로 테스트 (To Profile)
-                    </button>
-                </div>
 
                 {/* Daily Quests */}
                 <div className="flex-1 flex flex-col min-h-0 mb-6">
@@ -348,20 +339,19 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                             return (
                                 <div
                                     key={q.id}
-                                    onClick={(e) => isCompleted && handleClaimReward(q.id, e)}
                                     className={`
                                             group p-2.5 rounded-xl border transition-all duration-300 relative overflow-hidden
                                             ${isClaimed
                                             ? 'bg-gray-50 border-gray-100 opacity-60 scale-[0.98]'
                                             : isCompleted && isMe
-                                                ? 'bg-blue-50/50 border-blue-400 cursor-pointer shadow-[0_0_15px_rgba(59,130,246,0.2)] hover:shadow-[0_0_20px_rgba(59,130,246,0.4)] hover:scale-[1.02] active:scale-95'
-                                                : 'bg-white border-gray-200 hover:border-gray-300'
+                                                ? 'bg-blue-50/50 border-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.1)]'
+                                                : 'bg-white border-gray-200'
                                         }
                                         `}
                                 >
                                     {/* 보상 수령 가능 시 반짝이는 배경 효과 */}
                                     {isCompleted && isMe && (
-                                        <div className="absolute inset-0 bg-gradient-to-r from-blue-400/10 to-transparent animate-shimmer pointer-events-none"></div>
+                                        <div className="absolute inset-0 bg-gradient-to-r from-blue-400/5 to-transparent animate-shimmer pointer-events-none"></div>
                                     )}
 
                                     <div className="flex items-start gap-2 relative z-10">
@@ -369,7 +359,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                             {isClaimed ? (
                                                 <span className="text-blue-500 text-sm font-black">✓</span>
                                             ) : isCompleted ? (
-                                                <div className="w-3 h-3 rounded-full bg-blue-500 animate-ping"></div>
+                                                <div className="w-2.5 h-2.5 rounded-full bg-blue-500"></div>
                                             ) : (
                                                 <div className="w-2 h-2 rounded-full bg-gray-200 mt-1"></div>
                                             )}
@@ -378,9 +368,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                             <p className={`font-bold text-sm leading-tight break-words ${isClaimed ? 'text-gray-400 line-through' : 'text-gray-800'}`}>
                                                 {q.text || "제목 없음"}
                                             </p>
-                                            {isCompleted && isMe && (
-                                                <p className="text-[10px] font-black text-blue-500 mt-0.5 animate-bounce">클릭하여 보상 받기!</p>
-                                            )}
                                         </div>
                                         <div className="flex flex-col items-end flex-shrink-0">
                                             <span className={`text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap transition-colors ${isClaimed ? 'bg-gray-100 text-gray-400' : 'bg-yellow-50 text-yellow-600'
@@ -414,23 +401,22 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                             return (
                                 <div
                                     key={q.id}
-                                    onClick={(e) => isCompleted && handleClaimReward(q.id, e)}
                                     className={`
-                                        p-2.5 rounded-xl border-2 border-dashed transition-all duration-300
-                                        ${isClaimed
+                                         p-2.5 rounded-xl border-2 border-dashed transition-all duration-300
+                                         ${isClaimed
                                             ? 'bg-indigo-50 border-indigo-100 opacity-60 scale-[0.98]'
                                             : isCompleted && isMe
-                                                ? 'bg-indigo-50 border-indigo-400 cursor-pointer shadow-[0_0_15px_rgba(79,70,229,0.2)] hover:scale-[1.02] active:scale-95'
+                                                ? 'bg-indigo-50 border-indigo-400 shadow-[0_0_15px_rgba(79,70,229,0.1)]'
                                                 : 'bg-indigo-50/30 border-indigo-200'
                                         }
-                                    `}
+                                     `}
                                 >
                                     <div className="flex items-start gap-2">
                                         <div className="mt-1 flex-shrink-0">
                                             {isClaimed ? (
                                                 <span className="text-indigo-600 text-sm font-black">✓</span>
                                             ) : isCompleted ? (
-                                                <div className="w-3 h-3 rounded-full bg-indigo-500 animate-ping"></div>
+                                                <div className="w-2.5 h-2.5 rounded-full bg-indigo-500"></div>
                                             ) : (
                                                 <div className="w-2 h-2 rounded-full bg-indigo-200 mt-1"></div>
                                             )}
@@ -439,9 +425,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                             <p className={`font-bold text-sm break-words ${isClaimed ? 'text-indigo-800 line-through' : 'text-indigo-900'}`}>
                                                 {q.title || q.text}
                                             </p>
-                                            {isCompleted && isMe && (
-                                                <p className="text-[10px] font-black text-indigo-600 mt-0.5">클릭하여 보상 수령 ✨</p>
-                                            )}
                                         </div>
                                         <div className="flex flex-col items-end flex-shrink-0">
                                             <span className={`text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap transition-colors ${isClaimed ? 'bg-indigo-100 text-indigo-400' : 'bg-indigo-100/50 text-indigo-500'

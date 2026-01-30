@@ -172,9 +172,7 @@ const DeveloperTest = () => {
 
     // 알이 깨진 후 캐릭터 표시
     if (animState === 'hatched') {
-        const childImagesArray = Object.values(childImages);
-        const matchingImage = childImagesArray.find(img => img.default.includes(resultCode.toLowerCase()));
-        const childImageSrc = matchingImage?.default;
+        const childImageSrc = childImages[`../assets/images/child/${resultCode.toLowerCase()}.png`]?.default;
 
         return (
             <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
