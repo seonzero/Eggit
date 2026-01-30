@@ -16,6 +16,7 @@ import {
     Image,
     Eye,
     FileCode,
+    Save, // 🆕 추가
 } from "lucide-react";
 
 export default function MarkdownEditor({
@@ -24,7 +25,8 @@ export default function MarkdownEditor({
     postTitle,
     setPostTitle,
     markdownContent,
-    setMarkdownContent
+    setMarkdownContent,
+    onSave // 🆕 추가
 }) {
     const [viewMode, setViewMode] = useState('code');
     const textareaRef = useRef(null);
@@ -157,26 +159,36 @@ export default function MarkdownEditor({
                 <div className="px-4 py-3 border-b border-gray-200 bg-gray-50 flex items-center justify-between">
                     <h3 className="font-bold text-lg text-gray-800">Markdown Editor</h3>
 
-                    <div className="flex gap-1 bg-gray-200 rounded-lg p-1">
+                    <div className="flex gap-2">
+                        <div className="flex gap-1 bg-gray-200 rounded-lg p-1">
+                            <button
+                                onClick={() => setViewMode('code')}
+                                className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'code'
+                                    ? 'bg-white text-blue-600 shadow-sm'
+                                    : 'text-gray-600 hover:text-gray-800'
+                                    }`}
+                            >
+                                <FileCode size={16} />
+                                Code
+                            </button>
+                            <button
+                                onClick={() => setViewMode('preview')}
+                                className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'preview'
+                                    ? 'bg-white text-blue-600 shadow-sm'
+                                    : 'text-gray-600 hover:text-gray-800'
+                                    }`}
+                            >
+                                <Eye size={16} />
+                                Preview
+                            </button>
+                        </div>
+
                         <button
-                            onClick={() => setViewMode('code')}
-                            className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'code'
-                                ? 'bg-white text-blue-600 shadow-sm'
-                                : 'text-gray-600 hover:text-gray-800'
-                                }`}
+                            onClick={onSave}
+                            className="flex items-center gap-1 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold shadow-sm transition-colors"
                         >
-                            <FileCode size={16} />
-                            Code
-                        </button>
-                        <button
-                            onClick={() => setViewMode('preview')}
-                            className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'preview'
-                                ? 'bg-white text-blue-600 shadow-sm'
-                                : 'text-gray-600 hover:text-gray-800'
-                                }`}
-                        >
-                            <Eye size={16} />
-                            Preview
+                            <Save size={16} />
+                            Post
                         </button>
                     </div>
                 </div>

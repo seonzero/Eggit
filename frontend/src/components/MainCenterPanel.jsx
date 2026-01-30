@@ -30,6 +30,11 @@ const MainCenterPanel = () => {
     const [chatMinimized, setChatMinimized] = useState(false);
     const [currentQuote, setCurrentQuote] = useState("");
 
+    // 🎁 선물 상자 관련 state
+    const [giftModalOpen, setGiftModalOpen] = useState(false);
+    const [giftData, setGiftData] = useState(null);
+    const [giftLoading, setGiftLoading] = useState(false);
+
     useEffect(() => {
         const token = localStorage.getItem('access_token');
         if (!token) return;
@@ -69,6 +74,38 @@ const MainCenterPanel = () => {
         };
         setChatLogs(prev => [...prev.slice(-19), newLog]);
     }, []);
+
+    // 🎁 선물 상자 클릭 핸들러
+    const handleGiftBoxClick = async () => {
+        setGiftLoading(true);
+        const token = localStorage.getItem('access_token');
+
+        try {
+            const response = await axios.get(
+                `${import.meta.env.VITE_API_URL}/quests/daily-blog-challenge`,
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+
+            setGiftData(response.data);
+            setGiftModalOpen(true);
+
+            // 로그 추가
+            const newLog = {
+                id: `gift-${Date.now()}`,
+                type: 'complete',
+                text: response.data.status === 'COMPLETED'
+                    ? '🎁 오늘의 챌린지를 이미 완료했어요!'
+                    : '🎁 새로운 블로그 주제를 받았어요!',
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            };
+            setChatLogs(prev => [...prev.slice(-19), newLog]);
+        } catch (error) {
+            console.error('Gift box error:', error);
+            alert('선물 상자를 여는 중 오류가 발생했습니다.');
+        } finally {
+            setGiftLoading(false);
+        }
+    };
 
     const getAvatarSrc = (data) => {
         if (!data) return null;
@@ -126,11 +163,12 @@ const MainCenterPanel = () => {
 
                         {/* Gift Box Button - Positioned exactly above the maximized logger (h-[35%] + margin) */}
                         <button
-                            onClick={() => alert("🎉 선물이 도착했습니다! (기능 준비 중)")}
-                            className="absolute right-8 bottom-[36%] w-14 h-14 bg-white border-4 border-yellow-400 rounded-2xl shadow-xl flex items-center justify-center text-3xl cursor-pointer hover:scale-110 active:scale-90 transition-transform z-30"
-                            title="둥지 선물함"
+                            onClick={handleGiftBoxClick}
+                            disabled={giftLoading}
+                            className="absolute right-8 bottom-[36%] w-14 h-14 bg-white border-4 border-yellow-400 rounded-2xl shadow-xl flex items-center justify-center text-3xl cursor-pointer hover:scale-110 active:scale-90 transition-transform z-30 disabled:opacity-50"
+                            title="데일리 블로그 챌린지"
                         >
-                            🎁
+                            {giftLoading ? '⏳' : '🎁'}
                         </button>
                     </div>
                 </div>
@@ -169,6 +207,95 @@ const MainCenterPanel = () => {
                         )}
                     </div>
                 </div>
+
+                {/* 🎁 선물 상자 모달 */}
+                {giftModalOpen && giftData && (
+                    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={() => setGiftModalOpen(false)}>
+                        <div className="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-3xl p-8 max-w-md w-full mx-4 shadow-2xl border-4 border-yellow-400" onClick={(e) => e.stopPropagation()}>
+                            {giftData.status === 'COMPLETED' ? (
+                                // 이미 완료한 경우
+                                <>
+                                    <div className="text-center">
+                                        <div className="text-6xl mb-4 animate-bounce">💝</div>
+                                        <h2 className="text-2xl font-bold text-gray-800 mb-4">오늘의 챌린지 완료!</h2>
+                                        <p className="text-gray-700 text-lg mb-6">{giftData.message}</p>
+                                        <div className="bg-yellow-100 border-2 border-yellow-400 rounded-xl p-4">
+                                            <p className="text-sm text-gray-600">획득한 경험치</p>
+                                            <p className="text-3xl font-bold text-yellow-600">+{giftData.exp_reward} EXP</p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        onClick={() => setGiftModalOpen(false)}
+                                        className="mt-6 w-full bg-yellow-400 hover:bg-yellow-500 text-gray-800 font-bold py-3 px-6 rounded-xl transition-colors"
+                                    >
+                                        닫기
+                                    </button>
+                                </>
+                            ) : (
+                                // 새로운 주제 추천
+                                <>
+                                    <div className="text-center mb-6">
+                                        <div className="text-5xl mb-3">🎁✨</div>
+                                        <h2 className="text-2xl font-bold text-gray-800">오늘의 블로그 챌린지</h2>
+                                    </div>
+
+                                    {giftData.suggestion && (
+                                        <div className="space-y-4">
+                                            <div className="bg-white rounded-xl p-5 border-2 border-yellow-300">
+                                                <p className="text-sm text-gray-500 mb-2">AI 추천 메시지</p>
+                                                <p className="text-gray-800 font-medium leading-relaxed">{giftData.suggestion.message}</p>
+                                            </div>
+
+                                            <div className="bg-gradient-to-r from-yellow-100 to-orange-100 rounded-xl p-5 border-2 border-yellow-400">
+                                                <p className="text-sm text-gray-600 mb-2">📝 추천 제목</p>
+                                                <p className="text-lg font-bold text-gray-900">{giftData.suggestion.title}</p>
+                                            </div>
+
+                                            <div className="bg-white rounded-xl p-5 border-2 border-yellow-300">
+                                                <p className="text-sm text-gray-600 mb-3">🔑 핵심 키워드</p>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {giftData.suggestion.keywords?.map((keyword, idx) => (
+                                                        <span key={idx} className="bg-yellow-200 text-gray-800 px-3 py-1 rounded-full text-sm font-medium">
+                                                            {keyword}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div className="bg-green-50 border-2 border-green-300 rounded-xl p-4 text-center">
+                                                <p className="text-sm text-gray-600">완료 시 획득 경험치</p>
+                                                <p className="text-2xl font-bold text-green-600">+{giftData.exp_reward} EXP</p>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="mt-6 flex gap-3">
+                                        <button
+                                            onClick={() => setGiftModalOpen(false)}
+                                            className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-3 px-6 rounded-xl transition-colors"
+                                        >
+                                            나중에
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setGiftModalOpen(false);
+                                                navigate('/blog/post', {
+                                                    state: {
+                                                        suggestion: giftData.suggestion,
+                                                        isDailyChallenge: true
+                                                    }
+                                                });
+                                            }}
+                                            className="flex-1 bg-yellow-400 hover:bg-yellow-500 text-gray-800 font-bold py-3 px-6 rounded-xl transition-colors"
+                                        >
+                                            지금 쓰러 가기 ✍️
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                )}
             </div>
         </Panel>
     );
