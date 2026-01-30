@@ -43,3 +43,17 @@ body {
 .animate-fade-in {
   animation: fade-in 0.2s ease-out;
 }
+
+.test {
+    border: 16px solid transparent;
+    border-image-source: url("assets/frame.png");
+    border-image-slice: 12 fill;
+    border-image-width: 2;
+    border-image-repeat: round;
+    box-sizing: border-box;
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
+    -webkit-appearance: none;
+    image-rendering: pixelated;
+  }
