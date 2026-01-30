@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, BackgroundTasks, Response  # [추가] BackgroundTasks 임포트
+from fastapi import APIRouter, Depends, BackgroundTasks, Response
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.services.github.github_service import GitHubService
@@ -8,14 +8,15 @@ from app.schemas.user import UserResponse
 from app.models.avatar import Avatar
 from app.models.dashboard import UserDashboard
 from app.services import quest_service
-from datetime import datetime # [추가] 시간 업데이트용
+from datetime import datetime
 
 router = APIRouter()
 
 @router.post("/login/github")
 async def login_github(
+    response: Response,  # <--- [핵심 수정] 여기에 Response 객체를 주입받아야 합니다.
     code: str, 
-    background_tasks: BackgroundTasks, # [추가] 백그라운드 작업 의존성 주입
+    background_tasks: BackgroundTasks,
     db: Session = Depends(deps.get_db)
 ):
     # 1. GitHub Code -> Access Token 교환
@@ -47,7 +48,6 @@ async def login_github(
         db.refresh(dashboard)
 
     # 2) [핵심] 백그라운드에서 깃허브 데이터 긁어오기 실행
-    # 로그인 응답은 즉시 가고, 서버 뒤단에서 깃허브 분석이 돕니다.
     background_tasks.add_task(
         GitHubService.fetch_and_update_github_stats, 
         db, 
@@ -59,29 +59,28 @@ async def login_github(
     # 4. JWT 토큰 발급
     access_token = security.create_access_token(user.id)
     
-    # 5. 아바타 확인
-    # 🍪 HttpOnly 쿠키로 토큰 설정 (XSS 공격 방지)
+    # 5. 쿠키 설정 (이제 response 객체가 정의되었으므로 에러가 나지 않습니다)
     response.set_cookie(
         key="access_token",
         value=access_token,
-        httponly=True,  # JavaScript 접근 차단
-        secure=False,   # 개발: False, 프로덕션: True (HTTPS 필수)
-        samesite="lax", # CSRF 공격 방지
+        httponly=True,   # JavaScript 접근 차단
+        secure=False,    # 로컬 개발 환경(HTTP)에서는 False여야 함
+        samesite="lax",  # CSRF 공격 방지
         max_age=60 * 60 * 24 * 30  # 30일
     )
     
-    # 5. 아바타 존재 여부 확인 (설문조사 완료 여부)
+    # 6. 아바타 존재 여부 확인
     avatar = crud_avatar.get_avatar_by_user_id(db, user.id)
     has_avatar = avatar is not None
     
-    # 6. 자동 출석 체크
+    # 7. 자동 출석 체크
     quest_result = None
     if has_avatar:
         quest_result = quest_service.auto_check_in_user(db, user.id)
     
-    # 7. 응답 구성
+    # 8. 응답 구성
     result = {
-        "access_token": access_token,  # 기존 호환성 유지
+        "access_token": access_token,
         "token_type": "bearer",
         "user": UserResponse.model_validate(user),
         "has_avatar": has_avatar

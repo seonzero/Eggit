@@ -7,7 +7,6 @@ from app.services.github.github_service import GitHubService # 작성하신 서�
 from app.models.user import User # User 모델
 from app.api.deps import get_db, get_current_user
 from app.core.security import decrypt_token
-from app.services.github_service import GitHubService
 from app.models.user import User
 from app.models.friend import Friendship
 from app.models.chat import ChatMessage

@@ -467,3 +467,37 @@ body {
   mask-image: radial-gradient(circle at center, black 65%, transparent 100%);
   -webkit-mask-image: radial-gradient(circle at center, black 65%, transparent 100%);
 }
+
+/* 3D Flip Container */
+.flip-container {
+  perspective: 1000px;
+  width: 100%;
+  height: 100%;
+}
+
+.flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.6s;
+  transform-style: preserve-3d;
+}
+
+/* isFlipped 클래스가 붙으면 회전 */
+.flip-inner.flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-front, .flip-back {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden; /* 뒷면 숨김 */
+  display: flex;
+  flex-direction: column;
+}
+
+/* 뒷면은 이미 뒤집혀 있어야 함 */
+.flip-back {
+  transform: rotateY(180deg);
+}
