@@ -17,13 +17,13 @@ def init_default_quests():
             {
                 "title": QuestTitle.TECH_BLOG_CUSTOM,
                 "description": "Tech Blog 또는 Custom 템플릿으로 새 글을 작성하세요.",
-                "exp_reward": 30,
+                "exp_reward": 40,
                 "frequency": QuestFrequency.DAILY
             },
             {
                 "title": QuestTitle.PROJECT_DOC,
                 "description": "Project Doc 템플릿으로 새 문서를 작성하세요.",
-                "exp_reward": 30,
+                "exp_reward": 40,
                 "frequency": QuestFrequency.DAILY
             },
             {
@@ -41,7 +41,7 @@ def init_default_quests():
             {
                 "title": QuestTitle.GUESTBOOK_THREE_TIMES,
                 "description": "이번 주에 친구 방명록을 3개 이상 남기세요.",
-                "exp_reward": 50,
+                "exp_reward": 70,
                 "frequency": QuestFrequency.WEEKLY
             }
         ]
