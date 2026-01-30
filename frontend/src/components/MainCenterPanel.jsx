@@ -228,10 +228,10 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         };
     }, [isDragging, chatMinimized]);
 
-    if (loading) return <Panel className="h-full rounded-xl"><div className="h-full flex items-center justify-center">Loading...</div></Panel>;
+    if (loading) return <Panel className="h-full"><div className="h-full flex items-center justify-center">Loading...</div></Panel>;
 
     return (
-        <Panel className="h-full rounded-xl border-gray-400 shadow-xl p-0 overflow-hidden">
+        <Panel className="h-full">
             <NotificationPopup
                 show={notification.show}
                 message={notification.message}

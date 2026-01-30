@@ -95,7 +95,7 @@ const BlogCalendar = () => {
     const nextMonth = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1));
 
     return (
-        <div className="bg-white rounded-xl border-2 border-gray-200 p-4 shadow-sm flex flex-col h-full flex-1">
+        <div className="bg-transparent p-4 flex flex-col h-full flex-1">
             {/* Header */}
             <div className="flex items-center justify-between mb-4 flex-shrink-0">
                 <div className="flex items-center gap-2">

@@ -61,12 +61,19 @@ const DeveloperTest = () => {
             // apiClient 사용 (쿠키/헤더 자동 처리)
             apiClient.post(`/avatar/`, { match_type: resultCode })
                 .then(() => {
+                    // 알이 깨진 후 캐릭터를 보여줌
                     setAnimState('hatched');
-                    // 성공 시에도 자동 이동 제거 (사용자가 직접 버튼 누르게)
+                    // 2초 후 자동으로 메인 페이지로 이동
+                    setTimeout(() => {
+                        navigate('/', { replace: true });
+                    }, 2000);
                 }).catch(err => {
                     console.error("Avatar creation failed:", err);
-                    // 실패해도 결과 화면 보여줌
+                    // 실패해도 hatched 상태로 이동
                     setAnimState('hatched');
+                    setTimeout(() => {
+                        navigate('/', { replace: true });
+                    }, 2000);
                 });
         }, 1500);
     };
@@ -136,6 +143,7 @@ const DeveloperTest = () => {
     const resultCode = getResultCode();
     const result = resultData[resultCode];
 
+    // 알 화면
     if (animState === 'egg') {
         return (
             <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 flex items-center justify-center overflow-hidden">
@@ -151,6 +159,7 @@ const DeveloperTest = () => {
         );
     }
 
+    // 알 깨지는 중 애니메이션
     if (animState === 'cracking') {
         return (
             <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 flex items-center justify-center overflow-hidden">
@@ -161,6 +170,7 @@ const DeveloperTest = () => {
         );
     }
 
+    // 알이 깨진 후 캐릭터 표시
     if (animState === 'hatched') {
         const childImagesArray = Object.values(childImages);
         const matchingImage = childImagesArray.find(img => img.default.includes(resultCode.toLowerCase()));
@@ -191,17 +201,15 @@ const DeveloperTest = () => {
                         </div>
                     </div>
 
-                    <button
-                        onClick={() => navigate('/')}
-                        className="w-full py-6 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white rounded-2xl font-black text-xl shadow-2xl hover:shadow-purple-300/50 transition-all active:scale-95"
-                    >
-                        시작하기
-                    </button>
+                    <p className="text-sm text-gray-500 font-bold animate-pulse">
+                        잠시 후 자동으로 이동합니다...
+                    </p>
                 </div>
             </div>
         );
     }
 
+    // 결과 화면 (Eggit 시작하기 버튼)
     return (
         <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
             <div className="max-w-2xl w-full text-center space-y-8 animate-fade-in">
