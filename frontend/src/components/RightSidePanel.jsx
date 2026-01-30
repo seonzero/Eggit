@@ -339,12 +339,13 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                             return (
                                 <div
                                     key={q.id}
+                                    onClick={(e) => isCompleted && handleClaimReward(q.id, e)}
                                     className={`
                                             group p-2.5 rounded-xl border transition-all duration-300 relative overflow-hidden
                                             ${isClaimed
                                             ? 'bg-gray-50 border-gray-100 opacity-60 scale-[0.98]'
                                             : isCompleted && isMe
-                                                ? 'bg-blue-50/50 border-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.1)]'
+                                                ? 'bg-blue-50/50 border-blue-400 cursor-pointer shadow-[0_0_15px_rgba(59,130,246,0.2)] hover:scale-[1.02] active:scale-95'
                                                 : 'bg-white border-gray-200'
                                         }
                                         `}
@@ -368,6 +369,9 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                             <p className={`font-bold text-sm leading-tight break-words ${isClaimed ? 'text-gray-400 line-through' : 'text-gray-800'}`}>
                                                 {q.text || "제목 없음"}
                                             </p>
+                                            {isCompleted && isMe && (
+                                                <p className="text-[10px] font-black text-blue-500 mt-0.5 animate-bounce">클릭하여 보상 받기! ✨</p>
+                                            )}
                                         </div>
                                         <div className="flex flex-col items-end flex-shrink-0">
                                             <span className={`text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap transition-colors ${isClaimed ? 'bg-gray-100 text-gray-400' : 'bg-yellow-50 text-yellow-600'
@@ -401,12 +405,13 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                             return (
                                 <div
                                     key={q.id}
+                                    onClick={(e) => isCompleted && handleClaimReward(q.id, e)}
                                     className={`
                                          p-2.5 rounded-xl border-2 border-dashed transition-all duration-300
                                          ${isClaimed
                                             ? 'bg-indigo-50 border-indigo-100 opacity-60 scale-[0.98]'
                                             : isCompleted && isMe
-                                                ? 'bg-indigo-50 border-indigo-400 shadow-[0_0_15px_rgba(79,70,229,0.1)]'
+                                                ? 'bg-indigo-50 border-indigo-400 cursor-pointer shadow-[0_0_15px_rgba(79,70,229,0.2)] hover:scale-[1.02] active:scale-95'
                                                 : 'bg-indigo-50/30 border-indigo-200'
                                         }
                                      `}
@@ -425,6 +430,9 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                             <p className={`font-bold text-sm break-words ${isClaimed ? 'text-indigo-800 line-through' : 'text-indigo-900'}`}>
                                                 {q.title || q.text}
                                             </p>
+                                            {isCompleted && isMe && (
+                                                <p className="text-[10px] font-black text-indigo-600 mt-0.5 animate-bounce">클릭하여 보상 수령 ✨</p>
+                                            )}
                                         </div>
                                         <div className="flex flex-col items-end flex-shrink-0">
                                             <span className={`text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap transition-colors ${isClaimed ? 'bg-indigo-100 text-indigo-400' : 'bg-indigo-100/50 text-indigo-500'
