@@ -11,7 +11,7 @@ def init_default_quests():
             {
                 "title": QuestTitle.DAILY_CHECKIN,
                 "description": "매일 로그인하면 경험치를 획득합니다.",
-                "exp_reward": 10,
+                "exp_reward": 20,
                 "frequency": QuestFrequency.DAILY
             },
             {
@@ -29,7 +29,7 @@ def init_default_quests():
             {
                 "title": QuestTitle.VISIT_FRIEND_HOME,
                 "description": "친구의 홈피를 방문하여 소통해보세요.",
-                "exp_reward": 10,
+                "exp_reward": 30,
                 "frequency": QuestFrequency.DAILY
             },
             {

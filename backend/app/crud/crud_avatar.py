@@ -27,9 +27,9 @@ def create_user_avatar(db: Session, user_id: int, avatar_in: AvatarCreate):
     db_obj = Avatar(
         user_id=user_id,
         avatar_meta_id=meta.id, # 컬럼명 변경 반영
-        level=1,
+        level=2,
         exp=0,
-        growth_stage=GrowthStage.EGG
+        growth_stage=GrowthStage.CHILD
     )
     
     db.add(db_obj)
