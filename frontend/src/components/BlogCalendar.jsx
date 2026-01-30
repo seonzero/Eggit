@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
 import { Calendar as CalendarIcon } from 'lucide-react';
 
 const BlogCalendar = () => {
@@ -7,23 +6,6 @@ const BlogCalendar = () => {
     const [blogPosts, setBlogPosts] = useState([]);
     const [hoveredDate, setHoveredDate] = useState(null);
 
-    useEffect(() => {
-        const token = localStorage.getItem('access_token');
-        if (!token) return;
-
-        axios.get(`${import.meta.env.VITE_API_URL}/activity`, {
-            headers: { Authorization: `Bearer ${token}` }
-        })
-            .then(res => {
-                // 백엔드 데이터 형식에 맞춰 변환 (date, url, color 등)
-                // 만약 백엔드에서 [{ date: '2026-01-20', post_count: 2, posts: [...] }] 형태로 온다면 이에 맞춰 매핑 필요
-                setBlogPosts(res.data);
-            })
-            .catch(e => {
-                console.error('Calendar Activity Load Error:', e);
-                setBlogPosts([]);
-            });
-    }, []);
 
     const getDaysInMonth = (date) => {
         const year = date.getFullYear();

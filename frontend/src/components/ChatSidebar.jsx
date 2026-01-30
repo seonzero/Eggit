@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, Search, MessageSquare, ArrowLeft, Home, ExternalLink, Send } from 'lucide-react';
-import axios from 'axios';
+import apiClient from '../utils/apiClient';
 import NotificationPopup from './NotificationPopup';
 import useMessageStore from '../store/useMessageStore';
 
@@ -26,31 +26,29 @@ const ChatSidebar = ({ isOpen, onClose }) => {
     const [hoveredFriend, setHoveredFriend] = useState(null);
     const messagesEndRef = useRef(null);
     const modalRef = useRef(null);
+    const [isNavigating, setIsNavigating] = useState(false);
+
 
     const { unreadCounts, clearUnreadCount } = useMessageStore();
 
     const loadFriendData = () => {
-        const token = localStorage.getItem('access_token');
-        if (!token) return;
+        apiClient.get('/friends')
+            .then(res => setFriendsList(res.data))
+            .catch(e => console.error(e));
 
-        axios.get(`${import.meta.env.VITE_API_URL}/friends`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setFriendsList(res.data)).catch(e => console.error(e));
+        apiClient.get('/friends/pending')
+            .then(res => setPendingRequests(res.data))
+            .catch(e => console.error(e));
 
-        axios.get(`${import.meta.env.VITE_API_URL}/friends/pending`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setPendingRequests(res.data)).catch(e => console.error(e));
-
-        axios.get(`${import.meta.env.VITE_API_URL}/friends/sent`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setSentRequests(res.data)).catch(e => console.error(e));
+        apiClient.get('/friends/sent')
+            .then(res => setSentRequests(res.data))
+            .catch(e => console.error(e));
     };
 
     useEffect(() => {
         if (isOpen) {
             loadFriendData();
-            const interval = setInterval(loadFriendData, 10000);
-            return () => clearInterval(interval);
+            // WebSocket을 통해 실시간 메시지 수신
         }
     }, [isOpen]);
 
@@ -87,13 +85,11 @@ const ChatSidebar = ({ isOpen, onClose }) => {
 
     // Presence WebSocket - Always connected when component mounts (tracks site presence, not sidebar state)
     useEffect(() => {
-        const token = localStorage.getItem('access_token');
-        if (!token) return;
-
         // Convert HTTP API URL to WebSocket URL
         const wsProtocol = import.meta.env.VITE_API_URL.startsWith('https') ? 'wss' : 'ws';
         const wsHost = import.meta.env.VITE_API_URL.replace(/^https?:\/\//, '');
-        const presenceWsUrl = `${wsProtocol}://${wsHost}/presence/ws?token=${token}`;
+        // 쿠키 인증 사용으로 토큰 파라미터 제거
+        const presenceWsUrl = `${wsProtocol}://${wsHost}/presence/ws`;
         const presenceWebsocket = new WebSocket(presenceWsUrl);
 
         presenceWebsocket.onmessage = (event) => {
@@ -132,20 +128,19 @@ const ChatSidebar = ({ isOpen, onClose }) => {
             return;
         }
 
-        const token = localStorage.getItem('access_token');
-        if (!token) return;
-
-        axios.get(`${import.meta.env.VITE_API_URL}/chat/${activeChat.user_id}/messages`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setMessages(res.data)).catch(e => {
-            console.error('채팅 히스토리 로드 실패:', e);
-            setMessages([]);
-        });
+        // axios -> apiClient (쿠키 자동 처리)
+        apiClient.get(`/chat/${activeChat.user_id}/messages`)
+            .then(res => setMessages(res.data))
+            .catch(e => {
+                console.error('채팅 히스토리 로드 실패:', e);
+                setMessages([]);
+            });
 
         // Convert HTTP API URL to WebSocket URL
         const wsProtocol = import.meta.env.VITE_API_URL.startsWith('https') ? 'wss' : 'ws';
         const wsHost = import.meta.env.VITE_API_URL.replace(/^https?:\/\//, '');
-        const wsUrl = `${wsProtocol}://${wsHost}/chat/ws/${activeChat.user_id}?token=${token}`;
+        // 쿠키 인증 사용으로 토큰 파라미터 제거
+        const wsUrl = `${wsProtocol}://${wsHost}/chat/ws/${activeChat.user_id}`;
         const websocket = new WebSocket(wsUrl);
 
         websocket.onmessage = (event) => {
@@ -201,10 +196,9 @@ const ChatSidebar = ({ isOpen, onClose }) => {
     };
 
     const handleRejectRequest = (friendshipId) => {
-        const token = localStorage.getItem('access_token');
-        axios.delete(`${import.meta.env.VITE_API_URL}/friends/${friendshipId}/reject`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(() => loadFriendData()).catch(err => console.error(err));
+        apiClient.delete(`/friends/${friendshipId}/reject`)
+            .then(() => loadFriendData())
+            .catch(err => console.error(err));
     };
 
     const handleDeleteFriend = (friend) => {
@@ -214,19 +208,17 @@ const ChatSidebar = ({ isOpen, onClose }) => {
             type: 'delete',
             actionLabel: '삭제하기',
             onAction: () => {
-                const token = localStorage.getItem('access_token');
-                axios.delete(`${import.meta.env.VITE_API_URL}/friends/${friend.user_id}`, {
-                    headers: { Authorization: `Bearer ${token}` }
-                }).then(() => {
-                    showNotification(`${friend.username}님을 삭제했습니다.`, 'delete');
-                    loadFriendData();
-                    if (activeChat && activeChat.user_id === friend.user_id) {
-                        setActiveChat(null);
-                    }
-                }).catch(err => {
-                    console.error(err);
-                    showNotification('삭제 실패!', 'error');
-                });
+                apiClient.delete(`/friends/${friend.user_id}`)
+                    .then(() => {
+                        showNotification(`${friend.username}님을 삭제했습니다.`, 'delete');
+                        loadFriendData();
+                        if (activeChat && activeChat.user_id === friend.user_id) {
+                            setActiveChat(null);
+                        }
+                    }).catch(err => {
+                        console.error(err);
+                        showNotification('삭제 실패!', 'error');
+                    });
             }
         });
     };
@@ -261,7 +253,10 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                 <button
                                     onClick={() => {
                                         onClose();
-                                        navigate(`/friend/${activeChat.username}`);
+                                        setIsNavigating(true);
+                                        setTimeout(() => {
+                                            navigate(`/friend/${activeChat.username}`);
+                                        }, 300);
                                     }}
                                     className="p-2 text-blue-500 hover:bg-white rounded-xl transition-all"
                                     title="친구 홈 가기"
@@ -296,8 +291,7 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                     e.preventDefault();
                                     const username = e.target.username.value.trim();
                                     if (username) {
-                                        const token = localStorage.getItem('access_token');
-                                        axios.post(`${import.meta.env.VITE_API_URL}/friends/request`, { target_username: username }, { headers: { Authorization: `Bearer ${token}` } })
+                                        apiClient.post('/friends/request', { target_username: username })
                                             .then(() => { showNotification('친구 요청을 보냈습니다!', 'friend'); e.target.reset(); loadFriendData(); })
                                             .catch(err => showNotification('친구 요청 실패! 사용자를 찾을 수 없습니다.', 'error'));
                                     }
@@ -340,7 +334,10 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                                                 e.stopPropagation();
                                                                 setHoveredFriend(null);
                                                                 onClose();
-                                                                navigate(`/friend/${friend.username}`);
+                                                                setIsNavigating(true);
+                                                                setTimeout(() => {
+                                                                    navigate(`/friend/${friend.username}`);
+                                                                }, 300);
                                                             }}
                                                             className="w-full px-4 py-3 text-left text-sm font-bold text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-lg transition-all flex items-center gap-3 group/btn"
                                                         >
@@ -415,8 +412,7 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                             <div className="flex gap-2">
                                                 <button
                                                     onClick={() => {
-                                                        const token = localStorage.getItem('access_token');
-                                                        axios.put(`${import.meta.env.VITE_API_URL}/friends/${req.friendship_id}/accept`, {}, { headers: { Authorization: `Bearer ${token}` } })
+                                                        apiClient.put(`/friends/${req.friendship_id}/accept`)
                                                             .then(() => { showNotification('친구 요청을 수락했습니다! 🎉', 'success'); loadFriendData(); })
                                                             .catch(err => console.error(err));
                                                     }}
@@ -426,8 +422,7 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                                 </button>
                                                 <button
                                                     onClick={() => {
-                                                        const token = localStorage.getItem('access_token');
-                                                        axios.delete(`${import.meta.env.VITE_API_URL}/friends/${req.friendship_id}/reject`, { headers: { Authorization: `Bearer ${token}` } })
+                                                        apiClient.delete(`/friends/${req.friendship_id}/reject`)
                                                             .then(() => { showNotification('친구 요청을 거절했습니다.', 'info'); loadFriendData(); })
                                                             .catch(err => console.error(err));
                                                     }}

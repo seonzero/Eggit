@@ -1,10 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '../api/axios';
-import { Bell, Settings, Send as SendIcon, LogOut, UserX, BarChart2, Globe, ArrowRight, X, Layers, BookOpen, PenTool } from 'lucide-react';
+
+
+import { Bell, Settings, Flame, Target, Trophy, BookOpen, Calendar, Layers, TrendingUp, Award, X, LogOut, ArrowRight, UserX, Send, PenTool, BarChart2, Globe } from 'lucide-react';
+
 import { Panel } from './CommonUI';
 import ChatSidebar from './ChatSidebar';
+import BlogCalendar from './BlogCalendar';
+import useAuthStore from '../store/useAuthStore';
 import useMessageStore from '../store/useMessageStore';
+import apiClient from '../utils/apiClient';
 
 const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
@@ -21,14 +26,13 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
 
     const loadData = async () => {
         try {
-            // Fetch quests (personal or friend's)
-            const questParams = !isMe && targetUserId ? { user_id: targetUserId } : {};
-            const questRes = await api.get('/quests', { params: questParams });
+            const questsUrl = isMe ? '/quests' : `/quests?user_id=${targetUserId}`;
+            const analyticsUrl = isMe ? '/analytics' : `/analytics?user_id=${targetUserId}`;
+
+            const questRes = await apiClient.get(questsUrl);
             setQuests(questRes.data);
 
-            // Fetch analytics
-            const analyticsParams = !isMe && targetUserId ? { user_id: targetUserId } : {};
-            const analyticsRes = await api.get('/analytics', { params: analyticsParams });
+            const analyticsRes = await apiClient.get(analyticsUrl);
             setAnalytics(prev => ({
                 ...prev,
                 totalPosts: analyticsRes.data.weekly_posts,
@@ -66,14 +70,77 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         setTimeout(() => setToast({ show: false, message: '', icon: '' }), 3000);
     };
 
-    const handleLogout = () => {
-        localStorage.removeItem('access_token');
-        navigate('/login');
+    const handleLogout = async () => {
+        try {
+            // 백엔드에 로그아웃 요청 (쿠키 만료)
+            await axios.post(`${import.meta.env.VITE_API_URL}/auth/logout`, {}, {
+                withCredentials: true
+            });
+        } catch (err) {
+            console.error('Logout API failed:', err);
+        } finally {
+            // 로컬 상태 정리
+            useAuthStore.getState().logout();
+            navigate('/login');
+        }
+    };
+
+    const handleDeleteAccount = async () => {
+        if (!confirm('정말로 탈퇴하시겠습니까? 모든 데이터가 삭제되며 복구할 수 없습니다.')) return;
+
+        const token = localStorage.getItem('access_token');
+        try {
+            // apiClient 사용 (토큰 자동 주입 및 401 처리)
+            await apiClient.delete('/users/me');
+            showToast('회원 탈퇴가 완료되었습니다.', '👋');
+            setTimeout(() => {
+                useAuthStore.getState().logout();
+                navigate('/login');
+            }, 1500);
+        } catch (err) {
+            console.error('Account deletion failed:', err);
+            showToast('탈퇴 처리 중 오류가 발생했습니다.', '❌');
+        }
     };
 
     const handleSaveBlogUrl = () => {
         localStorage.setItem('representative_blog_url', blogUrl);
         showToast('대표 블로그가 설정되었습니다!', '✅');
+    };
+
+    /**
+     * [퀘스트 수동 보상 수령]
+     * '달성(COMPLETED)' 상태인 퀘스트를 클릭했을 때 호출됩니다.
+     * 백엔드 API를 호출하여 경험치를 지급받고, 로컬 상태를 갱신합니다.
+     */
+    const handleClaimReward = async (questId) => {
+        if (!isMe) return; // 본인 계정에서만 수령 가능
+
+        try {
+            const res = await apiClient.post(`/quests/claim/${questId}`);
+            if (res.data.success) {
+                showToast(`보상 수령 완료! +${res.data.exp_gained} XP`, '✨');
+
+                // 1. 퀘스트 목록 로컬 상태 즉시 갱신
+                setQuests(prev => prev.map(q =>
+                    q.id === questId ? { ...q, status: 'CLAIMED' } : q
+                ));
+
+                // 2. 다른 컴포넌트(LeftSidePanel 등)에 아바타 정보가 갱신되었음을 알림
+                window.dispatchEvent(new Event('avatarUpdated'));
+            }
+        } catch (err) {
+            console.error("보상 수령 실패:", err);
+            showToast('보상 수령에 실패했습니다.', '❌');
+        }
+    };
+
+    // 퀘스트 상태값 상수화 (가독성 향상)
+    const STATUS = {
+        NOT_STARTED: 'NOT_STARTED',
+        IN_PROGRESS: 'IN_PROGRESS',
+        COMPLETED: 'COMPLETED', // 조건 달성 (보상 수령 대기)
+        CLAIMED: 'CLAIMED'      // 보상 수령 완료 (체크 표시)
     };
 
     const dailyQuests = quests.filter(q => q.type !== 'WEEKLY');
@@ -83,7 +150,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const buttons = [
         { id: 'alarm', icon: <Bell size={24} />, color: 'text-yellow-500', activeBg: 'bg-yellow-500', label: '알림' },
         ...(isMe ? [{ id: 'settings', icon: <Settings size={24} />, color: 'text-gray-400', activeBg: 'bg-indigo-600', label: '설정' }] : []),
-        { id: 'chat', icon: <SendIcon size={24} />, color: 'text-blue-500', activeBg: 'bg-blue-500', label: '채팅' },
+        { id: 'chat', icon: <Send size={24} />, color: 'text-blue-500', activeBg: 'bg-blue-500', label: '채팅' },
     ];
 
     const toggleTab = (id) => {
@@ -165,69 +232,123 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                             <span className="text-xs font-black text-gray-800 uppercase tracking-wider">일일 퀘스트</span>
                         </div>
                         <span className="text-[10px] font-bold text-blue-500 bg-blue-50 px-2 py-0.5 rounded-full">
-                            {dailyQuests.filter(q => q.done).length} / {dailyQuests.length}
+                            {dailyQuests.filter(q => q.status === STATUS.CLAIMED).length} / {dailyQuests.length}
                         </span>
                     </div>
 
-                    <div className="flex-1 overflow-y-auto space-y-1.5 custom-scrollbar">
-                        {dailyQuests.length > 0 ? dailyQuests.map((q) => (
-                            <div key={q.id} className={`p-2 rounded-lg border transition-all duration-200 ${q.done ? 'bg-gray-50 border-gray-100 opacity-60' : 'bg-white border-gray-200'}`}>
-                                <div className="flex items-start gap-2">
-                                    {q.done && (
-                                        <div className="mt-0.5 flex-shrink-0">
-                                            <span className="text-blue-500 text-sm font-bold">✓</span>
-                                        </div>
+                    <div className="flex-1 overflow-y-auto space-y-2 custom-scrollbar p-1">
+                        {dailyQuests.length > 0 ? dailyQuests.map((q) => {
+                            const isCompleted = q.status === STATUS.COMPLETED;
+                            const isClaimed = q.status === STATUS.CLAIMED;
+
+                            return (
+                                <div
+                                    key={q.id}
+                                    onClick={() => isCompleted && handleClaimReward(q.id)}
+                                    className={`
+                                            group p-2.5 rounded-xl border transition-all duration-300 relative overflow-hidden
+                                            ${isClaimed
+                                            ? 'bg-gray-50 border-gray-100 opacity-60 scale-[0.98]'
+                                            : isCompleted && isMe
+                                                ? 'bg-blue-50/50 border-blue-400 cursor-pointer shadow-[0_0_15px_rgba(59,130,246,0.2)] hover:shadow-[0_0_20px_rgba(59,130,246,0.4)] hover:scale-[1.02] active:scale-95'
+                                                : 'bg-white border-gray-200 hover:border-gray-300'
+                                        }
+                                        `}
+                                >
+                                    {/* 보상 수령 가능 시 반짝이는 배경 효과 */}
+                                    {isCompleted && isMe && (
+                                        <div className="absolute inset-0 bg-gradient-to-r from-blue-400/10 to-transparent animate-shimmer pointer-events-none"></div>
                                     )}
-                                    <div className="flex-1 min-w-0">
-                                        <p className={`font-bold text-sm break-words ${q.done ? 'text-gray-400 line-through' : 'text-gray-800'}`}>
-                                            {q.title || q.text || "제목 없음"}
-                                        </p>
-                                    </div>
-                                    <div className="flex flex-col items-end flex-shrink-0">
-                                        <span className="text-[10px] font-black text-yellow-500 bg-yellow-50 px-1.5 py-0.5 rounded whitespace-nowrap">
-                                            +{q.exp || 10} XP
-                                        </span>
+
+                                    <div className="flex items-start gap-2 relative z-10">
+                                        <div className="mt-1 flex-shrink-0">
+                                            {isClaimed ? (
+                                                <span className="text-blue-500 text-sm font-black">✓</span>
+                                            ) : isCompleted ? (
+                                                <div className="w-3 h-3 rounded-full bg-blue-500 animate-ping"></div>
+                                            ) : (
+                                                <div className="w-2 h-2 rounded-full bg-gray-200 mt-1"></div>
+                                            )}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <p className={`font-bold text-sm leading-tight break-words ${isClaimed ? 'text-gray-400 line-through' : 'text-gray-800'}`}>
+                                                {q.text || "제목 없음"}
+                                            </p>
+                                            {isCompleted && isMe && (
+                                                <p className="text-[10px] font-black text-blue-500 mt-0.5 animate-bounce">클릭하여 보상 받기!</p>
+                                            )}
+                                        </div>
+                                        <div className="flex flex-col items-end flex-shrink-0">
+                                            <span className={`text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap transition-colors ${isClaimed ? 'bg-gray-100 text-gray-400' : 'bg-yellow-50 text-yellow-600'
+                                                }`}>
+                                                +{q.exp || 10} XP
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        )) : (
+                            );
+                        }) : (
                             <div className="h-full flex items-center justify-center text-gray-300 text-xs">등록된 퀘스트가 없습니다</div>
                         )}
                     </div>
                 </div>
 
-                {/* Weekly Quests */}
-                <div className="h-1/3 flex flex-col min-h-0 pt-2 border-t border-gray-100">
+                <div className="h-fit flex flex-col min-h-0 pt-2 border-t border-gray-100">
                     <div className="flex items-center justify-between mb-1.5">
                         <div className="flex items-center gap-2">
                             <span className="text-xs font-black text-indigo-600 uppercase tracking-wider">주간 도전과제</span>
                         </div>
                         <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">
-                            {weeklyQuests.filter(q => q.done).length} / {weeklyQuests.length}
+                            {weeklyQuests.filter(q => q.status === STATUS.CLAIMED).length} / {weeklyQuests.length}
                         </span>
                     </div>
-                    <div className="space-y-1.5">
-                        {weeklyQuests.map((q) => (
-                            <div key={q.id} className={`p-2 rounded-lg border-2 border-dashed transition-all ${q.done ? 'bg-indigo-50 border-indigo-100 opacity-60' : 'bg-indigo-50/30 border-indigo-200'}`}>
-                                <div className="flex items-start gap-2">
-                                    {q.done && (
-                                        <div className="flex-shrink-0">
-                                            <span className="text-indigo-600 text-sm font-bold">✓</span>
+                    <div className="space-y-2">
+                        {weeklyQuests.map((q) => {
+                            const isCompleted = q.status === STATUS.COMPLETED;
+                            const isClaimed = q.status === STATUS.CLAIMED;
+
+                            return (
+                                <div
+                                    key={q.id}
+                                    onClick={() => isCompleted && handleClaimReward(q.id)}
+                                    className={`
+                                        p-2.5 rounded-xl border-2 border-dashed transition-all duration-300
+                                        ${isClaimed
+                                            ? 'bg-indigo-50 border-indigo-100 opacity-60 scale-[0.98]'
+                                            : isCompleted && isMe
+                                                ? 'bg-indigo-50 border-indigo-400 cursor-pointer shadow-[0_0_15px_rgba(79,70,229,0.2)] hover:scale-[1.02] active:scale-95'
+                                                : 'bg-indigo-50/30 border-indigo-200'
+                                        }
+                                    `}
+                                >
+                                    <div className="flex items-start gap-2">
+                                        <div className="mt-1 flex-shrink-0">
+                                            {isClaimed ? (
+                                                <span className="text-indigo-600 text-sm font-black">✓</span>
+                                            ) : isCompleted ? (
+                                                <div className="w-3 h-3 rounded-full bg-indigo-500 animate-ping"></div>
+                                            ) : (
+                                                <div className="w-2 h-2 rounded-full bg-indigo-200 mt-1"></div>
+                                            )}
                                         </div>
-                                    )}
-                                    <div className="flex-1 min-w-0">
-                                        <p className={`font-bold text-sm break-words ${q.done ? 'text-indigo-800 line-through' : 'text-indigo-900'}`}>
-                                            {q.title || q.text}
-                                        </p>
-                                    </div>
-                                    <div className="flex flex-col items-end flex-shrink-0">
-                                        <span className="text-[10px] font-black text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded whitespace-nowrap">
-                                            +{q.exp || 50} XP
-                                        </span>
+                                        <div className="flex-1 min-w-0">
+                                            <p className={`font-bold text-sm break-words ${isClaimed ? 'text-indigo-800 line-through' : 'text-indigo-900'}`}>
+                                                {q.title || q.text}
+                                            </p>
+                                            {isCompleted && isMe && (
+                                                <p className="text-[10px] font-black text-indigo-600 mt-0.5">클릭하여 보상 수령 ✨</p>
+                                            )}
+                                        </div>
+                                        <div className="flex flex-col items-end flex-shrink-0">
+                                            <span className={`text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap transition-colors ${isClaimed ? 'bg-indigo-100 text-indigo-400' : 'bg-indigo-100/50 text-indigo-500'
+                                                }`}>
+                                                +{q.exp || 50} XP
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 </div>
             </Panel >
@@ -296,7 +417,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                         <div className="flex items-center gap-3"><LogOut size={20} className="text-gray-400 group-hover:text-gray-600" /><span className="font-bold">로그아웃</span></div>
                                         <ArrowRight size={18} className="text-gray-300" />
                                     </button>
-                                    <button onClick={() => confirm('정말 탈퇴하시겠습니까?') && handleLogout()} className="w-full p-4 bg-red-50/50 hover:bg-red-50 rounded-2xl flex items-center justify-between transition-colors group">
+                                    <button onClick={handleDeleteAccount} className="w-full p-4 bg-red-50/50 hover:bg-red-50 rounded-2xl flex items-center justify-between transition-colors group">
                                         <div className="flex items-center gap-3"><UserX size={20} className="text-red-300" /><span className="font-bold text-red-600">회원 탈퇴</span></div>
                                     </button>
                                 </div>
