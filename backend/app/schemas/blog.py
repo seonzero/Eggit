@@ -54,13 +54,15 @@ class BlogCreateMain(BaseModel):
     author_name: Optional[str] = Field(None)
     author_email: Optional[EmailStr] = Field(None)
     theme_settings: Optional[ChirpyThemeSettings] = Field(default_factory=ChirpyThemeSettings)
+    is_force: bool = Field(False, description="이미 존재할 경우 삭제 후 재생성 여부")
 
 class BlogCreateDocs(BaseModel):
     target_repo: str = Field(..., pattern=r"^[\w-]+/[\w.-]+$")
     project_name: str = Field(..., min_length=2)
     description: Optional[str] = Field(None)
     theme_settings: Optional[DocsThemeSettings] = Field(default_factory=DocsThemeSettings)
-
+    is_force: bool = Field(False, description="이미 존재할 경우 삭제 후 재생성 여부")
+    
     @field_validator('target_repo')
     @classmethod
     def validate_repo_format(cls, v):

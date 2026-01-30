@@ -150,7 +150,7 @@ export default function PostingSettings({
 
                 {/* 5. Create Mode Settings (Only visible in Create Mode & Blog Selected) */}
                 {mode === 'create' && selectedBlog && (
-                    <div className="animate-slide-in space-y-6 pt-4 border-t border-gray-100">
+                    <div className="space-y-6 pt-4 border-t border-gray-100">
                         
                         {/* Source Repo & Period */}
                         <Section title="Configuration" icon={GitBranch} color="text-green-500">

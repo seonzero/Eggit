@@ -5,8 +5,6 @@ from app.models.user import User
 from app.core.security import decrypt_token
 from celery.result import AsyncResult
 
-
-
 router = APIRouter()
 
 # [POST] /api/v1/debug/github/analyze
