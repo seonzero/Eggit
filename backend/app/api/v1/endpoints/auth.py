@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, BackgroundTasks  # [추가] BackgroundTasks 임포트
+from fastapi import APIRouter, Depends, BackgroundTasks, Response  # [추가] BackgroundTasks 임포트
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.services.github.github_service import GitHubService
@@ -60,6 +60,17 @@ async def login_github(
     access_token = security.create_access_token(user.id)
     
     # 5. 아바타 확인
+    # 🍪 HttpOnly 쿠키로 토큰 설정 (XSS 공격 방지)
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        httponly=True,  # JavaScript 접근 차단
+        secure=False,   # 개발: False, 프로덕션: True (HTTPS 필수)
+        samesite="lax", # CSRF 공격 방지
+        max_age=60 * 60 * 24 * 30  # 30일
+    )
+    
+    # 5. 아바타 존재 여부 확인 (설문조사 완료 여부)
     avatar = crud_avatar.get_avatar_by_user_id(db, user.id)
     has_avatar = avatar is not None
     
@@ -69,15 +80,15 @@ async def login_github(
         quest_result = quest_service.auto_check_in_user(db, user.id)
     
     # 7. 응답 구성
-    response = {
-        "access_token": access_token,
+    result = {
+        "access_token": access_token,  # 기존 호환성 유지
         "token_type": "bearer",
         "user": UserResponse.model_validate(user),
         "has_avatar": has_avatar
     }
     
     if avatar:
-        response["avatar"] = {
+        result["avatar"] = {
             "level": avatar.level,
             "exp": avatar.exp,
             "growth_stage": avatar.growth_stage.value,
@@ -86,6 +97,18 @@ async def login_github(
         }
     
     if quest_result:
-        response["quest_check_in"] = quest_result
+        result["quest_check_in"] = quest_result
     
-    return response
+    return result
+
+
+@router.post("/logout")
+async def logout(response: Response):
+    """로그아웃 - 쿠키 만료"""
+    response.delete_cookie(
+        key="access_token",
+        httponly=True,
+        secure=False,
+        samesite="lax"
+    )
+    return {"message": "Successfully logged out"}

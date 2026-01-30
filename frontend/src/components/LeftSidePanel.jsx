@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { PlusSquare, PenTool, ExternalLink } from 'lucide-react';
+import { PlusSquare, PenTool, ExternalLink, Home } from 'lucide-react';
 import useUserStore from '../store/useUserStore';
 import { Panel, ActionButton } from './CommonUI';
 import BlogCalendar from './BlogCalendar';
+import apiClient from '../utils/apiClient';
 
 import TitleLogo from '../assets/images/TitleLogo.png';
 
@@ -36,11 +36,14 @@ const getAnimalNameWithPrefix = (matchType, growthStage) => {
     }
 };
 
-const LeftSidePanel = () => {
+const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
-    const { user } = useUserStore();
+    const { user: currentUser } = useUserStore();
+    const [targetUser, setTargetUser] = useState(null);
     const [hasBlog, setHasBlog] = useState(false);
     const [avatarData, setAvatarData] = useState(null);
+    const [isNavigating, setIsNavigating] = useState(false);
+
 
     const getAvatarImageSrc = (data) => {
         if (!data) return null;
@@ -67,40 +70,87 @@ const LeftSidePanel = () => {
     };
 
     const loadData = () => {
-        const token = localStorage.getItem('access_token');
-        if (!token) return;
+        const effectiveUserId = isMe ? null : targetUserId;
+        const checkUrl = effectiveUserId
+            ? `/blog/check?user_id=${effectiveUserId}`
+            : `/blog/check`;
 
+        const avatarUrl = effectiveUserId
+            ? `/avatar/user/${effectiveUserId}`
+            : `/avatar/me`;
 
-        axios.get(`${import.meta.env.VITE_API_URL}/avatar/me`, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setAvatarData(res.data)).catch(e => console.error(e));
+        const userUrl = effectiveUserId
+            ? `/users/${effectiveUserId}`
+            : `/users/me`;
+
+        apiClient.get(checkUrl)
+            .then(res => setHasBlog(res.data.exists))
+            .catch(e => setHasBlog(false));
+
+        apiClient.get(avatarUrl)
+            .then(res => setAvatarData(res.data))
+            .catch(e => console.error(e));
+
+        if (!isMe) {
+            apiClient.get(userUrl)
+                .then(res => setTargetUser(res.data))
+                .catch(e => console.error(e));
+        } else {
+            setTargetUser(currentUser);
+        }
     };
 
     useEffect(() => {
         loadData();
-        const interval = setInterval(loadData, 10000);
-        return () => clearInterval(interval);
-    }, []);
+        // WebSocket을 통해 실시간 업데이트되므로 폴링 불필요
+    }, [isMe, targetUserId, currentUser]);
 
     const avatarImageSrc = getAvatarImageSrc(avatarData);
     const avatarName = avatarData ? getAnimalNameWithPrefix(avatarData.match_type, avatarData.growth_stage) : '알';
+
+    const handleMyHomeClick = () => {
+        // Navigate with state to trigger loading
+        navigate('/', { state: { showLoading: true } });
+    };
+
+    const [hasLoaded, setHasLoaded] = useState(false);
+
+    useEffect(() => {
+        if (avatarData && !hasLoaded) {
+            const timer = setTimeout(() => setHasLoaded(true), 500);
+            return () => clearTimeout(timer);
+        }
+    }, [avatarData]);
 
     return (
         <div className="flex flex-col h-full space-y-4 overflow-hidden">
             {/* Profile Section */}
             <Panel className="flex-shrink-0 rounded-xl">
                 <div className="flex items-center space-x-3 mb-4">
-                    <div className="w-14 h-14 relative bg-gray-200 rounded-full overflow-hidden border-2 border-gray-100 shadow-sm">
-                        {avatarImageSrc ? (
-                            <img src={avatarImageSrc} alt="avatar" className="w-full h-full object-cover" />
-                        ) : (
-                            <div className="w-full h-full flex items-center justify-center text-2xl text-gray-400">👤</div>
+                    {/* Profile Picture with Character Badge */}
+                    <div className="w-14 h-14 relative flex-shrink-0">
+                        {/* GitHub Profile Picture */}
+                        <div className="w-full h-full bg-gray-200 rounded-full overflow-hidden border-2 border-gray-100 shadow-sm">
+                            <img
+                                src={`https://github.com/${targetUser?.username || 'github'}.png`}
+                                alt="profile"
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                    e.target.src = `https://ui-avatars.com/api/?name=${targetUser?.username || 'User'}&background=random`
+                                }}
+                            />
+                        </div>
+                        {/* Character Badge Overlay */}
+                        {avatarImageSrc && (
+                            <div className="absolute -bottom-1 -right-1 w-7 h-7 bg-white rounded-full border-2 border-gray-100 shadow-md overflow-hidden">
+                                <img src={avatarImageSrc} alt="character" className="w-full h-full object-cover" />
+                            </div>
                         )}
                     </div>
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2 overflow-hidden mb-1">
                             <span className="font-bold text-gray-800 truncate text-base">
-                                {user?.username || 'Guest'}
+                                {targetUser?.username || 'Guest'}
                             </span>
                             <div className="px-2 py-0.5 bg-blue-50 text-blue-600 text-[10px] font-bold rounded-full border border-blue-100 whitespace-nowrap">
                                 Lv.{avatarData?.level || 1}
@@ -110,7 +160,7 @@ const LeftSidePanel = () => {
                         <div>
                             <div className="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden mb-1">
                                 <div
-                                    className="h-full bg-gradient-to-r from-blue-400 to-indigo-500 transition-all duration-1000"
+                                    className={`h-full bg-gradient-to-r from-blue-400 to-indigo-500 ${hasLoaded ? 'transition-all duration-1000' : ''}`}
                                     style={{ width: `${(avatarData?.exp / avatarData?.max_exp) * 100 || 0}%` }}
                                 ></div>
                             </div>
@@ -123,33 +173,49 @@ const LeftSidePanel = () => {
                 </div>
 
 
-                <div className="grid grid-cols-2 gap-2 mb-2">
-                    <ActionButton icon={PlusSquare} label="생성" onClick={() => navigate('/blog/create')} />
-                    <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => navigate('/blog/post')} />
-                </div>
+                {!isMe && (
+                    <div className="mb-4">
+                        <button
+                            onClick={handleMyHomeClick}
+                            className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black transition-all shadow-lg active:scale-95 flex items-center justify-center gap-3 group"
+                        >
+                            <Home size={20} className="group-hover:scale-110 transition-transform" />
+                            <span className="text-sm uppercase tracking-wider">My Home</span>
+                        </button>
+                    </div>
+                )}
+
+                {
+                    isMe && (
+                        <div className="grid grid-cols-2 gap-2 mb-2">
+                            <ActionButton icon={PlusSquare} label="생성" onClick={() => navigate('/blog/create')} />
+                            <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => navigate('/blog/post')} />
+                        </div>
+                    )
+                }
 
 
                 <div className="input-panel-icon">
-                <button
-                    onClick={() => user?.username && window.open(`https://${user.username}.github.io`, '_blank')}
-                    disabled={!hasBlog}
-                    className={`w-full py-4 rounded-lg border-2 text-base font-bold transition-colors flex items-center justify-center gap-2
+                    <button
+                        onClick={() => targetUser?.username && window.open(`https://${targetUser.username}.github.io`, '_blank')}
+                        disabled={!hasBlog}
+                        className={`w-full py-4 rounded-lg border-2 text-base font-bold transition-colors flex items-center justify-center gap-2
                         ${hasBlog
-                            ? 'bg-gray-50 hover:bg-gray-100 border-gray-300 text-gray-700 hover:border-gray-400 cursor-pointer'
-                            : 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-70'
-                        }`}
-                >
-                    <span>내 블로그</span>
-                    <ExternalLink size={20} />
-                </button>
+                                ? 'bg-gray-50 hover:bg-gray-100 border-gray-300 text-gray-700 hover:border-gray-400 cursor-pointer'
+                                : 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-70'
+                            }`}
+                    >
+                        <span>{isMe ? '내 블로그' : '친구 블로그'}</span>
+                        <ExternalLink size={20} />
+                    </button>
                 </div>
-            </Panel>
+            </Panel >
 
             {/* Calendar Section - Full Height */}
-            <div className="flex-1 flex flex-col">
-                <BlogCalendar />
-            </div>
-        </div>
+            < div className="flex-1 flex flex-col" >
+                <BlogCalendar userId={isMe ? null : targetUserId} />
+            </div >
+        </div >
     );
 };
 

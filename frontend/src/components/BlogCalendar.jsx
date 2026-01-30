@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
 import { Calendar as CalendarIcon } from 'lucide-react';
 
 const BlogCalendar = () => {

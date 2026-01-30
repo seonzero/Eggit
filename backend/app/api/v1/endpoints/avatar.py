@@ -94,3 +94,24 @@ def gain_experience(
         "current_exp": updated_avatar.exp,
         "growth_stage": updated_avatar.growth_stage
     }
+
+# 타인 아바타 조회 (GET /api/v1/avatar/user/{user_id})
+@router.get("/user/{user_id}", response_model=AvatarResponse)
+def read_user_avatar(
+    user_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+):
+    avatar = crud_avatar.get_avatar_by_user_id(db, user_id)
+    if not avatar:
+        raise HTTPException(status_code=404, detail="아바타가 존재하지 않습니다.")
+    
+    return AvatarResponse(
+        id=avatar.id,
+        level=avatar.level,
+        exp=avatar.exp,
+        max_exp=avatar_service.get_required_exp(avatar.level),
+        growth_stage=avatar.growth_stage,
+        avatar_name=avatar.meta.name,
+        match_type=avatar.meta.match_type
+    )
