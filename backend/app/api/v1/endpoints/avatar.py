@@ -56,7 +56,7 @@ def read_my_avatar(
     today = datetime.now(timezone.utc).date()
     today_quests = db.query(UserQuest).join(Quest).filter(
         UserQuest.user_id == current_user.id,
-        UserQuest.status == QuestStatus.COMPLETED,
+        UserQuest.status == QuestStatus.CLAIMED,
         func.date(UserQuest.completed_at) == today
     ).all()
     
