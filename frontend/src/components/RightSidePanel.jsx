@@ -117,7 +117,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         if (!isMe) return; // 본인 계정에서만 수령 가능
 
         try {
-            const res = await api.post(`/quests/claim/${questId}`);
+            const res = await apiClient.post(`/quests/claim/${questId}`);
             if (res.data.success) {
                 showToast(`보상 수령 완료! +${res.data.exp_gained} XP`, '✨');
 
