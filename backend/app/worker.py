@@ -4,7 +4,6 @@ from datetime import datetime
 from celery import Celery
 from app.core.config import settings
 from celery.utils.log import get_task_logger
-
 # 서비스 임포트
 from app.services.blog.github_blog_service import BlogDeployService
 from app.services.github.github_client import GithubClient
@@ -17,8 +16,8 @@ from app.db.session import SessionLocal  # DB 세션 생성용
 from app.models.dashboard import BlogPost     # 대시보드 로그 모델
 from app.models.quest import QuestTitle        # 퀘스트 타이틀 Enum
 from app.services import quest_service         # 퀘스트 처리 서비스
-
-# 로거 설정
+# [Fix] 로거 설정을 변경 (기존 logging.getLogger 삭제)
+# Celery 워커 환경에 최적화된 로거를 가져옵니다.
 logger = get_task_logger(__name__)
 
 celery_app = Celery(
@@ -59,12 +58,18 @@ def task_deploy_chirpy(self, token: str, repo_name: str, user_info: dict):
 def task_deploy_docs(self, token: str, target_repo: str, project_info: dict):
     """
     [Async] AI 기반 문서 사이트 배포 작업
+    Process:
+    1. GitHubRepo 분석 (Context Builder)
+    2. AI 구조 생성 (LangChain)
+    3. 로컬 템플릿 생성 및 파일 주입 (BlogDeployService)
+    4. GitHub gh-pages 배포
     """
     logger.info(f"🚀 Starting Docs Deployment for: {target_repo}")
 
     async def generate_ai_content():
         # 1. 데이터 수집
         builder = GithubContextBuilder(token, target_repo)
+        # 구조 생성에 필요한 핵심 데이터만 수집
         context = await (
             builder
             .with_tree()
@@ -87,12 +92,14 @@ def task_deploy_docs(self, token: str, target_repo: str, project_info: dict):
         return structure_data
 
     try:
+        # 비동기 로직 실행 (Context 수집 + AI 생성)
         try:
             loop = asyncio.get_event_loop()
         except RuntimeError:
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
             
+        # AI 결과 받아오기 (실패해도 배포는 진행되도록 None 처리)
         docs_structure = None
 
         try:
@@ -103,9 +110,12 @@ def task_deploy_docs(self, token: str, target_repo: str, project_info: dict):
                 logger.warning("⚠️ AI structure generation returned empty.")
         except Exception as ai_error:
             logger.error(f"❌ AI Generation skipped due to error: {ai_error}")
+            # AI 실패 시에도 기본 템플릿 배포는 진행
 
-        # 3. 파일 생성 및 배포
+        # 3. 파일 생성 및 배포 (BlogDeployService가 통합 처리)
         service = BlogDeployService(user_token=token)
+        
+        # docs_structure를 넘겨주면 서비스 내부에서 로컬 파일 생성 후 푸시함
         service.deploy_docs_site(target_repo, project_info, docs_structure=docs_structure)
         
         return {
@@ -220,22 +230,54 @@ def task_generate_docs_structure(self, token: str, request_data: dict):
         logger.error(f"❌ [AI Debug] Task Failed: {str(e)}")
         raise self.retry(exc=e, countdown=5, max_retries=2)
     
-
 # =================================================================
-# 5. AI 포스팅용 워커 (수정됨: Docs URL 로직 개선)
+# 5. AI 포스팅용 워커 
 # =================================================================
 @celery_app.task(bind=True)
 def task_post_to_blog(self, token: str, post_data_dict: dict, user_id: int):
     """
     [Async] 블로그 포스팅 업로드 + 대시보드 기록 + 퀘스트 완료
+    [FIX v3 FINAL]
+    1. 레포지토리 이름 및 브랜치 자동 보정 (유지)
+    2. ✨ UPSERT 로직 추가: 파일 존재 여부를 먼저 확인하여 Create/Update 자동 분기
+       -> 409 Conflict (파일 중복 생성 시도) 에러 원천 차단
     """
     try:
         req = FinalPostRequest(**post_data_dict)
         g = Github(token)
-        repo = g.get_repo(req.blog_repo)
-        builder = BlogPostBuilder(req)
         
-        # 1. 파일 경로 및 컨텐츠 생성
+        # ---------------------------------------------------------
+        # 1. 레포지토리 이름 강제 보정 (username 누락 방지)
+        # ---------------------------------------------------------
+        target_repo_name = req.blog_repo.strip()
+        if "/" not in target_repo_name:
+            auth_user = g.get_user() 
+            target_repo_name = f"{auth_user.login}/{target_repo_name}"
+        
+        repo = g.get_repo(target_repo_name)
+
+        # ---------------------------------------------------------
+        # 2. 브랜치 자동 탐색 (Docs=gh-pages / Tech=default)
+        # ---------------------------------------------------------
+        target_branch = req.branch
+        try:
+            repo.get_branch(target_branch)
+        except Exception:
+            if req.theme_type == "docs":
+                try:
+                    repo.get_branch("gh-pages")
+                    target_branch = "gh-pages"
+                except:
+                    target_branch = repo.default_branch
+            else:
+                target_branch = repo.default_branch
+            logger.info(f"🔧 Branch Adjusted: '{req.branch}' -> '{target_branch}'")
+
+        # ---------------------------------------------------------
+        # 3. 컨텐츠 생성 및 파일 경로 확정
+        # ---------------------------------------------------------
+        builder = BlogPostBuilder(req)
+        # Update 모드에서 기존 경로가 있으면 그걸 우선 사용
         if req.mode == 'update' and req.file_path:
             target_path = req.file_path
             _, content = builder.build()
@@ -244,69 +286,72 @@ def task_post_to_blog(self, token: str, post_data_dict: dict, user_id: int):
 
         commit_msg = f"[{req.mode.upper()}] {req.title} (via Eggit)"
 
-        # 2. GitHub API 호출 (실제 업로드)
-        if req.mode == 'create':
-            repo.create_file(path=target_path, message=commit_msg, content=content, branch=req.branch)
-        else:
-            repo.update_file(path=target_path, message=commit_msg, content=content, sha=req.original_sha, branch=req.branch)
+        # ---------------------------------------------------------
+        # 4. ✨ GitHub 파일 업로드 (Upsert: 조회 후 생성/수정 결정) [핵심 수정]
+        # ---------------------------------------------------------
+        try:
+            # (1) 먼저 파일이 있는지 찔러봅니다.
+            contents = repo.get_contents(target_path, ref=target_branch)
+            
+            # (2) 파일이 존재하면 -> 무조건 Update (덮어쓰기)
+            # 프론트가 create로 보냈어도 파일이 있으면 update로 처리해야 409가 안 납니다.
+            logger.info(f"📂 File exists at {target_path}. Overwriting...")
+            repo.update_file(
+                path=target_path, 
+                message=commit_msg, 
+                content=content, 
+                sha=contents.sha,  # ✨ 핵심: 서버에 있는 최신 SHA 사용
+                branch=target_branch
+            )
+            
+        except GithubException as e:
+            if e.status == 404:
+                # (3) 파일이 없으면 -> Create
+                logger.info(f"✨ File not found at {target_path}. Creating new...")
+                repo.create_file(
+                    path=target_path, 
+                    message=commit_msg, 
+                    content=content, 
+                    branch=target_branch
+                )
+            else:
+                # 404가 아닌 다른 에러는 진짜 문제이므로 throw
+                raise e
 
-        # 3. [성공 시점] 후속 작업 (DB 기록 및 퀘스트)
+        # ---------------------------------------------------------
+        # 5. DB 기록 및 퀘스트 처리
+        # ---------------------------------------------------------
         db = SessionLocal()
         try:
-            # A. 대시보드 기록 (BlogPost 모델 저장)
-            username = req.blog_repo.split("/")[0]
+            username = target_repo_name.split("/")[0]
             
             if req.theme_type == "chirpy":
-                # [Chirpy Logic]
-                # posts/YYYY-MM-DD-title.md -> posts/title/
                 slug = target_path.split("/")[-1].replace(".md", "")
                 if "-" in slug and len(slug) > 11: slug = slug[11:] 
                 post_url = f"https://{username}.github.io/posts/{slug}/"
-            
             else:
-                # [Docs Logic] - 개선된 URL 생성 로직
-                # Docs 예시 1 (일반): .../repo-name/docs/guide/auth.html
-                # Docs 예시 2 (인덱스): .../repo-name/docs/guide/
-                
-                repo_only_name = req.blog_repo.split("/")[-1]
-                
-                # 1. index.md 인 경우 -> 디렉토리 메인 페이지 (Trailing Slash)
+                repo_only_name = target_repo_name.split("/")[-1]
                 if target_path.endswith("index.md"):
-                    # 예: docs/usage-guide/index.md -> docs/usage-guide/
-                    path_part = target_path[:-8] # "index.md" (8글자) 제거
-                
-                # 2. 일반 .md 파일인 경우 -> .html 확장자로 변환
+                    path_part = target_path[:-8] 
                 elif target_path.endswith(".md"):
-                    # 예: docs/usage-guide/user-authentication.md -> docs/usage-guide/user-authentication.html
-                    path_part = target_path[:-3] + ".html" # 끝의 .md(3글자) 제거 후 .html 붙임
-                
+                    path_part = target_path[:-3] + ".html" 
                 else:
-                    # 예외: md 파일이 아닌 경우 그대로 유지
                     path_part = target_path
-
                 post_url = f"https://{username}.github.io/{repo_only_name}/{path_part}"
 
             new_activity = BlogPost(
                 user_id=user_id,
                 title=req.title,
                 category=req.category,
-                repository_name=req.blog_repo,
+                repository_name=target_repo_name,
                 theme_type=req.theme_type,
                 post_url=post_url
             )
             db.add(new_activity)
 
-            # B. 퀘스트 완료 처리
             target_quest = QuestTitle.TECH_BLOG_CUSTOM if req.theme_type == "chirpy" else QuestTitle.PROJECT_DOC
-            
-            quest_result = quest_service.complete_quest_by_title(
-                db, 
-                user_id=user_id, 
-                quest_title=target_quest
-            )
-
+            quest_result = quest_service.complete_quest_by_title(db, user_id=user_id, quest_title=target_quest)
             db.commit()
-            logger.info(f"✅ Activity Logged & Quest '{target_quest}' processed for User {user_id}")
 
         except Exception as db_err:
             logger.error(f"⚠️ DB Post-Process Failed: {db_err}")
@@ -314,25 +359,24 @@ def task_post_to_blog(self, token: str, post_data_dict: dict, user_id: int):
         finally:
             db.close()
 
-        return {
-            "status": "success",
-            "path": target_path,
-            "url": post_url
-        }
+        return {"status": "success", "path": target_path, "url": post_url}
 
     except Exception as e:
         logger.error(f"❌ Post Task Failed: {e}")
+        if hasattr(e, 'data'):
+            logger.error(f"Github API Error Data: {e.data}")
         raise self.retry(exc=e, max_retries=3, countdown=5)
 
 
 # =================================================================
-# 6. 주간 퀘스트 데이터 정리 워커 (Cleanup)
+# 5. 주간 퀘스트 데이터 정리 워커 (Cleanup)
 # =================================================================
 @celery_app.task
 def task_cleanup_old_quest_records():
     """
     매주 월요일 00:00에 실행
     - 데일리/위클리 퀘스트 완료 기록 중 30일(1개월)이 지난 기록을 삭제하여 DB 최적화
+    - 'ONE_TIME' 방식이 아닌 것들만 선별삭제하며, 데이터 이력을 보존하기 위해 최근 1개월 데이터는 남겨둠
     """
     from app.db.session import SessionLocal
     from app.models.quest import Quest, UserQuest, QuestFrequency
@@ -342,6 +386,7 @@ def task_cleanup_old_quest_records():
     try:
         logger.info("🧹 Starting weekly quest cleanup (preserving last 30 days)...")
         
+        # 1. 데일리/위클리 퀘스트 ID 목록 가져오기
         repeatable_quest_ids = [
             q.id for q in db.query(Quest.id).filter(
                 Quest.frequency.in_([QuestFrequency.DAILY, QuestFrequency.WEEKLY])
@@ -351,8 +396,10 @@ def task_cleanup_old_quest_records():
         if not repeatable_quest_ids:
             return "No repeatable quests to cleanup."
 
+        # 2. 한 달(30일) 전 기준점 계산
         thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
 
+        # 3. 해당 퀘스트 중 기준점 이전의 기록만 삭제
         deleted_count = db.query(UserQuest).filter(
             UserQuest.quest_id.in_(repeatable_quest_ids),
             UserQuest.completed_at < thirty_days_ago
