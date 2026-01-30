@@ -72,14 +72,14 @@ export default function AuthCallback() {
                     if (res.data.quest_check_in) {
                         const questResult = res.data.quest_check_in;
 
-                        if (!questResult.already_completed && questResult.exp_gained > 0) {
+                        if (!questResult.already_completed) {
                             // 첫 출석: 토스트 알림 표시
-                            const message = `${questResult.message} (Lv.${questResult.new_level})`;
+                            const message = `${questResult.message} (Lv.${questResult.current_level})`;
 
                             // 간단한 토스트 알림 (3초 후 자동 사라짐)
                             showToast(message);
 
-                            console.log("✅ 출석 완료!", questResult);
+                            console.log("✅ 출석 퀘스트 달성 (보상 수령 대기):", questResult);
                         } else {
                             console.log("ℹ️ 오늘 이미 출석했습니다.");
                         }

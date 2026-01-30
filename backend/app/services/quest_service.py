@@ -82,14 +82,11 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
             "message": "오늘 이미 출석했습니다."
         }
     
-    # 2. 보상 지급 (아바타 경험치) - 다시 자동 지급으로 변경
+    # 2. 보상 지급 (아바타 경험치) - 수동 수령 방식으로 변경 (여기서는 지급하지 않음)
     from app.crud import crud_avatar
     avatar = crud_avatar.get_avatar_by_user_id(db, user_id)
     if not avatar:
         return None
-    
-    old_level = avatar.level
-    # avatar_service.add_experience(db, avatar, daily_quest.exp_reward) # 수동 수령으로 변경
     
     # 3. 출석 기록 데이터베이스 업데이트 (COMPLETED로 설정, 경험치는 지급하지 않음)
     if existing_quest:
@@ -105,28 +102,26 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
         db.add(new_user_quest)
     
     db.commit()
-    # db.refresh(avatar) # 아바타 변경 없으므로 일단 제외
     
-    # 4. 연쇄 퀘스트 확인
+    # 4. 연쇄 퀘스트 확인 (연속 출석 등)
     streak_reward = check_weekly_streak_achievements(db, user_id)
     
-    message = "출석 퀘스트 달성! 버튼을 눌러 보상을 받으세요."
+    message = "출석 퀘스트 달성! '보상 받기' 버튼을 눌러 경험치를 수령하세요."
     if streak_reward and not streak_reward.get("already_completed"):
         message += f" | {streak_reward['quest_title']}도 달성되었습니다!"
  
     return {
         "already_completed": False,
-        "exp_gained": 0,
+        "exp_gained": 0, # 이제 0으로 고정 (수동 수령 전)
         "streak_reward": streak_reward,
-        "old_level": old_level,
-        "new_level": avatar.level,
-        "new_exp": avatar.exp,
+        "current_level": avatar.level,
+        "current_exp": avatar.exp,
         "message": message
     }
 
 def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) -> Optional[Dict[str, Any]]:
     """
-    퀘스트 제목으로 퀘스트를 완료 처리하고 보상을 '즉시' 지급함
+    퀘스트 제목으로 퀘스트를 달성(COMPLETED) 상태로 변경함 (보상은 사용자가 직접 수령 필요)
     """
     quest = db.query(Quest).filter(
         Quest.title == quest_title,
@@ -214,6 +209,8 @@ def claim_quest_reward(db: Session, user_id: int, quest_id: int) -> Dict[str, An
         "exp_gained": quest.exp_reward,
         "old_level": old_level,
         "new_level": avatar.level,
+        "new_exp": avatar.exp,
+        "max_exp": avatar_service.get_required_exp(avatar.level),
         "status": QuestStatus.CLAIMED
     }
 

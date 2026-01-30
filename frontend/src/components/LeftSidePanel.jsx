@@ -103,8 +103,19 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
 
     useEffect(() => {
         loadData();
+
+        // [추가] 보상 수령 등 외부 트리거에 의한 즉시 갱신 리스너
+        const handleAvatarUpdate = () => {
+            console.log("✨ 아바타 정보 갱신 이벤트 수신, 데이터를 새로고침합니다.");
+            loadData();
+        };
+        window.addEventListener('avatarUpdated', handleAvatarUpdate);
+
         const interval = setInterval(loadData, 10000);
-        return () => clearInterval(interval);
+        return () => {
+            clearInterval(interval);
+            window.removeEventListener('avatarUpdated', handleAvatarUpdate);
+        };
     }, [isMe, targetUserId, currentUser]);
 
     const avatarImageSrc = getAvatarImageSrc(avatarData);
