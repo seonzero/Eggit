@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import api from "../api/axios";
+
+import apiClient from '../utils/apiClient';
+import useAuthStore from '../store/useAuthStore';
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/child/*.png', { eager: true });
@@ -54,46 +56,49 @@ export default function AuthCallback() {
             processedRef.current = true;
 
             // API call immediately (animation runs in parallel)
-            api.post(`/auth/login/github`, null, {
+            apiClient.post(`/auth/login/github`, null, {
                 params: { code }
-            })
-                .then((res) => {
-                    console.log("로그인 성공:", res.data);
+            }).then((res) => {
+                console.log("로그인 성공:", res.data);
 
-                    // 1. 토큰 저장
-                    localStorage.setItem("access_token", res.data.access_token);
+                // 1. 토큰은 이제 HttpOnly 쿠키로 자동 저장됨 (백엔드가 Set-Cookie)
+                // 호환성 유지를 위해 auth store에도 저장
+                useAuthStore.getState().setToken(res.data.access_token);
 
-                    // 2. 아바타 정보 저장 (있다면)
-                    if (res.data.avatar) {
-                        localStorage.setItem("avatar", JSON.stringify(res.data.avatar));
-                    }
+                // 2. 아바타 정보 저장 (있다면)
+                if (res.data.avatar) {
+                    localStorage.setItem("avatar", JSON.stringify(res.data.avatar));
+                }
 
-                    // 3. 🎯 퀘스트 체크인 결과 확인 및 알림
-                    if (res.data.quest_check_in) {
-                        const questResult = res.data.quest_check_in;
+                // 3. 🎯 퀘스트 체크인 결과 확인 및 알림
+                if (res.data.quest_check_in) {
+                    const questResult = res.data.quest_check_in;
 
-                        if (!questResult.already_completed) {
-                            // 첫 출석: 토스트 알림 표시
-                            const message = `${questResult.message} (Lv.${questResult.current_level})`;
 
-                            // 간단한 토스트 알림 (3초 후 자동 사라짐)
-                            showToast(message);
+                    if (!questResult.already_completed) {
+                        // 첫 출석: 토스트 알림 표시
+                        const message = `${questResult.message} (Lv.${questResult.current_level})`;
 
-                            console.log("✅ 출석 퀘스트 달성 (보상 수령 대기):", questResult);
-                        } else {
-                            console.log("ℹ️ 오늘 이미 출석했습니다.");
-                        }
-                    }
 
-                    // 4. 백엔드에서 받은 has_avatar로 판단
-                    const hasAvatar = res.data.has_avatar;
+                        // 간단한 토스트 알림 (3초 후 자동 사라짐)
+                        showToast(message);
 
-                    if (hasAvatar) {
-                        navigate("/", { replace: true });
+
+                        console.log("✅ 출석 퀘스트 달성 (보상 수령 대기):", questResult);
                     } else {
-                        navigate("/test", { replace: true });
+                        console.log("ℹ️ 오늘 이미 출석했습니다.");
                     }
-                })
+                }
+
+                // 4. 백엔드에서 받은 has_avatar로 판단
+                const hasAvatar = res.data.has_avatar;
+
+                if (hasAvatar) {
+                    navigate("/", { replace: true });
+                } else {
+                    navigate("/test", { replace: true });
+                }
+            })
                 .catch((err) => {
                     console.error("로그인 에러:", err);
                     alert("로그인에 실패했습니다. 서버 상태를 확인해주세요.");

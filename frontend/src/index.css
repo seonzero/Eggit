@@ -17,7 +17,7 @@ body {
   padding: 0;
 }
 
-/* Floating animation */
+/* --- Basic Animations --- */
 @keyframes float {
 
   0%,
@@ -76,7 +76,23 @@ body {
   animation: bounce-slow 3s infinite;
 }
 
-/* 토스트 애니메이션 */
+@keyframes bounce-x {
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  50% {
+    transform: translateX(10px);
+  }
+}
+
+.animate-bounce-x {
+  animation: bounce-x 1s infinite;
+}
+
+/* --- Transition/UI Animations --- */
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -127,24 +143,6 @@ body {
   animation: slide-up 0.3s ease-out;
 }
 
-/* Horizontal bounce for arrows */
-@keyframes bounce-x {
-
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-
-  50% {
-    transform: translateX(10px);
-  }
-}
-
-.animate-bounce-x {
-  animation: bounce-x 1s infinite;
-}
-
-/* Slide up and fade for notifications */
 @keyframes slide-up-fade {
   from {
     opacity: 0;
@@ -161,12 +159,42 @@ body {
   animation: slide-up-fade 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Shimmer animation for rewards */
+/* --- Loading & Rewards Effects --- */
 @keyframes shimmer {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(100%); }
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 .animate-shimmer {
   animation: shimmer 2.5s infinite linear;
+}
+
+/* Loading bar animation */
+@keyframes loading-bar {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(400%);
+  }
+}
+
+.animate-loading-bar {
+  animation: loading-bar 1.5s ease-in-out infinite;
+}
+
+/* --- Helpers --- */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

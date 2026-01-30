@@ -25,14 +25,14 @@ async def login_github(code: str, response: Response, db: Session = Depends(deps
     # user.id (PK)를 담아서 토큰 생성
     access_token = security.create_access_token(user.id)
     
-    # [보안 강화] HttpOnly 쿠키에 토큰 설정
+    # 🍪 HttpOnly 쿠키로 토큰 설정 (XSS 공격 방지)
     response.set_cookie(
         key="access_token",
         value=access_token,
-        httponly=True,
-        samesite="lax",
-        secure=False,  # 개발 환경에서는 False (운영에서는 True 권장)
-        max_age=60 * 60 * 24 * 7  # 7일
+        httponly=True,  # JavaScript 접근 차단
+        secure=False,   # 개발: False, 프로덕션: True (HTTPS 필수)
+        samesite="lax", # CSRF 공격 방지
+        max_age=60 * 60 * 24 * 30  # 30일
     )
     
     # 5. 아바타 존재 여부 확인 (설문조사 완료 여부)
@@ -46,8 +46,8 @@ async def login_github(code: str, response: Response, db: Session = Depends(deps
         # quest_result: {"already_completed": bool, "exp_gained": int, "new_level": int, ...}
     
     # 7. 응답 구성
-    response = {
-        "access_token": access_token,
+    result = {
+        "access_token": access_token,  # 기존 호환성 유지
         "token_type": "bearer",
         "user": UserResponse.model_validate(user),
         "has_avatar": has_avatar
@@ -55,7 +55,7 @@ async def login_github(code: str, response: Response, db: Session = Depends(deps
     
     # 아바타 정보 추가 (레벨, 경험치)
     if avatar:
-        response["avatar"] = {
+        result["avatar"] = {
             "level": avatar.level,
             "exp": avatar.exp,
             "growth_stage": avatar.growth_stage.value,
@@ -65,6 +65,18 @@ async def login_github(code: str, response: Response, db: Session = Depends(deps
     
     # 퀘스트 결과 추가
     if quest_result:
-        response["quest_check_in"] = quest_result
+        result["quest_check_in"] = quest_result
     
-    return response
+    return result
+
+
+@router.post("/logout")
+async def logout(response: Response):
+    """로그아웃 - 쿠키 만료"""
+    response.delete_cookie(
+        key="access_token",
+        httponly=True,
+        secure=False,
+        samesite="lax"
+    )
+    return {"message": "Successfully logged out"}

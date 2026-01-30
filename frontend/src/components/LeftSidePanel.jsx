@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import { PlusSquare, PenTool, ExternalLink, Home } from 'lucide-react';
 import useUserStore from '../store/useUserStore';
 import { Panel, ActionButton } from './CommonUI';
 import BlogCalendar from './BlogCalendar';
+import apiClient from '../utils/apiClient';
 
 import TitleLogo from '../assets/images/TitleLogo.png';
 
@@ -42,6 +42,8 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     const [targetUser, setTargetUser] = useState(null);
     const [hasBlog, setHasBlog] = useState(false);
     const [avatarData, setAvatarData] = useState(null);
+    const [isNavigating, setIsNavigating] = useState(false);
+
 
     const getAvatarImageSrc = (data) => {
         if (!data) return null;
@@ -68,34 +70,31 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     };
 
     const loadData = () => {
-        const token = localStorage.getItem('access_token');
-        if (!token) return;
-
         const effectiveUserId = isMe ? null : targetUserId;
         const checkUrl = effectiveUserId
-            ? `${import.meta.env.VITE_API_URL}/blog/check?user_id=${effectiveUserId}`
-            : `${import.meta.env.VITE_API_URL}/blog/check`;
+            ? `/blog/check?user_id=${effectiveUserId}`
+            : `/blog/check`;
 
         const avatarUrl = effectiveUserId
-            ? `${import.meta.env.VITE_API_URL}/avatar/user/${effectiveUserId}`
-            : `${import.meta.env.VITE_API_URL}/avatar/me`;
+            ? `/avatar/user/${effectiveUserId}`
+            : `/avatar/me`;
 
         const userUrl = effectiveUserId
-            ? `${import.meta.env.VITE_API_URL}/users/${effectiveUserId}`
-            : `${import.meta.env.VITE_API_URL}/users/me`;
+            ? `/users/${effectiveUserId}`
+            : `/users/me`;
 
-        axios.get(checkUrl, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setHasBlog(res.data.exists)).catch(e => setHasBlog(false));
+        apiClient.get(checkUrl)
+            .then(res => setHasBlog(res.data.exists))
+            .catch(e => setHasBlog(false));
 
-        axios.get(avatarUrl, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(res => setAvatarData(res.data)).catch(e => console.error(e));
+        apiClient.get(avatarUrl)
+            .then(res => setAvatarData(res.data))
+            .catch(e => console.error(e));
 
         if (!isMe) {
-            axios.get(userUrl, {
-                headers: { Authorization: `Bearer ${token}` }
-            }).then(res => setTargetUser(res.data)).catch(e => console.error(e));
+            apiClient.get(userUrl)
+                .then(res => setTargetUser(res.data))
+                .catch(e => console.error(e));
         } else {
             setTargetUser(currentUser);
         }
@@ -116,21 +115,49 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
             clearInterval(interval);
             window.removeEventListener('avatarUpdated', handleAvatarUpdate);
         };
+
     }, [isMe, targetUserId, currentUser]);
 
     const avatarImageSrc = getAvatarImageSrc(avatarData);
     const avatarName = avatarData ? getAnimalNameWithPrefix(avatarData.match_type, avatarData.growth_stage) : '알';
+
+    const handleMyHomeClick = () => {
+        // Navigate with state to trigger loading
+        navigate('/', { state: { showLoading: true } });
+    };
+
+    const [hasLoaded, setHasLoaded] = useState(false);
+
+    useEffect(() => {
+        if (avatarData && !hasLoaded) {
+            const timer = setTimeout(() => setHasLoaded(true), 500);
+            return () => clearTimeout(timer);
+        }
+    }, [avatarData]);
 
     return (
         <div className="flex flex-col h-full space-y-4 overflow-hidden">
             {/* Profile Section */}
             <Panel className="flex-shrink-0 rounded-xl">
                 <div className="flex items-center space-x-3 mb-4">
-                    <div className="w-14 h-14 relative bg-gray-200 rounded-full overflow-hidden border-2 border-gray-100 shadow-sm">
-                        {avatarImageSrc ? (
-                            <img src={avatarImageSrc} alt="avatar" className="w-full h-full object-cover" />
-                        ) : (
-                            <div className="w-full h-full flex items-center justify-center text-2xl text-gray-400">👤</div>
+                    {/* Profile Picture with Character Badge */}
+                    <div className="w-14 h-14 relative flex-shrink-0">
+                        {/* GitHub Profile Picture */}
+                        <div className="w-full h-full bg-gray-200 rounded-full overflow-hidden border-2 border-gray-100 shadow-sm">
+                            <img
+                                src={`https://github.com/${targetUser?.username || 'github'}.png`}
+                                alt="profile"
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                    e.target.src = `https://ui-avatars.com/api/?name=${targetUser?.username || 'User'}&background=random`
+                                }}
+                            />
+                        </div>
+                        {/* Character Badge Overlay */}
+                        {avatarImageSrc && (
+                            <div className="absolute -bottom-1 -right-1 w-7 h-7 bg-white rounded-full border-2 border-gray-100 shadow-md overflow-hidden">
+                                <img src={avatarImageSrc} alt="character" className="w-full h-full object-cover" />
+                            </div>
                         )}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -146,7 +173,7 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                         <div>
                             <div className="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden mb-1">
                                 <div
-                                    className="h-full bg-gradient-to-r from-blue-400 to-indigo-500 transition-all duration-1000"
+                                    className={`h-full bg-gradient-to-r from-blue-400 to-indigo-500 ${hasLoaded ? 'transition-all duration-1000' : ''}`}
                                     style={{ width: `${(avatarData?.exp / avatarData?.max_exp) * 100 || 0}%` }}
                                 ></div>
                             </div>
@@ -162,7 +189,7 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                 {!isMe && (
                     <div className="mb-4">
                         <button
-                            onClick={() => navigate('/')}
+                            onClick={handleMyHomeClick}
                             className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black transition-all shadow-lg active:scale-95 flex items-center justify-center gap-3 group"
                         >
                             <Home size={20} className="group-hover:scale-110 transition-transform" />
@@ -171,12 +198,14 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                     </div>
                 )}
 
-                {isMe && (
-                    <div className="grid grid-cols-2 gap-2 mb-2">
-                        <ActionButton icon={PlusSquare} label="생성" onClick={() => navigate('/blog/create')} />
-                        <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => navigate('/blog/post')} />
-                    </div>
-                )}
+                {
+                    isMe && (
+                        <div className="grid grid-cols-2 gap-2 mb-2">
+                            <ActionButton icon={PlusSquare} label="생성" onClick={() => navigate('/blog/create')} />
+                            <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => navigate('/blog/post')} />
+                        </div>
+                    )
+                }
 
 
                 <div className="input-panel-icon">
@@ -193,13 +222,13 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                         <ExternalLink size={20} />
                     </button>
                 </div>
-            </Panel>
+            </Panel >
 
             {/* Calendar Section - Full Height */}
-            <div className="flex-1 flex flex-col">
+            < div className="flex-1 flex flex-col" >
                 <BlogCalendar userId={isMe ? null : targetUserId} />
-            </div>
-        </div>
+            </div >
+        </div >
     );
 };
 

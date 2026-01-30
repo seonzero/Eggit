@@ -18,15 +18,15 @@ async def presence_endpoint(
     """
     실시간 온라인 상태 업데이트를 위한 WebSocket 엔드포인트
     """
-    # [보안 강화] 쿠키에서 토큰 확인 (URL 파라미터가 없는 경우)
-    if not token:
-        token = websocket.cookies.get("access_token")
-    
-    print(f"[Presence] 연결 시도: token source={'cookie' if not token and websocket.cookies.get('access_token') else 'param' if token else 'none'}")
-    
     # 먼저 연결 수락
     await websocket.accept()
-    print(f"[Presence] 연결 수락됨")
+    
+    # 🍪 토큰 가져오기: 쿼리 파라미터 우선, 없으면 쿠키에서
+    if not token:
+        # 쿠키에서 토큰 추출 시도
+        token = websocket.cookies.get("access_token")
+    
+    print(f"[Presence] 연결 시도: token exists={token is not None}")
     
     # 토큰이 없는 경우
     if not token:

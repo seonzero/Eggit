@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import apiClient from '../utils/apiClient';
 import { Panel } from './CommonUI';
 import { ArrowRight, Trash2, X } from 'lucide-react';
 import NotificationPopup from './NotificationPopup';
@@ -33,22 +33,18 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const [loading, setLoading] = useState(true);
     const [chatLogs, setChatLogs] = useState([]);
     const [chatMinimized, setChatMinimized] = useState(false);
+    const [chatHeight, setChatHeight] = useState(140); // Default height in pixels
+    const [isDragging, setIsDragging] = useState(false);
+    const chatPanelRef = useRef(null);
     const [currentQuote, setCurrentQuote] = useState("");
     const [needsTest, setNeedsTest] = useState(false);
     const [notification, setNotification] = useState({ show: false, message: '', type: 'info' });
     const [guestbookText, setGuestbookText] = useState("");
 
     const loadAvatar = () => {
-        const token = localStorage.getItem('access_token');
-        if (!token) return;
+        const url = isMe ? '/avatar/me' : `/avatar/user/${targetUserId}`;
 
-        const url = isMe
-            ? `${import.meta.env.VITE_API_URL}/avatar/me`
-            : `${import.meta.env.VITE_API_URL}/avatar/user/${targetUserId}`;
-
-        axios.get(url, {
-            headers: { Authorization: `Bearer ${token}` }
-        })
+        apiClient.get(url)
             .then(res => {
                 setAvatarData(res.data);
                 const stage = res.data.growth_stage?.toUpperCase();
@@ -70,10 +66,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const loadGuestbookLogs = async () => {
         if (isMe || !targetUserId) return;
         try {
-            const token = localStorage.getItem('access_token');
-            const res = await axios.get(`${import.meta.env.VITE_API_URL}/guestbook/${targetUserId}`, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
+            const res = await apiClient.get(`/guestbook/${targetUserId}`);
 
             // Convert guestbook entries to log format
             const logs = res.data.map(msg => ({
@@ -142,16 +135,12 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         if (!guestbookText.trim() || !tid) return;
 
         try {
-            const token = localStorage.getItem('access_token');
-            // Ensure owner_id is an integer
             const payload = {
                 owner_id: parseInt(tid),
                 content: guestbookText
             };
 
-            await axios.post(`${import.meta.env.VITE_API_URL}/guestbook`, payload, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
+            await apiClient.post('/guestbook', payload);
 
             showNotification("방명록을 남겼습니다! ✨", "success");
             setGuestbookText("");
@@ -165,10 +154,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const handleDeleteGuestbook = async (dbId) => {
         if (!window.confirm("방명록을 삭제하시겠습니까?")) return;
         try {
-            const token = localStorage.getItem('access_token');
-            await axios.delete(`${import.meta.env.VITE_API_URL}/guestbook/${dbId}`, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
+            await apiClient.delete(`/guestbook/${dbId}`);
             showNotification("방명록이 삭제되었습니다.", "info");
             loadGuestbookLogs();
         } catch (err) {
@@ -197,6 +183,51 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         setNotification({ show: true, message, type });
     };
 
+    // Chat resize handlers
+    const handleMouseDown = (e) => {
+        e.preventDefault();
+        setIsDragging(true);
+    };
+
+    useEffect(() => {
+        const handleMouseMove = (e) => {
+            if (!isDragging || !chatPanelRef.current) return;
+
+            const panel = chatPanelRef.current.parentElement;
+            const panelRect = panel.getBoundingClientRect();
+            const maxHeight = panelRect.height * 0.3; // 30% of parent
+
+            // Calculate from mouse position to panel bottom
+            const mouseY = e.clientY;
+            const panelBottom = panelRect.bottom - 16; // Account for bottom padding
+            const newHeight = panelBottom - mouseY;
+
+            if (newHeight >= 48 && newHeight <= maxHeight) {
+                setChatHeight(newHeight);
+                // 최소 높이에 도달하면 자동으로 최소화 상태로 전환
+                if (newHeight <= 80) {
+                    setChatMinimized(true);
+                } else if (chatMinimized) {
+                    setChatMinimized(false);
+                }
+            }
+        };
+
+        const handleMouseUp = () => {
+            setIsDragging(false);
+        };
+
+        if (isDragging) {
+            document.addEventListener('mousemove', handleMouseMove);
+            document.addEventListener('mouseup', handleMouseUp);
+        }
+
+        return () => {
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('mouseup', handleMouseUp);
+        };
+    }, [isDragging, chatMinimized]);
+
     if (loading) return <Panel className="h-full rounded-xl"><div className="h-full flex items-center justify-center">Loading...</div></Panel>;
 
     return (
@@ -217,13 +248,25 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
                     <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
 
-                    <div className="absolute top-2 left-1/2 -translate-x-1/2 z-0 pointer-events-none">
-                        <img src={TitleLogo} alt="Eggit Logo" className="w-48 h-auto drop-shadow-md opacity-80" />
-                    </div>
-                </div>
+                    {/* Logo at top-left */}
+                    <div className="absolute top-4 left-4 z-10 pointer-events-none">
+                        <img src={TitleLogo} alt="Eggit Logo" className="w-40 h-auto drop-shadow-md opacity-80" />
 
-                {/* Avatar & Bubble Section */}
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-24" style={{ zIndex: 5 }}>
+                    </div>
+
+                    {/* Gift box at top-right - same z-index as logo */}
+                    {isMe && (
+                        <button
+                            onClick={() => showNotification("🎉 선물이 도착했습니다! (기능 준비 중)", "success")}
+                            className="absolute top-4 right-4 w-14 h-14 bg-white border-4 border-yellow-400 rounded-2xl shadow-xl flex items-center justify-center text-3xl cursor-pointer hover:scale-110 active:scale-90 transition-transform z-10"
+                            title="둥지 선물함"
+                        >
+                            🎁
+                        </button>
+                    )}
+                </div>
+                {/* Avatar area - moved 25% down from center */}
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 5, paddingTop: '25%', paddingBottom: '5%' }}>
                     <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
 
                         {currentQuote && !needsTest && isMe && (
@@ -259,22 +302,29 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                                 </div>
                             </button>
                         )}
-
-                        {isMe && (
-                            <button
-                                onClick={() => showNotification("🎉 선물이 도착했습니다! (기능 준비 중)", "success")}
-                                className="absolute right-8 bottom-[36%] w-14 h-14 bg-white border-4 border-yellow-400 rounded-2xl shadow-xl flex items-center justify-center text-3xl cursor-pointer hover:scale-110 active:scale-90 transition-transform z-30"
-                                title="둥지 선물함"
-                            >
-                                🎁
-                            </button>
-                        )}
                     </div>
                 </div>
 
-                {/* NEST_LOGGER (MapleStory style) */}
-                <div className={`absolute bottom-4 left-4 right-4 transition-all duration-300 ${chatMinimized ? 'h-12' : 'h-[35%]'}`} style={{ zIndex: 10 }}>
+                {/* Chat panel - resizable */}
+                <div
+                    ref={chatPanelRef}
+                    className="absolute bottom-4 left-4 right-4"
+                    style={{
+                        zIndex: 10,
+                        height: chatMinimized ? '48px' : `${chatHeight}px`,
+                        transition: isDragging ? 'none' : 'height 0.2s ease'
+                    }}
+                >
                     <div className="h-full bg-black/70 backdrop-blur-md rounded-2xl border-2 border-white/20 shadow-2xl flex flex-col overflow-hidden relative">
+                        {/* Resize Handle - Always show */}
+                        <div
+                            onMouseDown={handleMouseDown}
+                            className="absolute top-0 left-0 right-0 h-4 cursor-ns-resize hover:bg-white/10 transition-colors z-30 group"
+                            title="드래그하여 크기 조절"
+                        >
+                            <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-1 bg-white/30 rounded-full group-hover:bg-white/50"></div>
+                        </div>
+
                         <button
                             onClick={() => setChatMinimized(!chatMinimized)}
                             className="absolute top-2 right-2 p-1.5 hover:bg-white/10 rounded-lg transition-colors z-20 bg-black/40 border border-white/10"
@@ -284,7 +334,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                             </svg>
                         </button>
 
-                        <div className={`flex-1 overflow-y-auto px-5 py-4 space-y-2 ${chatMinimized ? 'hidden' : ''}`}>
+                        <div className={`flex-1 overflow-y-auto px-5 py-4 space-y-2 no-scrollbar ${chatMinimized ? 'hidden' : ''}`}>
                             {chatLogs.map((log) => (
                                 <div key={log.id} className="flex items-center justify-between group/log animate-slide-in">
                                     <div className="flex items-start gap-2 min-w-0">
@@ -345,7 +395,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                     </div>
                 </div>
             </div>
-        </Panel>
+        </Panel >
     );
 };
 
