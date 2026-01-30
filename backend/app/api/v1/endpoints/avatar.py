@@ -74,7 +74,7 @@ def read_my_avatar(
     )
 
 # 경험치 수동 지급 API (이게 Integration!)
-@router.post("/gain-exp")
+@router.post("/gain-exp", response_model=AvatarResponse)
 def gain_experience(
     amount: int, 
     db: Session = Depends(deps.get_db),
@@ -85,15 +85,23 @@ def gain_experience(
     if not avatar:
          raise HTTPException(status_code=404, detail="아바타가 없음")
 
-    # 2. ★ 네가 만든 로직 연결! (이게 핵심) ★
+    # 2. 로직 연결
     updated_avatar = avatar_service.add_experience(db, avatar, amount)
 
-    return {
-        "message": f"{amount} EXP 획득 성공!",
-        "current_level": updated_avatar.level,
-        "current_exp": updated_avatar.exp,
-        "growth_stage": updated_avatar.growth_stage
-    }
+    # 3. 변경사항 저장
+    db.commit()
+    db.refresh(updated_avatar)
+
+    return AvatarResponse(
+        id=updated_avatar.id,
+        level=updated_avatar.level,
+        exp=updated_avatar.exp,
+        max_exp=avatar_service.get_required_exp(updated_avatar.level),
+        growth_stage=updated_avatar.growth_stage,
+        avatar_name=updated_avatar.meta.name,
+        match_type=updated_avatar.meta.match_type
+    )
+
 
 # 타인 아바타 조회 (GET /api/v1/avatar/user/{user_id})
 @router.get("/user/{user_id}", response_model=AvatarResponse)

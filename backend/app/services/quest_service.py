@@ -211,6 +211,8 @@ def claim_quest_reward(db: Session, user_id: int, quest_id: int) -> Dict[str, An
         "new_level": avatar.level,
         "new_exp": avatar.exp,
         "max_exp": avatar_service.get_required_exp(avatar.level),
+        "growth_stage": avatar.growth_stage,
+        "match_type": avatar.meta.match_type,
         "status": QuestStatus.CLAIMED
     }
 
