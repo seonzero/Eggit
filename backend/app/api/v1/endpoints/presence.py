@@ -17,7 +17,6 @@ async def presence_endpoint(
 ):
     """
     실시간 온라인 상태 업데이트를 위한 WebSocket 엔드포인트
-    클라이언트는 로그인 시 이 엔드포인트에 연결하여 친구들의 온라인 상태 변화를 실시간으로 받습니다.
     """
     # 먼저 연결 수락
     await websocket.accept()

@@ -17,14 +17,13 @@ class QuestTitle(str, enum.Enum):
     PROJECT_DOC = "Write Project Doc"
     VISIT_FRIEND_HOME = "Visit Friends' Homepage"
     THREE_DAY_STREAK = "3-day streak"
-    COMMIT_FIVE_TIMES = "Commit 5 times"
     GUESTBOOK_THREE_TIMES = "Write 3 Guestbooks"
 
 # 퀘스트 완료 상태
 class QuestStatus(str, enum.Enum):
     NOT_STARTED = "NOT_STARTED"
     IN_PROGRESS = "IN_PROGRESS"
-    COMPLETED = "COMPLETED"
+    COMPLETED = "COMPLETED"  # 조건 달성 및 보상 지급 완료
 
 # Quest 템플릿 테이블 (관리자가 설정)
 class Quest(Base):

@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+
+
 import { Bell, Settings, Flame, Target, Trophy, BookOpen, Calendar, Layers, TrendingUp, Award, X, LogOut, ArrowRight, UserX, Send, PenTool, BarChart2, Globe } from 'lucide-react';
+
 import { Panel } from './CommonUI';
 import ChatSidebar from './ChatSidebar';
 import BlogCalendar from './BlogCalendar';
@@ -22,28 +24,27 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     // Total unread messages
     const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
 
-    const loadData = () => {
-        // Quests depend on whose home we are in
-        const questsUrl = isMe ? '/quests' : `/quests?user_id=${targetUserId}`;
+    const loadData = async () => {
+        try {
+            const questsUrl = isMe ? '/quests' : `/quests?user_id=${targetUserId}`;
+            const analyticsUrl = isMe ? '/analytics' : `/analytics?user_id=${targetUserId}`;
 
-        apiClient.get(questsUrl)
-            .then(res => setQuests(res.data))
-            .catch(err => console.error(err));
+            const questRes = await apiClient.get(questsUrl);
+            setQuests(questRes.data);
 
-        // Analytics depends on whose home we are in
-        const analyticsUrl = isMe ? '/analytics' : `/analytics?user_id=${targetUserId}`;
-
-        apiClient.get(analyticsUrl).then(res => {
+            const analyticsRes = await apiClient.get(analyticsUrl);
             setAnalytics(prev => ({
                 ...prev,
-                totalPosts: res.data.weekly_posts,
-                totalCommits: res.data.weekly_commits,
-                weeklyVisitors: res.data.weekly_visitors
+                totalPosts: analyticsRes.data.weekly_posts,
+                totalCommits: analyticsRes.data.weekly_commits,
+                weeklyVisitors: analyticsRes.data.weekly_visitors
             }));
-        }).catch(e => console.error(e));
 
-        const savedBlog = localStorage.getItem('representative_blog_url');
-        if (savedBlog) setBlogUrl(savedBlog);
+            const savedBlog = localStorage.getItem('representative_blog_url');
+            if (savedBlog) setBlogUrl(savedBlog);
+        } catch (err) {
+            console.error(err);
+        }
     };
 
     useEffect(() => {
@@ -216,7 +217,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                     </div>
                                     <div className="flex flex-col items-end flex-shrink-0">
                                         <span className="text-[10px] font-black text-yellow-500 bg-yellow-50 px-1.5 py-0.5 rounded whitespace-nowrap">
-                                            +{q.exp_reward || 10} XP
+                                            +{q.exp || 10} XP
                                         </span>
                                     </div>
                                 </div>
@@ -253,7 +254,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                     </div>
                                     <div className="flex flex-col items-end flex-shrink-0">
                                         <span className="text-[10px] font-black text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded whitespace-nowrap">
-                                            +{q.exp_reward || 50} XP
+                                            +{q.exp || 50} XP
                                         </span>
                                     </div>
                                 </div>

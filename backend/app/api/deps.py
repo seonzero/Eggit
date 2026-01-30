@@ -3,6 +3,7 @@ from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials 
 from jose import jwt, JWTError
 from sqlalchemy.orm import Session
+from typing import Generator, Optional
 
 from app.core.config import settings
 from app.db.session import SessionLocal
@@ -44,6 +45,9 @@ def get_current_user(
         detail="자격 증명을 검증할 수 없습니다.",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+    if not token:
+        raise credentials_exception
     
     try:
         # 2. 토큰 디코딩

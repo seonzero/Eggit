@@ -20,13 +20,12 @@ def create_guestbook_entry(
     if not owner:
         raise HTTPException(status_code=404, detail="User not found")
 
-    from datetime import datetime, timedelta, timezone
-    kst = timezone(timedelta(hours=9))
+    from datetime import datetime, timezone
     new_entry = Guestbook(
         owner_id=entry.owner_id,
         author_id=current_user.id,
         content=entry.content,
-        created_at=datetime.now(kst)
+        created_at=datetime.now(timezone.utc)
     )
     db.add(new_entry)
     db.commit()
