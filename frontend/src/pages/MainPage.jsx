@@ -99,13 +99,13 @@ const MainPage = () => {
     }
 
     return (
-        <div className={`h-screen flex flex-col font-sans text-gray-900 overflow-hidden ${isMe ? 'bg-gray-100' : 'bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50'}`}>
+        <div className="h-screen flex flex-col font-sans text-gray-900 overflow-hidden">
 
             {/* Main Content (No Header) */}
             <main className="flex-1 w-full p-4 overflow-hidden">
 
                 {/* 3-Column Grid Layout */}
-                <div className="grid grid-cols-12 gap-4 h-full">
+                <div className="grid grid-cols-12 gap-6 h-full items-stretch pb-2">
 
                     {/* Left Panel (25% ≈ 3/12) */}
                     <div className="col-span-3 h-full overflow-hidden">

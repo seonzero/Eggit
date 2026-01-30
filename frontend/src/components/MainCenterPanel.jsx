@@ -2,11 +2,12 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../utils/apiClient';
 import { Panel } from './CommonUI';
-import { ArrowRight, Trash2, X } from 'lucide-react';
+import { ArrowRight, Trash2, X, Sun, Home } from 'lucide-react';
 import NotificationPopup from './NotificationPopup';
 import useUserStore from '../store/useUserStore';
 import TitleLogo from '../assets/images/TitleLogo.png';
-import Room1Bg from '../assets/images/Room1.png';
+import InsideBg from '../assets/images/inside.png';
+import OutsideBg from '../assets/images/outside.png';
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/**/*.png', { eager: true });
@@ -40,6 +41,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const [needsTest, setNeedsTest] = useState(false);
     const [notification, setNotification] = useState({ show: false, message: '', type: 'info' });
     const [guestbookText, setGuestbookText] = useState("");
+    const [isOutside, setIsOutside] = useState(false);
 
     const loadAvatar = () => {
         const url = isMe ? '/avatar/me' : `/avatar/user/${targetUserId}`;
@@ -228,10 +230,10 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         };
     }, [isDragging, chatMinimized]);
 
-    if (loading) return <Panel className="h-full rounded-xl"><div className="h-full flex items-center justify-center">Loading...</div></Panel>;
+    if (loading) return <Panel className="h-full"><div className="h-full flex items-center justify-center">Loading...</div></Panel>;
 
     return (
-        <Panel className="h-full rounded-xl border-gray-400 shadow-xl p-0 overflow-hidden">
+        <Panel className="h-full">
             <NotificationPopup
                 show={notification.show}
                 message={notification.message}
@@ -242,9 +244,12 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 {/* Nest Area */}
                 <div className="h-full relative overflow-hidden">
                     <div
-                        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-                        style={{ backgroundImage: `url(${Room1Bg})` }}
+                        className="absolute inset-0 bg-cover bg-center bg-no-repeat transition-all duration-700 background-feather"
+                        style={{ backgroundImage: `url(${isOutside ? OutsideBg : InsideBg})` }}
                     ></div>
+
+                    {/* Outside Light Beam */}
+                    {isOutside && <div className="outside-light-beam"></div>}
 
                     <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
 
@@ -254,16 +259,16 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
                     </div>
 
-                    {/* Gift box at top-right - same z-index as logo */}
-                    {isMe && (
+                    {/* Toggle Button */}
+                    <div className="absolute top-4 right-4 z-20">
                         <button
-                            onClick={() => showNotification("🎉 선물이 도착했습니다! (기능 준비 중)", "success")}
-                            className="absolute top-4 right-4 w-14 h-14 bg-white border-4 border-yellow-400 rounded-2xl shadow-xl flex items-center justify-center text-3xl cursor-pointer hover:scale-110 active:scale-90 transition-transform z-10"
-                            title="둥지 선물함"
+                            onClick={() => setIsOutside(!isOutside)}
+                            className="w-12 h-12 bg-white/20 backdrop-blur-md border border-white/40 rounded-xl flex items-center justify-center cursor-pointer hover:bg-white/40 active:scale-95 transition-all text-white"
+                            title={isOutside ? "집 안으로" : "밖으로"}
                         >
-                            🎁
+                            {isOutside ? <Home size={24} /> : <Sun size={24} />}
                         </button>
-                    )}
+                    </div>
                 </div>
                 {/* Avatar area - moved 25% down from center */}
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 5, paddingTop: '25%', paddingBottom: '5%' }}>
@@ -271,16 +276,17 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
                         {currentQuote && !needsTest && isMe && (
                             <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
-                                <div className="bg-white/70 backdrop-blur-md border-2 border-gray-800 px-6 py-2.5 rounded-2xl shadow-xl max-w-[300px] text-center">
-                                    <p className="text-gray-900 font-bold text-sm" style={{ fontFamily: 'RoundedFixedsys' }}>{currentQuote}</p>
-                                    <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3 h-3 bg-white/70 border-r-2 border-b-2 border-gray-800 rotate-45"></div>
+                                <div className="speech-bubble-tiled p-2 text-center">
+                                    <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'RoundedFixedsys' }}>
+                                        {currentQuote}
+                                    </p>
                                 </div>
                             </div>
                         )}
 
-                        <div className="relative w-60 h-60 flex items-center justify-center transition-transform duration-500 hover:scale-105 z-20">
+                        <div className={`relative w-60 h-60 flex items-center justify-center transition-transform duration-500 hover:scale-105 z-20 ${isOutside ? 'outside-avatar-shadow animate-float' : 'drop-shadow-2xl animate-float'}`}>
                             {avatarSrc ? (
-                                <img src={avatarSrc} alt="Avatar" className="h-full w-full object-contain drop-shadow-2xl animate-float" />
+                                <img src={avatarSrc} alt="Avatar" className="h-full w-full object-contain" />
                             ) : (
                                 <span className="text-7xl">🥚</span>
                             )}
