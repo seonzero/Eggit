@@ -46,7 +46,6 @@ class DocsThemeSettings(BaseThemeSettings):
 
 # =================================================================
 # [블로그 생성 요청 DTO]
-# =================================================================
 class BlogCreateMain(BaseModel):
     blog_title: str = Field(..., min_length=2, max_length=50)
     blog_tagline: Optional[str] = Field("My Tech Blog")
@@ -55,6 +54,7 @@ class BlogCreateMain(BaseModel):
     author_email: Optional[EmailStr] = Field(None)
     theme_settings: Optional[ChirpyThemeSettings] = Field(default_factory=ChirpyThemeSettings)
     is_force: bool = Field(False, description="이미 존재할 경우 삭제 후 재생성 여부")
+    avatar_url: Optional[str] = Field(None, description="커스텀 아바타 URL (미입력 시 GitHub 프로필 사용)")
 
 class BlogCreateDocs(BaseModel):
     target_repo: str = Field(..., pattern=r"^[\w-]+/[\w.-]+$")

@@ -52,7 +52,6 @@ logger = logging.getLogger(__name__)
 # 1. [Deploy] Blog Creation & Deployment (중복 체크 및 강제 생성 적용)
 # ========================================================================
 
-# 1-1. 메인 블로그 생성 (Chirpy)
 @router.get("/check")
 def check_blog_exists(
     user_id: int = None,
@@ -96,37 +95,37 @@ def deploy_main_blog(
         # [Logic: Chirpy] 리포지토리 존재 여부 확인 및 처리
         try:
             repo = github_user.get_repo(repo_name)
+            
             # 이미 존재함
             if request.is_force:
-                try:
-                    repo.delete() # 강제 모드: 삭제 시도
-                    logger.info(f"Deleted existing repo: {repo_name}")
-                except Exception as del_err:
-                    logger.warning(f"Failed to delete repo: {del_err}")
+                # [수정] 삭제(delete) 대신 통과시킵니다. (403 Permission Error 방지)
+                # 서비스 레이어의 git push --force가 내용을 덮어씁니다.
+                logger.info(f"Repo {repo_name} exists. Proceeding to overwrite due to is_force=True.")
+                pass 
+                
             else:
-                # 일반 모드: 409 에러 반환 (프론트에서 모달 유도)
+                # 일반 모드: 중복 에러
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=f"Repository '{repo_name}' already exists."
                 )
-        except GithubException as e:
-            # 404(Not Found)면 정상 진행, 그 외에는 진짜 에러
-            if e.status != 404: 
-                raise e
 
-        # 리포지토리 생성
-        try:
-            repo_desc = request.blog_tagline or "Tech blog powered by Eggit"
-            github_user.create_repo(
-                name=repo_name,
-                description=repo_desc,
-                auto_init=False,
-                homepage=f"https://{repo_name}"
-            )
         except GithubException as e:
-            if e.status == 422: # 혹시 삭제가 덜 되어 여전히 존재할 경우
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Repository creation failed. It might still exist.")
-            raise HTTPException(status_code=500, detail=f"GitHub Error: {e.data.get('message')}")
+            if e.status == 404:
+                # 리포지토리가 없으면 생성 (기존 로직)
+                try:
+                    repo_desc = request.blog_tagline or "Tech blog powered by Eggit"
+                    github_user.create_repo(
+                        name=repo_name,
+                        description=repo_desc,
+                        auto_init=False, # 빈 리포지토리 생성
+                        homepage=f"https://{repo_name}"
+                    )
+                    logger.info(f"Created new repo: {repo_name}")
+                except GithubException as create_err:
+                     raise HTTPException(status_code=500, detail=f"GitHub Error: {create_err.data.get('message')}")
+            else:
+                raise e
 
         theme_data = request.theme_settings.model_dump() if request.theme_settings else ChirpyThemeSettings().model_dump()
 
@@ -137,7 +136,9 @@ def deploy_main_blog(
             "description": request.description,
             "email": request.author_email or github_user.email,
             "author_name": request.author_name or github_user.name or username,
-            "theme_settings": theme_data
+            "theme_settings": theme_data,
+            # [추가] 아바타 URL 전달 (스키마에 추가된 필드)
+            "avatar_url": request.avatar_url 
         }
 
         task = task_deploy_chirpy.delay(user_token, repo_name, user_info)

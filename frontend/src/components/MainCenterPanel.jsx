@@ -5,6 +5,7 @@ import { Panel } from './CommonUI';
 import { ArrowRight, Trash2, X, Sun, Home } from 'lucide-react';
 import NotificationPopup from './NotificationPopup';
 import useUserStore from '../store/useUserStore';
+import useDeploymentStore from '../store/useDeploymentStore'; // [New] Import deployment store
 import TitleLogo from '../assets/images/TitleLogo.png';
 import InsideBg from '../assets/images/inside.png';
 import OutsideBg from '../assets/images/outside.png';
@@ -30,6 +31,10 @@ const avatarQuotes = [
 const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
+    
+    // [New] Use deployment store
+    const { deployStatus, deployMessage, resetStatus } = useDeploymentStore();
+
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [chatLogs, setChatLogs] = useState([]);
@@ -42,6 +47,44 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const [notification, setNotification] = useState({ show: false, message: '', type: 'info' });
     const [guestbookText, setGuestbookText] = useState("");
     const [isOutside, setIsOutside] = useState(false);
+
+    // [New] Effect to handle deployment status updates
+    useEffect(() => {
+        if (!deployStatus || deployStatus === 'idle') return;
+
+        // 1. Update avatar speech bubble
+        setCurrentQuote(deployMessage);
+
+        // 2. Add system message to chat logs
+        const newLog = {
+            id: `sys-${Date.now()}`,
+            type: deployStatus === 'success' ? 'complete' : 'greeting', // Reuse types for color logic
+            text: `📢 ${deployMessage}`,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+
+        setChatLogs(prev => {
+            // Avoid adding duplicate messages if status hasn't changed significantly or use unique IDs
+            // Simple check to prevent rapid duplicate logs if needed, but Date.now() handles ID uniqueness
+            return [...prev.slice(-19), newLog];
+        });
+
+        // 3. Reset status after success or error (optional auto-hide)
+        if (deployStatus === 'success' || deployStatus === 'error') {
+            const timer = setTimeout(() => {
+                resetStatus();
+                // Optionally revert quote to random or empty
+                if (isMe) {
+                     const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
+                     setCurrentQuote(randomQuote);
+                } else {
+                    setCurrentQuote("");
+                }
+            }, 5000); // Keep message for 5 seconds
+            return () => clearTimeout(timer);
+        }
+    }, [deployStatus, deployMessage, resetStatus, isMe]);
+
 
     const loadAvatar = () => {
         const url = isMe ? '/avatar/me' : `/avatar/user/${targetUserId}`;
@@ -112,12 +155,15 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         };
     }, [isMe, targetUserId]);
 
-    // Set a random quote - Only if isMe
+    // Set a random quote - Only if isMe AND not deploying
     useEffect(() => {
         if (!isMe) {
             setCurrentQuote("");
             return;
         }
+        
+        // [New] Do not overwrite deployment message
+        if (deployStatus !== 'idle') return;
 
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
         setCurrentQuote(randomQuote);
@@ -129,7 +175,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         };
         setChatLogs(prev => [...prev.slice(-19), newLog]);
-    }, [isMe]);
+    }, [isMe, deployStatus]); // Added deployStatus dependency
 
     const handleWriteGuestbook = async (e) => {
         e.preventDefault();
@@ -274,7 +320,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 5, paddingTop: '25%', paddingBottom: '5%' }}>
                     <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
 
-                        {currentQuote && !needsTest && isMe && (
+                        {/* [Modified] Show quote if deployment active OR currentQuote exists */}
+                        {currentQuote && (isMe || deployStatus !== 'idle') && (
                             <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
                                 <div className="speech-bubble-tiled p-2 text-center">
                                     <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'RoundedFixedsys' }}>
@@ -292,7 +339,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                             )}
                         </div>
 
-                        {needsTest && isMe && (
+                        {needsTest && isMe && deployStatus === 'idle' && (
                             <button
                                 onClick={() => navigate('/test')}
                                 className="absolute bottom-[65%] left-1/2 -translate-x-1/2 z-50 group pointer-events-auto"

@@ -1,12 +1,18 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom'; // [New] Navigate
 import BlogCreationSettings from '../components/blog/BlogCreationSettings';
 import BlogPreview from '../components/blog/BlogPreview';
 import FloatingBackButton from '../components/FloatingBackButton';
-import ConfirmModal from '../components/common/ConfirmModal'; // [New]
+import ConfirmModal from '../components/common/ConfirmModal';
 import useRepoStore from '../store/useRepoStore';
+import useDeploymentStore from '../store/useDeploymentStore'; // [New] Store Import
 
 export default function BlogCreationPage() {
+    const navigate = useNavigate(); // [New]
     const { fetchRepos } = useRepoStore();
+    
+    // [New] Deployment Store Actions
+    const { startDeploy, failDeploy } = useDeploymentStore();
 
     // 1. 기본 상태
     const [repositoryName, setRepositoryName] = useState('');
@@ -16,6 +22,7 @@ export default function BlogCreationPage() {
     const [blogTagline, setBlogTagline] = useState('');
     const [email, setEmail] = useState('');
     const [nickname, setNickname] = useState('');
+    const [avatarUrl, setAvatarUrl] = useState(''); 
     const [isLoading, setIsLoading] = useState(false);
 
     // [New] 모달 상태 관리
@@ -26,7 +33,7 @@ export default function BlogCreationPage() {
         onConfirm: null
     });
 
-    // Theme State (기존 유지)
+    // Theme State
     const [customTheme, setCustomTheme] = useState({
         font_import_url: "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap",
         font_family_base: "'Noto Sans KR', sans-serif",
@@ -40,7 +47,7 @@ export default function BlogCreationPage() {
     // TODO: Auth Context 연결 필요
     const username = "my-username"; 
 
-    // Theme Preset Logic (기존 유지)
+    // Theme Preset Logic
     useEffect(() => {
         if (blogTemplate === 'docs') {
             fetchRepos();
@@ -64,9 +71,8 @@ export default function BlogCreationPage() {
         }
     }, [blogTemplate, fetchRepos]);
 
-    // [Modified] 배포 요청 함수 (isForce 인자 추가)
+    // [Modified] 배포 요청 함수
     const handleDeploy = async (isForce = false) => {
-        // Validation
         if (!blogTitle.trim()) {
             alert("블로그 제목을 입력해주세요.");
             return;
@@ -76,7 +82,6 @@ export default function BlogCreationPage() {
             return;
         }
 
-        // 모달 닫기 (재시도인 경우)
         if (isForce) {
             setModalConfig(prev => ({ ...prev, isOpen: false }));
         }
@@ -90,7 +95,6 @@ export default function BlogCreationPage() {
             let urlPath = '';
             let payload = {};
 
-            // 공통 Payload 구성
             if (blogTemplate === 'tech') {
                 urlPath = '/blog/main';
                 payload = {
@@ -101,7 +105,8 @@ export default function BlogCreationPage() {
                     author_email: email || null,
                     theme_settings: customTheme,
                     github_username: username,
-                    is_force: isForce // [New] 강제 플래그
+                    is_force: isForce,
+                    avatar_url: avatarUrl.trim() || null 
                 };
             } else {
                 urlPath = '/blog/docs';
@@ -114,7 +119,7 @@ export default function BlogCreationPage() {
                     project_name: blogTitle,
                     description: blogDescription,
                     theme_settings: customTheme,
-                    is_force: isForce // [New] 강제 플래그
+                    is_force: isForce
                 };
             }
 
@@ -127,32 +132,37 @@ export default function BlogCreationPage() {
                 body: JSON.stringify(payload)
             });
 
-            // [Core Logic] 에러 핸들링
             if (!response.ok) {
                 const errorData = await response.json();
                 
-                // 409 Conflict: 이미 존재함 -> 모달 띄우기
                 if (response.status === 409) {
                     setModalConfig({
                         isOpen: true,
                         title: "⚠️ Blog Already Exists",
                         message: `해당 블로그(또는 브랜치)가 이미 존재합니다.\n기존 내용을 삭제하고 덮어씌우시겠습니까?\n(이 작업은 되돌릴 수 없습니다)`,
-                        onConfirm: () => handleDeploy(true) // 재귀 호출 (Force=true)
+                        onConfirm: () => handleDeploy(true)
                     });
-                    return; // 여기서 함수 종료 (로딩 상태 유지 or 해제 선택 가능)
+                    return;
                 }
 
                 throw new Error(errorData.detail || `Server Error: ${response.status}`);
             }
 
             const data = await response.json();
-            alert(`🎉 배포가 성공적으로 시작되었습니다!\nTask ID: ${data.task_id}`);
+            
+            // [Modified] alert 대신 Store Action 호출 및 페이지 이동
+            // 1. 배포 시작 알림 및 폴링 시작
+            startDeploy(data.task_id); 
+            
+            // 2. 메인 페이지로 이동 (아바타가 진행상황 중계)
+            navigate('/'); 
 
         } catch (error) {
             console.error("❌ Deployment Error:", error);
-            alert(`배포 요청 실패: ${error.message}`);
+            // [Modified] 에러 상태 전파
+            failDeploy(error.message);
+            alert(`배포 요청 실패: ${error.message}`); // 사용자 확인용 alert는 유지해도 무방 (선택)
         } finally {
-            // 모달이 열린 상태가 아닐 때만 로딩 해제 (모달 뒤 흐름 유지를 위해)
             if (!modalConfig.isOpen) { 
                 setIsLoading(false);
             }
@@ -163,14 +173,13 @@ export default function BlogCreationPage() {
         <>
             <FloatingBackButton />
             
-            {/* [New] Confirm Modal */}
             <ConfirmModal 
                 isOpen={modalConfig.isOpen}
                 title={modalConfig.title}
                 message={modalConfig.message}
                 onClose={() => {
                     setModalConfig(prev => ({ ...prev, isOpen: false }));
-                    setIsLoading(false); // 취소 시 로딩 해제
+                    setIsLoading(false);
                 }}
                 onConfirm={modalConfig.onConfirm}
                 confirmText="Overwrite (Force)"
@@ -196,8 +205,10 @@ export default function BlogCreationPage() {
                     customTheme={customTheme}
                     setCustomTheme={setCustomTheme}
                     username={username}
-                    onDeploy={() => handleDeploy(false)} // 최초 시도: Force False
+                    onDeploy={() => handleDeploy(false)}
                     isLoading={isLoading}
+                    avatarUrl={avatarUrl}
+                    setAvatarUrl={setAvatarUrl}
                 />
 
                 <BlogPreview
@@ -207,6 +218,7 @@ export default function BlogCreationPage() {
                     isLoading={isLoading}
                     blogTemplate={blogTemplate}
                     nickname={nickname || username}
+                    avatarUrl={avatarUrl} 
                 />
             </div>
         </>
