@@ -52,6 +52,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 const stage = res.data.growth_stage?.toUpperCase();
                 if (isMe && (stage === 'EGG' || res.data.level === 1)) {
                     setNeedsTest(true);
+                } else {
+                    setNeedsTest(false);
                 }
                 setLoading(false);
             })
@@ -274,9 +276,22 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 5, paddingTop: '25%', paddingBottom: '5%' }}>
                     <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
 
+                        {needsTest && isMe && (
+                            <div
+                                onClick={() => navigate('/test', { state: { mode: 'egg', matchType: avatarData?.match_type } })}
+                                className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50 cursor-pointer hover:scale-105 transition-transform active:scale-95"
+                            >
+                                <div className="speech-bubble-tiled p-2 text-center animate-fade-in">
+                                    <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'RoundedFixedsys' }}>
+                                        알을 깨러 가볼까요? 🥚✨
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
                         {currentQuote && !needsTest && isMe && (
                             <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
-                                <div className="speech-bubble-tiled p-2 text-center">
+                                <div className="speech-bubble-tiled p-2 text-center animate-fade-in">
                                     <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'RoundedFixedsys' }}>
                                         {currentQuote}
                                     </p>
@@ -292,22 +307,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                             )}
                         </div>
 
-                        {needsTest && isMe && (
-                            <button
-                                onClick={() => navigate('/test')}
-                                className="absolute bottom-[65%] left-1/2 -translate-x-1/2 z-50 group pointer-events-auto"
-                            >
-                                <div className="bg-gradient-to-br from-amber-50 to-orange-50 backdrop-blur-md border-3 border-amber-400 px-8 py-5 rounded-3xl shadow-2xl transition-all hover:scale-105 hover:shadow-amber-200/50 active:scale-95 text-center min-w-[320px] w-max">
-                                    <p className="text-base font-black text-gray-800 leading-tight mb-2">
-                                        아바타가 알 속에서 울고있어요 ㅠㅠ
-                                    </p>
-                                    <p className="text-amber-600 font-black text-sm flex items-center justify-center gap-2">
-                                        깨우러 가볼까요? <ArrowRight size={18} className="animate-bounce-x" />
-                                    </p>
-                                    <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-5 h-5 bg-gradient-to-br from-amber-50 to-orange-50 border-r-3 border-b-3 border-amber-400 rotate-45"></div>
-                                </div>
-                            </button>
-                        )}
+
                     </div>
                 </div>
 
