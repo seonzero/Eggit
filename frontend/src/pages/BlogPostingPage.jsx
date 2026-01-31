@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import axios from "axios";
 import PostingSettings from "../components/blog/PostingSettings";
 import MarkdownEditor from "../components/blog/MarkdownEditor";
@@ -16,9 +16,11 @@ export default function BlogPostingPage() {
 
     // [Data Lists] API로부터 받아온 데이터
     const [blogList, setBlogList] = useState([]);       // Step 1
-    const [categories, setCategories] = useState([]);   // Step 2
-    const [posts, setPosts] = useState([]);             // Step 3 (Update Mode)
     const [sourceRepos, setSourceRepos] = useState([]); // For AI
+    
+    // [New] 통합된 데이터 구조
+    const [categories, setCategories] = useState([]);   // 카테고리 목록
+    const [allPosts, setAllPosts] = useState([]);       // 전체 포스트 목록 (필터링 전)
 
     // [Selections] 사용자의 선택 상태
     const [selectedBlog, setSelectedBlog] = useState(null);
@@ -49,10 +51,10 @@ export default function BlogPostingPage() {
 
 
     // =========================================
-    // 2. Data Fetching Logic (Cascading)
+    // 2. Data Fetching Logic (Optimized)
     // =========================================
 
-    // 2-1. 초기 데이터 (블로그 목록, 소스 레포)
+    // 2-1. 초기 데이터 (블로그 목록, 소스 레포) - 한 번만 실행
     useEffect(() => {
         const fetchInitData = async () => {
             const token = localStorage.getItem('access_token');
@@ -71,19 +73,21 @@ export default function BlogPostingPage() {
         fetchInitData();
     }, [API_URL]);
 
-    // 2-2. 블로그 선택 시 -> 카테고리 로드
+    // 2-2. [Changed] 블로그 선택 시 -> 전체 구조(Structure) 로드
     useEffect(() => {
+        // 초기화
         setCategories([]);
-        setSelectedCategory(""); // 블로그 바뀌면 카테고리 리셋
-        setPosts([]);
-
+        setAllPosts([]);
+        setSelectedCategory(""); 
+        
         if (!selectedBlog) return;
 
-        const fetchCategories = async () => {
+        const fetchStructure = async () => {
             const token = localStorage.getItem('access_token');
             setIsLoading(true);
             try {
-                const res = await axios.get(`${API_URL}/blog/categories`, {
+                // 통합된 API 호출 (categories + posts)
+                const res = await axios.get(`${API_URL}/blog/structure`, {
                     params: {
                         repo: selectedBlog.repo_name,
                         branch: selectedBlog.default_branch,
@@ -91,49 +95,31 @@ export default function BlogPostingPage() {
                     },
                     headers: { Authorization: `Bearer ${token}` }
                 });
-                setCategories(res.data);
                 
-                // 생성 모드 편의성: 첫 카테고리 자동 선택 (선택 사항)
-                if (mode === 'create' && res.data.length > 0) {
-                    setSelectedCategory(res.data[0]);
+                const { categories, posts } = res.data;
+                setCategories(categories);
+                setAllPosts(posts); // 전체 포스트 저장
+
+                // 생성 모드 편의성: 첫 카테고리 자동 선택
+                if (mode === 'create' && categories.length > 0) {
+                    setSelectedCategory(categories[0]);
                 }
             } catch (err) {
-                console.error("Category Load Error:", err);
+                console.error("Blog Structure Load Error:", err);
+                alert("블로그 정보를 불러오는데 실패했습니다.");
             } finally {
                 setIsLoading(false);
             }
         };
-        fetchCategories();
+        fetchStructure();
     }, [selectedBlog, mode, API_URL]);
 
-    // 2-3. 카테고리 선택 시 -> 포스트 로드 (수정 모드만)
-    useEffect(() => {
-        setPosts([]);
-        if (mode !== 'update' || !selectedBlog || !selectedCategory) return;
-        if (selectedCategory === '__new__') return;
-
-        const fetchPosts = async () => {
-            const token = localStorage.getItem('access_token');
-            setIsLoading(true);
-            try {
-                const res = await axios.get(`${API_URL}/blog/posts`, {
-                    params: {
-                        repo: selectedBlog.repo_name,
-                        branch: selectedBlog.default_branch,
-                        theme: selectedBlog.theme_type,
-                        category: selectedCategory
-                    },
-                    headers: { Authorization: `Bearer ${token}` }
-                });
-                setPosts(res.data);
-            } catch (err) {
-                console.error("Posts Load Error:", err);
-            } finally {
-                setIsLoading(false);
-            }
-        };
-        fetchPosts();
-    }, [mode, selectedBlog, selectedCategory, API_URL]);
+    // 2-3. [New] 클라이언트 사이드 필터링 (Computed State)
+    // selectedCategory가 변경될 때마다 allPosts에서 필터링하여 UI에 전달할 목록 생성
+    const filteredPosts = useMemo(() => {
+        if (!selectedCategory || selectedCategory === '__new__') return [];
+        return allPosts.filter(post => post.category === selectedCategory);
+    }, [selectedCategory, allPosts]);
 
 
     // =========================================
@@ -156,13 +142,9 @@ export default function BlogPostingPage() {
             
             // Editor State Binding
             setPostTitle(post.title);
-            // 카테고리는 이미 선택되어 있음 (selectedCategory)
             setMarkdownContent(res.data.content);
-            setOriginalFileInfo({ path: post.path, sha: post.sha });
+            setOriginalFileInfo({ path: post.path, sha: res.data.sha }); // sha는 API 응답에서 가져옴
             
-            // TODO: 기존 글의 메타데이터(Tags, Image 등) 파싱 로직이 필요하다면 여기서 처리
-            // 현재는 본문 로딩만 구현됨
-
         } catch (err) {
             alert("글 내용을 불러오지 못했습니다.");
         } finally {
@@ -260,7 +242,7 @@ export default function BlogPostingPage() {
                 theme_type: selectedBlog.theme_type,
                 
                 title: postTitle,
-                category: selectedCategory, // Editor가 아닌 Settings의 상태 사용
+                category: selectedCategory, 
                 markdown_content: finalContent,
                 
                 tags: tagList,
@@ -295,8 +277,8 @@ export default function BlogPostingPage() {
             <FloatingBackButton />
             <div className="h-screen bg-gray-50 flex overflow-hidden font-sans">
                 {/* PostingSettings: 
-                  - UI와 선택 로직 담당
-                  - Page에서 관리하는 데이터(blogList, categories, posts)를 주입받아 렌더링
+                  - 변경된 점: filteredPosts를 posts prop으로 전달하여 
+                    기존 컴포넌트 내부 로직(map 등)을 그대로 사용 가능하게 함
                 */}
                 <PostingSettings
                     // Global
@@ -306,7 +288,7 @@ export default function BlogPostingPage() {
                     // Data (From Parent State)
                     blogList={blogList}
                     categories={categories}
-                    posts={posts}
+                    posts={filteredPosts} // [중요] 필터링된 포스트 목록 전달
                     sourceRepos={sourceRepos}
                     
                     // Selections
@@ -333,7 +315,7 @@ export default function BlogPostingPage() {
                 />
 
                 <MarkdownEditor
-                    category={selectedCategory} setCategory={setSelectedCategory} // Editor에서도 카테고리 변경 가능하도록 연동
+                    category={selectedCategory} setCategory={setSelectedCategory} 
                     postTitle={postTitle} setPostTitle={setPostTitle}
                     markdownContent={markdownContent} setMarkdownContent={setMarkdownContent}
                     onUpload={handleUpload}

@@ -41,6 +41,7 @@ from app.schemas.blog import (
     BlogRepoInfo, 
     BlogPostItem,
     PostContentResponse,
+    BlogStructureResponse,
     FinalPostRequest
 )
 
@@ -240,39 +241,23 @@ async def get_blogs(current_user: User = Depends(get_current_user)):
     return await service.get_my_blog_repos()
 
 
-# [Step 1] 카테고리 목록 조회
-@router.get("/categories", response_model=List[str])
-async def get_blog_categories(
+@router.get("/structure", response_model=BlogStructureResponse)
+async def get_blog_structure(
     repo: str = Query(..., description="Target Repo Name"),
     branch: str = Query(..., description="Target Branch"),
     theme: str = Query(..., description="Theme Type (chirpy | docs)"),
     current_user: User = Depends(get_current_user)
 ):
     """
-    [독립적 탐색 1단계]
-    블로그 테마에 따라 카테고리 목록을 추출하여 반환
+    [최적화됨] 카테고리 목록과 포스트 리스트를 한 번에 조회하고 Redis에 캐싱합니다.
+    GitHub API 호출 횟수를 획기적으로 줄여줍니다.
     """
+    # 1. DB User 조회는 여기서 1번만 일어남 (이후 Redis 캐시가 작동하면 GitHub 호출 X)
     token = decrypt_token(current_user.github_access_token)
     service = BlogInfoService(token)
-    return await service.get_categories(repo, branch, theme)
-
-
-# [Step 2] 포스트 목록 조회 (특정 카테고리 선택 시)
-@router.get("/posts", response_model=List[BlogPostItem])
-async def get_blog_posts(
-    repo: str = Query(...),
-    branch: str = Query(...),
-    theme: str = Query(...),
-    category: str = Query(..., description="Selected Category"),
-    current_user: User = Depends(get_current_user)
-):
-    """
-    [독립적 탐색 2단계]
-    선택된 카테고리에 속한 포스트 목록 반환 (업데이트 모드용)
-    """
-    token = decrypt_token(current_user.github_access_token)
-    service = BlogInfoService(token)
-    return await service.get_posts_by_category(repo, branch, theme, category)
+    
+    # 2. 통합된 서비스 호출
+    return await service.get_blog_structure(repo, branch, theme)
 
 
 @router.get("/blogs/post", response_model=PostContentResponse)
