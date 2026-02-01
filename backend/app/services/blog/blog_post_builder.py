@@ -7,13 +7,10 @@ class BlogPostBuilder:
     def __init__(self, request: FinalPostRequest):
         self.req = request
         self.now = datetime.now()
-        # Jekyll 포맷 날짜 (YYYY-MM-DD HH:MM:SS +0900)
         self.date_str = self.now.strftime("%Y-%m-%d %H:%M:%S +0900")
         self.date_only = self.now.strftime("%Y-%m-%d")
 
     def build(self):
-        """테마에 따라 경로와 최종 컨텐츠(FM+Body) 반환"""
-        # [수정] 테마명 통일 (tech_blog == chirpy)
         theme = self.req.theme_type
         if theme == 'chirpy' or theme == 'tech_blog':
             return self._build_chirpy()
@@ -22,48 +19,33 @@ class BlogPostBuilder:
         else:
             return self._build_chirpy()
 
-    # =========================================================
-    # 1. [Chirpy] 테마 빌더
-    # 구조: _posts/Category/YYYY-MM-DD-Title.md
-    # =========================================================
+    # ... (_build_chirpy는 기존과 동일하므로 생략하거나 기존 코드 유지) ...
     def _build_chirpy(self):
         fm = {
             'title': self.req.title,
             'date': self.date_str,
-            # Chirpy는 [Main, Sub] 형태의 리스트 지원
-            'categories': [c.strip() for c in self.req.category.split('/') if c.strip()],
+            'categories': [],
             'tags': self.req.tags,
         }
-
-        if self.req.author:
-            fm['author'] = self.req.author
-        if self.req.description:
-            fm['description'] = self.req.description
-            
+        if self.req.category:
+            fm['categories'] = [c.strip() for c in self.req.category.split('/') if c.strip()]
+        if self.req.author: fm['author'] = self.req.author
+        if self.req.description: fm['description'] = self.req.description
         if self.req.options.math: fm['math'] = True
         if self.req.options.mermaid: fm['mermaid'] = True
         if self.req.options.pin: fm['pin'] = True
-
         if self.req.image and self.req.image.path:
-            img_data = {'path': self.req.image.path}
-            if self.req.image.lqip: img_data['lqip'] = self.req.image.lqip
-            if self.req.image.alt: img_data['alt'] = self.req.image.alt
-            fm['image'] = img_data
+            fm['image'] = {'path': self.req.image.path, 'lqip': self.req.image.lqip, 'alt': self.req.image.alt}
 
         safe_title = self._slugify(self.req.title)
-        
-        # 카테고리가 없으면 Uncategorized
-        safe_category = self.req.category.replace(" ", "_") if self.req.category else "Uncategorized"
-        
+        safe_category = self.req.category.strip() if self.req.category else "Uncategorized"
         filename = f"{self.date_only}-{safe_title}.md"
         file_path = f"_posts/{safe_category}/{filename}"
-
         full_content = self._combine(fm, self.req.markdown_content)
         return file_path, full_content
 
     # =========================================================
     # 2. [Docs] 테마 빌더 (Just-the-Docs)
-    # 구조: docs/Category/Title.md
     # =========================================================
     def _build_docs(self):
         fm = {
@@ -71,25 +53,32 @@ class BlogPostBuilder:
             'title': self.req.title,
         }
         
-        # [수정] Nav Order 처리
         if self.req.options.nav_order:
-            try:
-                # 숫자면 int로, 아니면 str로 저장
-                fm['nav_order'] = int(self.req.options.nav_order)
-            except:
-                fm['nav_order'] = self.req.options.nav_order
+            try: fm['nav_order'] = int(self.req.options.nav_order)
+            except: fm['nav_order'] = self.req.options.nav_order
 
-        # [수정] Parent 처리 (Category를 Parent로 사용)
-        parent = self.req.category.strip()
+        # [입력값 분석]
+        # user input: "usage-guide" (슬러그) OR "Usage Guide" (타이틀)
+        raw_category = self.req.category.strip()
         
-        if parent and parent != "Home":
-            fm['parent'] = parent
-            # 파일 경로: docs/Parent/Title.md
-            safe_parent = self._slugify(parent)
+        if raw_category and raw_category != "Home":
+            parts = [p.strip() for p in raw_category.split('/') if p.strip()]
+            
+            # 1. Front Matter용 Parent (메뉴 연결용 -> Title Case 필수)
+            # 입력값이 "usage-guide"여도 "Usage Guide"로 변환해서 넣음
+            if len(parts) > 0:
+                fm['parent'] = self._ensure_title_style(parts[-1])
+                if len(parts) > 1:
+                    fm['grand_parent'] = self._ensure_title_style(parts[-2])
+
+            # 2. 파일 시스템 저장용 Path (폴더명 -> 소문자/하이픈 슬러그)
+            # 입력값이 "Usage Guide"여도 "usage-guide"로 변환해서 저장
+            safe_folder_parts = [self._slugify(p) for p in parts]
+            safe_parent_path = "/".join(safe_folder_parts)
+            
             safe_title = self._slugify(self.req.title)
-            file_path = f"docs/{safe_parent}/{safe_title}.md"
+            file_path = f"docs/{safe_parent_path}/{safe_title}.md"
         else:
-            # Home(Root)이거나 Parent가 없는 경우 -> docs/Title.md (최상위 문서)
             safe_title = self._slugify(self.req.title)
             file_path = f"docs/{safe_title}.md"
 
@@ -98,19 +87,33 @@ class BlogPostBuilder:
 
     # --- Utils ---
     def _slugify(self, text: str) -> str:
-        # 공백 -> 하이픈, 특수문자 제거 (한글은 유지하되 공백만 처리)
-        # 파일명 안전하게 만들기
-        text = text.strip()
+        """[저장용] 파일명을 위해 소문자+하이픈 변환"""
+        text = text.strip().lower() 
         text = re.sub(r'\s+', '-', text)
-        # 슬래시나 역슬래시는 파일 경로 오인 방지를 위해 제거
-        text = re.sub(r'[\\/]', '', text)
+        text = re.sub(r'[\\/:*?"<>|]', '', text)
         return text
 
+    def _ensure_title_style(self, text: str) -> str:
+        """
+        [표기용] 슬러그 형태로 의심되는 문자열을 Title Case로 변환
+        예: 'usage-guide' -> 'Usage Guide'
+        예: 'api-reference' -> 'Api Reference'
+        """
+        # 1. 이미 공백이 있거나 대문자가 섞여있으면 그대로 사용 (사용자가 의도한 타이틀로 간주)
+        if ' ' in text or any(c.isupper() for c in text):
+            return text
+            
+        # 2. 소문자 + 하이픈 조합이라면 변환 시도
+        # usage-guide -> Usage Guide
+        return text.replace('-', ' ').title()
+
     def _combine(self, fm_dict: dict, content: str) -> str:
+        """YAML Block Style 강제"""
         yaml_str = yaml.dump(
             fm_dict, 
             allow_unicode=True, 
-            default_flow_style=None, 
-            sort_keys=False
+            default_flow_style=False, # Block Style
+            sort_keys=False,
+            width=1000
         )
         return f"---\n{yaml_str}---\n\n{content}"

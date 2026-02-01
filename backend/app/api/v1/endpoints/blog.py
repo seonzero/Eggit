@@ -14,7 +14,7 @@ from app.models.user import User
 from app.core.security import decrypt_token
 from app.services.ai.ai_posting_service import AiPostingService 
 from app.services.blog.blog_info_service import BlogInfoService
-
+from app.services.ai.docs_generator import DocsGeneratorService
 # [Workers]
 from app.worker import (
     task_deploy_chirpy, 
@@ -42,7 +42,10 @@ from app.schemas.blog import (
     BlogPostItem,
     PostContentResponse,
     BlogStructureResponse,
-    FinalPostRequest
+    FinalPostRequest,
+    ReorderRequest,
+    SourceRecommendRequest,
+    ContentGenerateRequest
 )
 
 router = APIRouter()
@@ -124,7 +127,7 @@ def deploy_main_blog(
                     )
                     logger.info(f"Created new repo: {repo_name}")
                 except GithubException as create_err:
-                     raise HTTPException(status_code=500, detail=f"GitHub Error: {create_err.data.get('message')}")
+                    raise HTTPException(status_code=500, detail=f"GitHub Error: {create_err.data.get('message')}")
             else:
                 raise e
 
@@ -259,6 +262,23 @@ async def get_blog_structure(
     # 2. 통합된 서비스 호출
     return await service.get_blog_structure(repo, branch, theme)
 
+@router.post("/reorder", status_code=200)
+async def reorder_posts(
+    request: ReorderRequest,
+    current_user: User = Depends(get_current_user)
+):
+    """
+    [Docs 전용] 포스트 순서 변경 (nav_order 재정렬)
+    """
+    token = decrypt_token(current_user.github_access_token)
+    service = BlogInfoService(token)
+    
+    success = await service.update_nav_orders(request.repo_name, request.branch, request.ordered_paths)
+    
+    if not success:
+        raise HTTPException(status_code=500, detail="Failed to reorder posts.")
+        
+    return {"message": "Order updated successfully."}
 
 @router.get("/blogs/post", response_model=PostContentResponse)
 async def get_post_content(
@@ -347,6 +367,56 @@ async def upload_blog_image(
         logger.error(f"Image upload error: {e}")
         raise HTTPException(status_code=500, detail=f"GitHub 이미지 업로드 실패: {str(e)}")
 
+@router.post("/docs/recommend-sources")
+async def recommend_sources(
+    req: SourceRecommendRequest,
+    current_user: User = Depends(get_current_user) # dict가 아니라 User 객체임에 주의
+):
+    """
+    [Docs Copilot] 문서 제목과 컨텍스트를 분석하여 참고할 만한 소스 코드를 추천합니다.
+    """
+    try:
+        # User 객체에서 토큰 추출 (decrypt 필요)
+        token = decrypt_token(current_user.github_access_token)
+        service = DocsGeneratorService(token=token)
+        
+        # [수정] doc_title과 doc_context를 함께 전달
+        files = await service.recommend_related_files(
+            req.repo_name, 
+            req.branch, 
+            req.doc_title, 
+            req.doc_context
+        )
+        return {"recommendations": files}
+    except Exception as e:
+        print(f"Error in recommend_sources: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/docs/generate-content")
+async def generate_docs_content_api(
+    req: ContentGenerateRequest,
+    current_user: User = Depends(get_current_user)
+):
+    """
+    [Docs Copilot] 선택된 소스 코드와 사용자 지침을 바탕으로 문서 내용을 생성합니다.
+    """
+    try:
+        token = decrypt_token(current_user.github_access_token)
+        service = DocsGeneratorService(token=token)
+        
+        markdown = await service.generate_content(
+            req.repo_name, 
+            req.branch, 
+            req.doc_path, 
+            req.reference_files, 
+            req.user_prompt
+        )
+        return {"markdown_template": markdown}
+    except Exception as e:
+        print(f"Error in generate_docs_content: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 # [Final Upload Endpoint]
 @router.post("/upload", response_model=AsyncTaskResponse)

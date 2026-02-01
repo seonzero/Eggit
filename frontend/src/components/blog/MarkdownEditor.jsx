@@ -80,7 +80,7 @@ export default function MarkdownEditor({
         }, 0);
     };
 
-    // --- [New] Drag & Drop 핸들러 ---
+    // --- [Updated] Drag & Drop 핸들러 ---
     const handleDrop = (e) => {
         e.preventDefault();
         const files = e.dataTransfer.files;
@@ -94,8 +94,9 @@ export default function MarkdownEditor({
             // 1. 부모 컴포넌트 함수 호출 -> Blob URL 획득 (서버 통신 X)
             const blobUrl = onAddImage(file);
 
-            // 2. 마크다운 에디터에 이미지 문법 삽입
-            insertMarkdown(`![${file.name}](${blobUrl})`, '', '');
+            // 2. 마크다운 에디터에 이미지 문법 삽입 (수정됨)
+            // [Fix] 이미지 앞뒤로 줄바꿈(\n)을 2개씩 넣어서 확실하게 블록으로 분리합니다.
+            insertMarkdown(`\n\n![${file.name}](${blobUrl})\n\n`, '', '');
         }
     };
 
@@ -146,7 +147,7 @@ export default function MarkdownEditor({
         { Icon: List, title: "Bullet List (Ctrl+L)", action: () => insertLineMarkdown('- ') },
         { Icon: ListOrdered, title: "Numbered List (Ctrl+O)", action: () => insertLineMarkdown('1. ') },
         { Icon: LinkIcon, title: "Link (Ctrl+K)", action: () => insertMarkdown('[', '](url)', 'link text') },
-        { Icon: Image, title: "Image", action: () => insertMarkdown('![alt text](', ')', 'image.jpg') },
+        { Icon: Image, title: "Image", action: () => insertMarkdown('\n\n![alt text](', ')\n\n', 'image.jpg') }, // 툴바 버튼도 줄바꿈 추가
     ];
 
     return (
@@ -234,7 +235,7 @@ export default function MarkdownEditor({
                     </div>
                 )}
 
-                {/* Category & Title */}
+                {/* Category & Title (Docs 모드 등에서 사용) */}
                 <div className="px-4 py-3 border-b border-gray-200 bg-white">
                     <div className="flex gap-4">
                         <div className="flex-1">
@@ -280,7 +281,6 @@ export default function MarkdownEditor({
                             <div className="markdown-preview max-w-4xl mx-auto prose prose-sm sm:prose lg:prose-lg prose-blue">
                                 <ReactMarkdown
                                     remarkPlugins={[remarkGfm]}
-                                    // [CRITICAL FIX] blob: URL 허용
                                     urlTransform={(value) => value}
                                     components={{
                                         code({ node, inline, className, children, ...props }) {

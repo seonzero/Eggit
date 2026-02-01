@@ -63,7 +63,6 @@ class BlogDeployService:
         config['url'] = f"https://{user_info['github_username']}.github.io"
         
         # 2. 아바타 경로 동적 설정 (중요)
-        # Chirpy 테마의 avatar 설정이 문자열인지 객체인지 확인 필요하지만, 보통 문자열 경로로 설정 가능
         if avatar_path_rel:
             config['avatar'] = avatar_path_rel
             logger.info(f"✅ Config 아바타 경로 설정: {avatar_path_rel}")
@@ -99,7 +98,7 @@ class BlogDeployService:
         assets_dir = os.path.join(work_dir, "assets", "img")
         os.makedirs(assets_dir, exist_ok=True)
 
-        # 1. 기존 템플릿의 avatar.* 파일 모두 삭제 (확장자가 다를 수 있으므로)
+        # 1. 기존 템플릿의 avatar.* 파일 모두 삭제
         for f in os.listdir(assets_dir):
             if f.startswith("avatar."):
                 try:
@@ -127,7 +126,6 @@ class BlogDeployService:
         try:
             # [CASE A] Base64 Data URI
             if target_url.startswith("data:"):
-                # Header 파싱 (ex: data:image/jpeg;base64,...)
                 header, encoded = target_url.split(",", 1)
                 
                 # MIME Type 추출
@@ -157,7 +155,6 @@ class BlogDeployService:
                     ext = mimetypes.guess_extension(content_type)
                     
                     if not ext:
-                        # URL에서 확장자 추출 시도
                         if target_url.lower().endswith(".jpg") or target_url.lower().endswith(".jpeg"):
                             ext = ".jpg"
                         elif target_url.lower().endswith(".gif"):
@@ -193,10 +190,10 @@ class BlogDeployService:
             # 1. 템플릿 복사
             shutil.copytree(os.path.abspath(CHIRPY_TEMPLATE_PATH), work_dir)
             
-            # 2. [순서 변경] 아바타 이미지를 먼저 처리하여 파일명을 확정
+            # 2. 아바타 이미지를 먼저 처리하여 파일명을 확정
             avatar_path_rel = self._setup_avatar_image(work_dir, user_info)
             
-            # 3. [순서 변경] 확정된 아바타 경로를 Config에 주입
+            # 3. 확정된 아바타 경로를 Config에 주입
             self._update_chirpy_config(work_dir, user_info, avatar_path_rel)
             
             # 4. Git 배포 진행
@@ -211,7 +208,7 @@ class BlogDeployService:
             shutil.rmtree(work_dir, ignore_errors=True)
 
     # --------------------------------------------------------------------------------
-    # Just-the-Docs 관련 메서드 (변경 사항 없음, 유지)
+    # Just-the-Docs 관련 메서드 (SCSS 및 Config)
     # --------------------------------------------------------------------------------
     def _generate_docs_scss(self, settings: dict) -> str:
         sidebar_bg = settings.get('sidebar_bg', '#f5f6fa')
@@ -242,10 +239,14 @@ class BlogDeployService:
             f.write(scss_content)
         logger.info(f"✅ Docs 3-Color SCSS 생성 완료")
 
+    # =================================================================
+    # [FIX] Docs 설정 업데이트 (메뉴 증발 버그 수정 핵심)
+    # =================================================================
     def _update_docs_config(self, work_dir: str, project_info: dict, owner: str, repo: str):
         config_path = os.path.join(work_dir, '_config.yml')
         with open(config_path, 'r', encoding='utf-8') as f:
             content = f.read()
+        
         content = content.replace("__REPO_NAME__", repo)
         content = content.replace("__GITHUB_USERNAME__", owner)
         config = yaml.safe_load(content) or {}
@@ -255,6 +256,11 @@ class BlogDeployService:
         config['url'] = f"https://{owner}.github.io"
         config['baseurl'] = f"/{repo}"
         
+        # [핵심 수정] URL 매칭 오류 방지를 위한 Pretty Permalink 설정
+        config['permalink'] = 'pretty' 
+        config['search_enabled'] = True
+        config['heading_anchors'] = True
+
         if 'aux_links' in config:
             config['aux_links'].pop('Template Repository', None)
             config['aux_links'].pop('Just the Docs on GitHub', None)
@@ -264,8 +270,12 @@ class BlogDeployService:
 
         with open(config_path, 'w', encoding='utf-8') as f:
             yaml.dump(config, f, allow_unicode=True, sort_keys=False)
-        logger.info(f"✅ Docs _config.yml 업데이트 완료")
+        
+        logger.info(f"✅ Docs _config.yml 업데이트 완료 (permalink: pretty 적용)")
 
+    # --------------------------------------------------------------------------------
+    # 공통 Git 및 Pages 메서드
+    # --------------------------------------------------------------------------------
     def _git_deploy(self, work_dir: str, repo_url: str, branch: str):
         self._run_git("git init", work_dir)
         self._run_git(f"git checkout -b {branch}", work_dir)
@@ -282,12 +292,10 @@ class BlogDeployService:
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28"
         }
-        # 1. 브랜치 보호 해제
         try:
             requests.delete(f"https://api.github.com/repos/{owner}/{repo}/branches/{branch}/protection", headers=headers)
         except Exception: pass
 
-        # 2. Pages 활성화
         pages_url = f"https://api.github.com/repos/{owner}/{repo}/pages"
         payload = {"build_type": "workflow"} if build_type == "workflow" else {"source": {"branch": branch, "path": "/"}}
         try:
@@ -296,7 +304,7 @@ class BlogDeployService:
         except Exception as e: logger.warning(f"Pages 설정 실패: {e}")
 
     # --------------------------------------------------------------------------------
-    # AI 구조 생성 관련 메서드 (유지)
+    # AI 구조 생성 관련 메서드 (유지 및 수정)
     # --------------------------------------------------------------------------------
     def _generate_docs_files(self, work_dir: str, nodes: list):
         if not nodes: return
@@ -310,7 +318,10 @@ class BlogDeployService:
         if not os.path.exists(base_path): os.makedirs(base_path, exist_ok=True)
 
         for node in nodes:
+            # 안전한 폴더명 생성
             safe_name = "".join([c for c in node['title'].lower().replace(" ", "-") if c.isalnum() or c == "-"])
+            if not safe_name: safe_name = node['title'] # fallback
+
             current_path = os.path.join(base_path, safe_name)
             current_ancestors = ancestors + [node['title']]
 
@@ -324,12 +335,24 @@ class BlogDeployService:
                 with open(f"{current_path}.md", "w", encoding="utf-8") as f:
                     f.write(self._create_front_matter(node, False, ancestors))
 
+    # =================================================================
+    # [Fix] Front Matter 생성 로직 (Nav Order 및 Escape 강화)
+    # =================================================================
     def _create_front_matter(self, node: dict, is_index: bool, ancestors: List[str]) -> str:
-        lines = ["---", "layout: default", f"title: \"{node['title']}\""]
+        lines = ["---", "layout: default"]
+        
+        # Title Escape 처리
+        safe_title = node['title'].replace('"', '\\"')
+        lines.append(f"title: \"{safe_title}\"")
+        
         if len(ancestors) > 0:
             lines.append(f"parent: \"{ancestors[-1]}\"")
             if len(ancestors) > 1: lines.append(f"grand_parent: \"{ancestors[-2]}\"")
-        if 'nav_order' in node: lines.append(f"nav_order: {node['nav_order']}")
+        
+        # [중요] nav_order가 있으면 꼭 기입
+        if 'nav_order' in node and node['nav_order']:
+            lines.append(f"nav_order: {node['nav_order']}")
+            
         if is_index: lines.append("has_children: true")
         lines.append("---\n")
         lines.append(f"# {node['title']}\n")
@@ -352,7 +375,10 @@ class BlogDeployService:
                 self._generate_docs_files(work_dir, docs_structure['root_structure'])
             if project_info.get('theme_settings'):
                 self._write_docs_scss_file(work_dir, self._generate_docs_scss(project_info['theme_settings']))
+            
+            # [Fix] Config 업데이트 (permalink: pretty 추가됨)
             self._update_docs_config(work_dir, project_info, owner, repo)
+            
             repo_url = f"https://{self.user_token}@github.com/{target_repo_full_name}.git"
             self._git_deploy(work_dir, repo_url, 'gh-pages')
             self._enable_github_pages(owner, repo, 'gh-pages', 'legacy')

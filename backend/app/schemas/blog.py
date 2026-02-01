@@ -85,6 +85,8 @@ class BlogPostItem(BaseModel):
     category: str = "Uncategorized"
     date: Optional[str] = None
     sha: str
+    nav_order: Optional[int] = None # [New] 정렬 및 디버깅용
+    is_index: bool = False # [New] 카테고리를 대표하는 index.md 파일인지 여부
 
 class BlogStructureResponse(BaseModel):
     categories: List[str] = Field(default_factory=list)
@@ -94,6 +96,11 @@ class PostContentResponse(BaseModel):
     content: str
     sha: str
 
+class ReorderRequest(BaseModel):
+    repo_name: str
+    branch: str = "main"
+    # 순서가 변경된 파일들의 경로 리스트 (위에서부터 1, 2, 3... 순서로 적용됨)
+    ordered_paths: List[str]
 
 # =================================================================
 # [AI 포스팅 생성]
@@ -128,6 +135,21 @@ class GeneratedContentResponse(BaseModel):
     code_examples: List[CodeExampleItem] = Field(..., description="코드 예제 리스트")
     markdown_template: str = Field(..., description="초안 마크다운 본문")
 
+
+# --- DTO (Data Transfer Objects) ---
+class SourceRecommendRequest(BaseModel):
+    repo_name: str
+    branch: str
+    doc_path: Optional[str] = None # 기존 파일이 없으면 None일 수 있음 (Create 모드)
+    doc_title: str  # [New] AI 분석의 핵심 키워드
+    doc_context: Optional[str] = "" # [New] 사용자가 작성 중인 내용이나 프롬프트
+
+class ContentGenerateRequest(BaseModel):
+    repo_name: str
+    branch: str
+    doc_path: str
+    reference_files: List[str]  # 사용자가 선택한 파일 경로들
+    user_prompt: Optional[str] = ""
 # =================================================================
 # [최종 포스팅 업로드 (Final Post Upload)]
 # =================================================================
