@@ -22,7 +22,7 @@ from app.services.ai.gift_generator import GiftGeneratorService
 from app.models.user import User
 from app.models.gift import DailyGift
 from app.core.security import decrypt_token
-
+from app.services.gift_service_logic import run_gift_generation_sync
 # [Fix] 로거 설정을 변경 (기존 logging.getLogger 삭제)
 # Celery 워커 환경에 최적화된 로거를 가져옵니다.
 logger = get_task_logger(__name__)
@@ -423,51 +423,18 @@ def task_cleanup_old_quest_records():
     finally:
         db.close()
 
-
 # =================================================================
 # 6. [Daily Gift] 선물 생성 워커 (개별 유저용)
 # =================================================================
 @celery_app.task(bind=True)
 def task_generate_user_gift(self, user_id: int):
     """
-    [Async] 특정 유저를 위한 데일리 선물(블로그 주제 + 퀴즈) 생성 및 DB 저장
+    [Async] 특정 유저를 위한 데일리 선물 생성 (공통 로직 호출)
     """
-    db = SessionLocal()
     try:
-        user = db.query(User).get(user_id)
-        if not user or not user.github_access_token:
-            logger.warning(f"User {user_id} not found or no token.")
-            return
-
-        token = decrypt_token(user.github_access_token)
-        service = GiftGeneratorService(token=token)
-        
-        # Async 함수 실행 (AI 생성)
-        try:
-            loop = asyncio.get_event_loop()
-        except RuntimeError:
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            
-        gift_content = loop.run_until_complete(service.generate_daily_gift(user.username, user.tech_stack))
-        
-        # DB 저장
-        new_gift = DailyGift(
-            user_id=user.id,
-            content=gift_content,
-            target_date=datetime.now().strftime("%Y-%m-%d"),
-            is_opened=False,
-            is_solved=False
-        )
-        db.add(new_gift)
-        db.commit()
-        logger.info(f"🎁 Gift generated for user {user.username}")
-        
+        run_gift_generation_sync(user_id)
     except Exception as e:
-        logger.error(f"❌ Gift Gen Failed for user {user_id}: {e}")
-        db.rollback()
-    finally:
-        db.close()
+        logger.error(f"❌ Worker Gift Task Failed: {e}")
 
 # =================================================================
 # 7. [Scheduler] 데일리 선물 생성 스케줄러 (전체 유저 대상)

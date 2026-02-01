@@ -13,7 +13,7 @@ from app.services import quest_service
 
 # [New] 선물 관련 임포트
 from app.models.gift import DailyGift
-from app.worker import task_generate_user_gift
+from app.services.gift_service_logic import generate_and_save_gift
 
 router = APIRouter()
 
@@ -24,22 +24,16 @@ async def login_github(
     background_tasks: BackgroundTasks,
     db: Session = Depends(deps.get_db)
 ):
-    # 1. GitHub Code -> Access Token 교환
+    # 1. GitHub Token & Info
     tokens = await GitHubService.get_token(code)
-    
-    # 2. GitHub Access Token -> 유저 정보 조회
     github_info = await GitHubService.get_user_info(tokens["access_token"])
     
-    # 3. DB 저장 또는 업데이트
+    # 2. User Create/Update
     user = crud_user.create_or_update_user(db, github_info, tokens)
     
-    # ============================================================================
-    # 3-1. [대시보드 생성 및 데이터 동기화]
-    # ============================================================================
+    # 3. Dashboard Init
     dashboard = db.query(UserDashboard).filter(UserDashboard.user_id == user.id).first()
-    
     if not dashboard:
-        # 1) 대시보드 객체 우선 생성 (빈 껍데기)
         dashboard = UserDashboard(
             user_id=user.id,
             total_visitors=0,
@@ -52,35 +46,32 @@ async def login_github(
         db.commit()
         db.refresh(dashboard)
 
-    # 2) 백그라운드에서 깃허브 데이터 긁어오기 (FastAPI BackgroundTasks)
+    # 4. [Background] GitHub Stats Sync
     background_tasks.add_task(
         GitHubService.fetch_and_update_github_stats, 
-        db, 
-        user.id, 
-        tokens["access_token"]
+        db, user.id, tokens["access_token"]
     )
 
     # ============================================================================
-    # 3-2. [New] 데일리 선물(AI 퀴즈/블로그) 즉시 생성 트리거
+    # 5. [Fixed] 데일리 선물 즉시 생성 (FastAPI BackgroundTasks 사용)
     # ============================================================================
-    # 신규 가입자거나, 오늘 선물이 아직 생성되지 않은 유저(스케줄러 놓침)를 위함
     today_str = datetime.now().strftime("%Y-%m-%d")
-    
     existing_gift = db.query(DailyGift).filter(
         DailyGift.user_id == user.id,
         DailyGift.target_date == today_str
     ).first()
 
     if not existing_gift:
-        # Celery 비동기 큐에 작업 등록 (즉시 실행)
-        # 사용자에게 응답을 주는 속도에는 영향을 주지 않으면서 백그라운드에서 생성됨
-        task_generate_user_gift.delay(user.id)
+        # Celery 대신 FastAPI 자체 백그라운드 태스크 사용 (더 안정적)
+        # generate_and_save_gift는 async 함수이므로 add_task가 잘 처리함
+        print(f"🎁 Triggering instant gift generation for {user.username}...")
+        background_tasks.add_task(generate_and_save_gift, user.id)
     # ============================================================================
 
-    # 4. JWT 토큰 발급
+    # 6. Token Issue
     access_token = security.create_access_token(user.id)
     
-    # 5. 쿠키 설정
+    # 7. Cookie
     response.set_cookie(
         key="access_token",
         value=access_token,
@@ -90,16 +81,15 @@ async def login_github(
         max_age=60 * 60 * 24 * 30 
     )
     
-    # 6. 아바타 존재 여부 확인
+    # 8. Avatar & Quest Check
     avatar = crud_avatar.get_avatar_by_user_id(db, user.id)
     has_avatar = avatar is not None
     
-    # 7. 자동 출석 체크
     quest_result = None
     if has_avatar:
         quest_result = quest_service.auto_check_in_user(db, user.id)
     
-    # 8. 응답 구성
+    # 9. Response
     result = {
         "access_token": access_token,
         "token_type": "bearer",

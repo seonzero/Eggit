@@ -14,6 +14,8 @@ from app.utils.feature_extractor import FeatureExtractor
 # 상수 정의 (Constants)
 # =================================================================
 
+MAX_AI_CONTEXT_LENGTH = 20000
+
 IGNORED_EXTENSIONS = {
     '.lock', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.ico',
     '.pdf', '.zip', '.tar', '.gz', '.mp4', '.mov', '.mp3',
@@ -59,6 +61,8 @@ class GithubClient:
         # [Update] FeatureExtractor 인스턴스 초기화 (Tree-sitter 로딩)
         self.feature_extractor = FeatureExtractor()
 
+        self.refiner = UniversalDietDiffRefiner(max_hunk_lines=20)
+
     async def close(self):
         await self.client.aclose()
 
@@ -103,7 +107,101 @@ class GithubClient:
             return []
         except Exception:
             return []
+# =================================================================
+    # [Upgrade] 선물 생성용 데이터 수집 (Length Limit 적용)
+    # =================================================================
+    async def get_recent_activity_summary(self, username: str, days: int = 3) -> str:
+        """
+        AI에게 줄 '유저 활동 요약' 데이터를 생성합니다.
+        [Safety] 전체 길이가 MAX_AI_CONTEXT_LENGTH를 넘지 않도록 관리합니다.
+        """
+        try:
+            # 1. 최근 수정된 레포지토리 Top 3 조회
+            repos_url = f"https://api.github.com/users/{username}/repos"
+            params = {"sort": "updated", "direction": "desc", "per_page": 3, "type": "owner"}
+            
+            r = await self.client.get(repos_url, params=params)
+            if r.status_code != 200:
+                return "Failed to fetch repositories."
+            
+            repos = r.json()
+            if not repos:
+                return "No public repositories found."
 
+            summary_buffer = []
+            current_length = 0 # 현재 누적 글자 수
+            
+            since_date = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+
+            for repo in repos:
+                # [Limit Check] 이미 용량이 꽉 찼으면 더 이상 조회하지 않음
+                if current_length >= MAX_AI_CONTEXT_LENGTH:
+                    summary_buffer.append("\n(Context limit reached. Remaining repos skipped.)")
+                    break
+
+                repo_name = repo['name']
+                full_name = repo['full_name']
+                
+                # 2. 최근 커밋 내역 조회 (최대 5개)
+                commits_url = f"https://api.github.com/repos/{full_name}/commits"
+                c_params = {"author": username, "since": since_date, "per_page": 5}
+                
+                c_res = await self.client.get(commits_url, params=c_params)
+                
+                if c_res.status_code == 200:
+                    repo_commits = c_res.json()
+                    if not repo_commits:
+                        continue
+
+                    # (1) 기본 정보 추가 (Repo 이름 + 커밋 메시지)
+                    repo_header = f"\n## Repository: {repo_name}\n### Recent Commit Messages:\n"
+                    msgs = [f"- {c['commit']['message'].splitlines()[0]}" for c in repo_commits]
+                    msg_block = repo_header + "\n".join(msgs) + "\n"
+                    
+                    summary_buffer.append(msg_block)
+                    current_length += len(msg_block)
+
+                    # (2) [Length Controlled] 가장 최신 커밋의 Diff 분석
+                    # 남은 용량이 500자 미만이면 Diff는 생략 (의미 없는 조각 방지)
+                    if current_length < (MAX_AI_CONTEXT_LENGTH - 500):
+                        latest_sha = repo_commits[0]['sha']
+                        diff_summary = await self._fetch_refined_diff(full_name, latest_sha)
+                        
+                        if diff_summary:
+                            # 남은 공간 계산
+                            remaining_space = MAX_AI_CONTEXT_LENGTH - current_length
+                            
+                            # Diff가 남은 공간보다 크면 자름
+                            if len(diff_summary) > remaining_space:
+                                diff_summary = diff_summary[:remaining_space] + "\n...(Diff Truncated due to AI context limit)..."
+                            
+                            diff_block = f"\n### Latest Code Changes (Refined):\n{diff_summary}\n"
+                            summary_buffer.append(diff_block)
+                            current_length += len(diff_block)
+
+            return "".join(summary_buffer) if summary_buffer else "No recent activity detected."
+
+        except Exception as e:
+            print(f"Error getting activity summary: {e}")
+            return "Error fetching activity history."
+
+    async def _fetch_refined_diff(self, full_name: str, sha: str) -> str:
+        """
+        특정 커밋의 Raw Diff를 가져와서 UniversalDietDiffRefiner로 정제하여 반환
+        """
+        try:
+            url = f"https://api.github.com/repos/{full_name}/commits/{sha}"
+            # Diff 포맷으로 요청 (가장 가벼움)
+            headers = {**self.client.headers, "Accept": "application/vnd.github.v3.diff"}
+            
+            r = await self.client.get(url, headers=headers)
+            if r.status_code == 200:
+                raw_diff = r.text
+                # 사용자가 제공한 Refiner로 정제 (Tier 0, 1 위주로 추출)
+                return self.refiner.refine(raw_diff)
+            return ""
+        except Exception:
+            return ""
     # =================================================================
     # [Section 1] Atomic Fetchers (기본 데이터 수집)
     # =================================================================
