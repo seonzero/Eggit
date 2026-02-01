@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, BackgroundTasks, Response
 from sqlalchemy.orm import Session
+from datetime import datetime
+
 from app.api import deps
 from app.services.github.github_service import GitHubService
 from app.crud import crud_user, crud_avatar
@@ -8,13 +10,16 @@ from app.schemas.user import UserResponse
 from app.models.avatar import Avatar
 from app.models.dashboard import UserDashboard
 from app.services import quest_service
-from datetime import datetime
+
+# [New] 선물 관련 임포트
+from app.models.gift import DailyGift
+from app.worker import task_generate_user_gift
 
 router = APIRouter()
 
 @router.post("/login/github")
 async def login_github(
-    response: Response,  # <--- [핵심 수정] 여기에 Response 객체를 주입받아야 합니다.
+    response: Response, 
     code: str, 
     background_tasks: BackgroundTasks,
     db: Session = Depends(deps.get_db)
@@ -47,26 +52,42 @@ async def login_github(
         db.commit()
         db.refresh(dashboard)
 
-    # 2) [핵심] 백그라운드에서 깃허브 데이터 긁어오기 실행
+    # 2) 백그라운드에서 깃허브 데이터 긁어오기 (FastAPI BackgroundTasks)
     background_tasks.add_task(
         GitHubService.fetch_and_update_github_stats, 
         db, 
         user.id, 
         tokens["access_token"]
     )
+
+    # ============================================================================
+    # 3-2. [New] 데일리 선물(AI 퀴즈/블로그) 즉시 생성 트리거
+    # ============================================================================
+    # 신규 가입자거나, 오늘 선물이 아직 생성되지 않은 유저(스케줄러 놓침)를 위함
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    
+    existing_gift = db.query(DailyGift).filter(
+        DailyGift.user_id == user.id,
+        DailyGift.target_date == today_str
+    ).first()
+
+    if not existing_gift:
+        # Celery 비동기 큐에 작업 등록 (즉시 실행)
+        # 사용자에게 응답을 주는 속도에는 영향을 주지 않으면서 백그라운드에서 생성됨
+        task_generate_user_gift.delay(user.id)
     # ============================================================================
 
     # 4. JWT 토큰 발급
     access_token = security.create_access_token(user.id)
     
-    # 5. 쿠키 설정 (이제 response 객체가 정의되었으므로 에러가 나지 않습니다)
+    # 5. 쿠키 설정
     response.set_cookie(
         key="access_token",
         value=access_token,
-        httponly=True,   # JavaScript 접근 차단
-        secure=False,    # 로컬 개발 환경(HTTP)에서는 False여야 함
-        samesite="lax",  # CSRF 공격 방지
-        max_age=60 * 60 * 24 * 30  # 30일
+        httponly=True, 
+        secure=False, 
+        samesite="lax", 
+        max_age=60 * 60 * 24 * 30 
     )
     
     # 6. 아바타 존재 여부 확인
@@ -99,7 +120,6 @@ async def login_github(
         result["quest_check_in"] = quest_result
     
     return result
-
 
 @router.post("/logout")
 async def logout(response: Response):

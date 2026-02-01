@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { 
     Bell, Settings, Layers, PenTool, BarChart2, BookOpen, 
     X, LogOut, ArrowRight, UserX, Send, Globe 
-} from 'lucide-react'; // [수정] 사용하지 않는 아이콘 정리
+} from 'lucide-react'; 
 
 import { Panel } from './CommonUI';
 import ChatSidebar from './ChatSidebar';
@@ -30,7 +30,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     // [State] 중복 클릭 방지용 상태 (처리 중인 퀘스트 ID 목록)
     const [claimingIds, setClaimingIds] = useState(new Set());
 
-    // [Store] 스토어 훅 안전하게 사용
     const logout = useAuthStore((state) => state.logout);
     const { totalUnread = 0 } = useMessageStore(); 
 
@@ -40,18 +39,15 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         if (!token) return;
 
         try {
-            // Promise.all로 병렬 처리하여 로딩 속도 최적화
             const [questsRes, dashboardRes] = await Promise.all([
                 apiClient.get('/quests/'),
                 apiClient.get('/dashboard/summary')
             ]);
 
-            // 1. 퀘스트 설정
             if (Array.isArray(questsRes.data)) {
                 setQuests(questsRes.data);
             }
 
-            // 2. 대시보드 통계 설정
             const data = dashboardRes.data || {};
             setAnalytics({
                 totalCommits: data.github_stats?.total_commits || 0,
@@ -63,7 +59,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 techStack: data.tech_stack || [] 
             });
 
-            // 3. 저장된 블로그 URL 불러오기
             const savedBlog = localStorage.getItem('representative_blog_url');
             if (savedBlog) setBlogUrl(savedBlog);
 
@@ -74,12 +69,25 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
 
     useEffect(() => {
         loadData();
+
+        const handleQuestUpdate = () => {
+            console.log("🔄 퀘스트 데이터 갱신 (Event)");
+            loadData();
+        };
+
+        window.addEventListener('questUpdated', handleQuestUpdate);
+        window.addEventListener('avatarUpdated', loadData); 
+
+        return () => {
+            window.removeEventListener('questUpdated', handleQuestUpdate);
+            window.removeEventListener('avatarUpdated', loadData);
+        };
     }, [isMe, targetUserId]);
 
+    // ... (사이드바 외부 클릭, 토스트, 로그아웃 등 기존 코드 생략 - 그대로 유지) ...
     // [Event] 사이드바 외부 클릭 감지
     useEffect(() => {
         const handleClickOutside = (event) => {
-            // 사이드바가 열려있고, 클릭한 곳이 사이드바 내부가 아닐 때 닫기
             if (activeTab && sidebarRef.current && !sidebarRef.current.contains(event.target)) {
                 setActiveTab(null);
             }
@@ -173,15 +181,27 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         }
     };
 
+    const toggleTab = (id) => setActiveTab(current => current === id ? null : id);
+
+    useEffect(() => {
+        const handleOpenChat = () => setActiveTab('chat');
+        window.addEventListener('openChat', handleOpenChat);
+        return () => window.removeEventListener('openChat', handleOpenChat);
+    }, []);
+
+    const buttons = [
+        { id: 'alarm', icon: <Bell size={24} />, color: 'text-yellow-500', activeBg: 'bg-yellow-500', label: '알림' },
+        ...(isMe ? [{ id: 'settings', icon: <Settings size={24} />, color: 'text-gray-400', activeBg: 'bg-indigo-600', label: '설정' }] : []),
+        { id: 'chat', icon: <Send size={24} />, color: 'text-blue-500', activeBg: 'bg-blue-500', label: '채팅' },
+    ];
+
     /**
-     * [퀘스트 보상 수령]
-     * 중복 클릭 방지 로직 추가됨
+     * [퀘스트 보상 수령] - 상태 갱신 로직 강화
      */
     const handleClaimReward = async (questId, event) => {
         if (!isMe) return;
-        if (claimingIds.has(questId)) return; // [방어] 이미 처리 중이면 무시
+        if (claimingIds.has(questId)) return; // 중복 클릭 방지
 
-        // 이벤트 버블링 방지
         if (event) {
             event.stopPropagation();
             event.persist();
@@ -189,7 +209,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         
         const buttonEl = event?.currentTarget;
 
-        // 처리 중 상태 등록
+        // 처리 중 상태 등록 (UI 즉시 반영)
         setClaimingIds(prev => new Set(prev).add(questId));
 
         try {
@@ -199,13 +219,26 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 createExpParticles(buttonEl, res.data.exp_gained);
                 showToast(`보상 수령 완료! +${res.data.exp_gained} XP`, '✨');
 
-                // 1. 퀘스트 상태 즉시 갱신
-                setQuests(prev => prev.map(q =>
-                    q.id === questId ? { ...q, status: 'CLAIMED' } : q
-                ));
+                // [CRITICAL FIX] 상태 즉시 업데이트 (API 응답 기다리지 않고 UI 반영)
+                setQuests(prevQuests => 
+                    prevQuests.map(q => 
+                        q.id === questId ? { ...q, status: 'CLAIMED' } : q 
+                    )
+                );
 
-                // 2. 전역 이벤트 발생 (아바타 업데이트용)
+                // 아바타 업데이트 이벤트 발송
                 window.dispatchEvent(new Event('avatarUpdated'));
+            } else {
+                // 백엔드에서 success: false 응답 시 (이미 수령 등)
+                // 만약 "이미 수령" 메시지라면 UI도 CLAIMED로 맞춰줌
+                if (res.data.message.includes("이미")) {
+                     setQuests(prevQuests => 
+                        prevQuests.map(q => 
+                            q.id === questId ? { ...q, status: 'CLAIMED' } : q 
+                        )
+                    );
+                }
+                showToast(res.data.message, '⚠️');
             }
         } catch (err) {
             console.error("보상 수령 실패:", err);
@@ -230,48 +263,41 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
 
     const sortQuests = (questList) => {
         return questList.sort((a, b) => {
-            if (a.status === STATUS.COMPLETED && b.status !== STATUS.COMPLETED) return -1;
-            if (a.status !== STATUS.COMPLETED && b.status === STATUS.COMPLETED) return 1;
-            if (a.status === STATUS.CLAIMED && b.status !== STATUS.CLAIMED) return 1;
-            if (a.status !== STATUS.CLAIMED && b.status === STATUS.CLAIMED) return -1;
-            return 0;
+            // 정렬 순서: COMPLETED(1) -> IN_PROGRESS/NOT_STARTED(2) -> CLAIMED(3)
+            const getScore = (status) => {
+                if (status === STATUS.COMPLETED) return 1;
+                if (status === STATUS.CLAIMED) return 3;
+                return 2;
+            };
+            return getScore(a.status) - getScore(b.status);
         });
     };
 
-    const dailyQuests = sortQuests(quests.filter(q => q.type !== 'WEEKLY'));
+    // [Filter] 백엔드에서 내려주는 'type' 필드 ('DAILY' | 'WEEKLY') 기준 필터링
+    const dailyQuests = sortQuests(quests.filter(q => q.type === 'DAILY'));
     const weeklyQuests = sortQuests(quests.filter(q => q.type === 'WEEKLY'));
 
-    const buttons = [
-        { id: 'alarm', icon: <Bell size={24} />, color: 'text-yellow-500', activeBg: 'bg-yellow-500', label: '알림' },
-        ...(isMe ? [{ id: 'settings', icon: <Settings size={24} />, color: 'text-gray-400', activeBg: 'bg-indigo-600', label: '설정' }] : []),
-        { id: 'chat', icon: <Send size={24} />, color: 'text-blue-500', activeBg: 'bg-blue-500', label: '채팅' },
-    ];
-
-    const toggleTab = (id) => setActiveTab(current => current === id ? null : id);
-
-    useEffect(() => {
-        const handleOpenChat = () => setActiveTab('chat');
-        window.addEventListener('openChat', handleOpenChat);
-        return () => window.removeEventListener('openChat', handleOpenChat);
-    }, []);
-
-    // [Helper] 퀘스트 아이템 렌더링 함수 (중복 제거)
+    // [Helper] 퀘스트 아이템 렌더링 함수
     const renderQuestItem = (q, isDaily) => {
         const isCompleted = q.status === STATUS.COMPLETED;
         const isClaimed = q.status === STATUS.CLAIMED;
-        const isProcessing = claimingIds.has(q.id); // 처리 중인지 확인
+        const isProcessing = claimingIds.has(q.id); 
 
         // 스타일 분기
         const baseClass = isDaily 
             ? 'group p-2.5 rounded-xl border transition-all duration-300 relative overflow-hidden' 
             : 'p-2.5 rounded-xl border-2 border-dashed transition-all duration-300';
             
-        let stateClass = 'bg-white border-gray-200'; // 기본
+        let stateClass = 'bg-white border-gray-200';
+        
+        // [UI State Logic]
         if (isClaimed) {
+            // 이미 수령함 -> 회색, 클릭 불가
             stateClass = isDaily 
                 ? 'bg-gray-50 border-gray-100 opacity-60 scale-[0.98]'
                 : 'bg-indigo-50 border-indigo-100 opacity-60 scale-[0.98]';
         } else if (isCompleted && isMe) {
+            // 수령 가능 -> 강조색, 클릭 가능
             stateClass = isDaily
                 ? 'bg-blue-50/50 border-blue-400 cursor-pointer shadow-[0_0_15px_rgba(59,130,246,0.2)] hover:scale-[1.02] active:scale-95'
                 : 'bg-indigo-50 border-indigo-400 cursor-pointer shadow-[0_0_15px_rgba(79,70,229,0.2)] hover:scale-[1.02] active:scale-95';
@@ -283,13 +309,20 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         const textColor = isDaily ? 'text-gray-800' : 'text-indigo-900';
         const doneColor = isDaily ? 'text-gray-400' : 'text-indigo-800';
 
+        // 클릭 핸들러: 완료 상태이고 처리 중이 아닐 때만 작동
+        const handleClick = (e) => {
+            if (isCompleted && !isClaimed && !isProcessing) {
+                handleClaimReward(q.id, e);
+            }
+        };
+
         return (
             <div
                 key={q.id}
-                onClick={(e) => isCompleted && !isProcessing && handleClaimReward(q.id, e)}
+                onClick={handleClick}
                 className={`${baseClass} ${stateClass} ${isProcessing ? 'opacity-50 cursor-wait' : ''}`}
             >
-                {/* 배경 반짝임 효과 */}
+                {/* 배경 반짝임 효과 (수령 가능할 때만) */}
                 {isCompleted && isMe && !isClaimed && (
                     <div className={`absolute inset-0 bg-gradient-to-r from-${themeColor}-400/5 to-transparent animate-shimmer pointer-events-none`}></div>
                 )}
@@ -307,7 +340,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                     
                     <div className="flex-1 min-w-0">
                         <p className={`font-bold text-sm leading-tight break-words ${isClaimed ? `${doneColor} line-through` : textColor}`}>
-                            {q.title || q.text || "제목 없음"}
+                            {q.text || q.title || "제목 없음"}
                         </p>
                         {isCompleted && isMe && !isClaimed && (
                             <p className={`text-[10px] font-black text-${themeColor}-500 mt-0.5 animate-bounce`}>
@@ -329,9 +362,9 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
 
     return (
         <div className="h-full flex flex-col space-y-3 pr-1 relative">
-            
-            {/* 1. Dashboard Section */}
+            {/* ... (상단 패널들: 기술스택, 포스팅, 방문자수, 방명록 버튼은 기존과 동일) ... */}
             <Panel className="flex-shrink-0">
+                {/* ... (기존 코드 그대로) ... */}
                 <div className="grid grid-cols-2 gap-1.5">
                     {/* 기술 스택 */}
                     <div className="bg-black/5 rounded-xl p-3 flex flex-col justify-between border border-black/5 h-24">
@@ -340,7 +373,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                             <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tight">기술 스택</span>
                         </div>
                         <div className="flex flex-wrap gap-1">
-                            {/* [수정] techStack 객체/문자열 렌더링 에러 방지 */}
                             {(analytics.techStack || ['React', 'Spring']).map((stack, i) => {
                                 const stackName = typeof stack === 'object' && stack !== null ? stack.name : stack;
                                 return (
@@ -431,7 +463,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 </div>
             </Panel>
 
-            {/* Sidebars (Alarm, Settings, Chat) */}
+            {/* Sidebars (Alarm, Settings, Chat) - 기존 코드 유지 */}
             <div
                 ref={sidebarRef}
                 className={`fixed top-0 right-0 h-full flex z-[1000] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${activeTab ? 'translate-x-0' : 'translate-x-[384px]'}`}
@@ -509,7 +541,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 </div>
             </div>
 
-            {/* Toast Notification */}
             {toast.show && (
                 <div className="fixed top-6 right-6 z-[9999] animate-slide-down">
                     <div className="bg-yellow-50 border-yellow-500 border-l-4 rounded-xl shadow-2xl p-4 pr-12 max-w-md min-w-[300px] relative">

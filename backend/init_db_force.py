@@ -1,3 +1,9 @@
+import sys
+import os
+
+# 현재 파일의 부모의 부모 디렉토리(루트)를 sys.path에 추가하여 app 모듈을 찾을 수 있게 함
+sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
 from app.db.session import SessionLocal
 from app.models.quest import Quest, QuestTitle, QuestFrequency
 
@@ -13,6 +19,12 @@ def init_default_quests():
                 "description": "매일 로그인하면 경험치를 획득합니다.",
                 "exp_reward": 10,
                 "frequency": QuestFrequency.DAILY
+            },
+            {
+                "title": QuestTitle.DAILY_QUIZ,  # [New] 데일리 퀴즈
+                "description": "AI가 출제한 오늘의 퀴즈를 맞추고 지식을 넓히세요.",
+                "exp_reward": 20,                
+                "frequency": QuestFrequency.DAILY 
             },
             {
                 "title": QuestTitle.TECH_BLOG_CUSTOM,
@@ -53,11 +65,16 @@ def init_default_quests():
             existing_quest = db.query(Quest).filter(Quest.title == q_data["title"]).first()
 
             if existing_quest:
-                existing_quest.description = q_data["description"]
-                existing_quest.exp_reward = q_data["exp_reward"]
-                existing_quest.frequency = q_data["frequency"]
-                existing_quest.is_active = True
-                print(f"  [UPDATE] {q_data['title']}")
+                # 변경사항이 있을 때만 업데이트 (불필요한 쓰기 방지)
+                if (existing_quest.description != q_data["description"] or 
+                    existing_quest.exp_reward != q_data["exp_reward"] or
+                    existing_quest.frequency != q_data["frequency"]):
+                    
+                    existing_quest.description = q_data["description"]
+                    existing_quest.exp_reward = q_data["exp_reward"]
+                    existing_quest.frequency = q_data["frequency"]
+                    existing_quest.is_active = True
+                    print(f"  [UPDATE] {q_data['title']}")
             else:
                 new_quest = Quest(**q_data, is_active=True)
                 db.add(new_quest)
@@ -73,5 +90,5 @@ def init_default_quests():
         db.close()
 
 if __name__ == "__main__":
-    print("🚀 Initializing Quest Data...")
+    print("🚀 Initializing Quest Data (Standalone Mode)...")
     init_default_quests()

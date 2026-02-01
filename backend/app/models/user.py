@@ -36,3 +36,4 @@ class User(Base):
     received_guestbook_messages = relationship("Guestbook", foreign_keys="Guestbook.owner_id", back_populates="owner")
     visits_made = relationship("UserVisit", foreign_keys="UserVisit.visitor_id", back_populates="visitor")
     visits_received = relationship("UserVisit", foreign_keys="UserVisit.owner_id", back_populates="owner")
+    daily_gifts = relationship("DailyGift", back_populates="user", cascade="all, delete-orphan")

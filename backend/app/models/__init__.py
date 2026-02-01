@@ -8,3 +8,4 @@ from .dashboard import UserDashboard, BlogVisitLog, BlogPost
 from .calendar import Calendar
 from .guestbook import Guestbook
 from .visit import UserVisit
+from .gift import DailyGift

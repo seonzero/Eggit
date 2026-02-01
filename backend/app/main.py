@@ -1,51 +1,58 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.v1.api import api_router
 
-app = FastAPI()
+# [FIX] 파일명을 init_quest_data -> init_db_force 로 수정
+from init_db_force import init_default_quests 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    print("🚀 [Eggit Backend] Server Starting...")
+    try:
+        print("📦 [DB Init] Syncing Default Quest Data...")
+        init_default_quests()  # 퀘스트 데이터 주입
+        print("✅ [DB Init] Quest Data Synced.")
+    except Exception as e:
+        print(f"❌ [DB Init] Failed to sync quests: {e}")
+    
+    yield
+    print("🛑 [Eggit Backend] Server Stopping...")
 
 def get_application():
     _app = FastAPI(
         title="Eggit API",
         description="GitHub Blog Automation & Gamification Service",
-        version="1.0.0"
+        version="1.0.0",
+        lifespan=lifespan
     )
 
-    # ---------------------------------------------------------
-    # CORS 설정 (React 연동 필수)
-    # ---------------------------------------------------------
+    # CORS 설정 (유지)
     origins = [
-        "http://localhost:3000",    # React 개발 서버
+        "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-        "http://localhost:5173",    # Vite 리액트 기본 포트
-        "http://localhost:4000",    # ★★★ [필수] Jekyll Local Server
-        "http://127.0.0.1:4000",    # ★★★ [필수] Jekyll IP 접속 대비
+        "http://localhost:5173",
+        "http://localhost:4000",
+        "http://127.0.0.1:4000",
     ]
 
     _app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_credentials=True,     # 쿠키/헤더 허용
-        allow_methods=["*"],        # GET, POST, PUT, DELETE 등 모두 허용
+        allow_credentials=True,
+        allow_methods=["*"],
         allow_headers=["*"],
     )
 
-    # ---------------------------------------------------------
-    # 라우터 등록
-    # ---------------------------------------------------------
     _app.include_router(api_router, prefix="/api/v1")
-
     return _app
 
 app = get_application()
 
-# ---------------------------------------------------------
-# 헬스 체크용 루트 엔드포인트
-# ---------------------------------------------------------
 @app.get("/")
 def health_check():
     return {"status": "ok", "message": "Eggit Backend is running!"}

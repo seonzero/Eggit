@@ -2,13 +2,14 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../utils/apiClient';
 import { Panel } from './CommonUI';
-import { ArrowRight, Trash2, X, Sun, Home } from 'lucide-react';
+import { ArrowRight, Trash2, X, Sun, Home, Gift } from 'lucide-react'; // Gift 아이콘 추가
 import NotificationPopup from './NotificationPopup';
 import useUserStore from '../store/useUserStore';
-import useDeploymentStore from '../store/useDeploymentStore'; // [New] Import deployment store
+import useDeploymentStore from '../store/useDeploymentStore'; 
 import TitleLogo from '../assets/images/TitleLogo.png';
 import InsideBg from '../assets/images/inside.png';
 import OutsideBg from '../assets/images/outside.png';
+import GiftBoxModal from './GiftBoxModal'; // [New] 선물 모달 컴포넌트
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/**/*.png', { eager: true });
@@ -31,15 +32,13 @@ const avatarQuotes = [
 const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
-    
-    // [New] Use deployment store
     const { deployStatus, deployMessage, resetStatus } = useDeploymentStore();
 
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [chatLogs, setChatLogs] = useState([]);
     const [chatMinimized, setChatMinimized] = useState(false);
-    const [chatHeight, setChatHeight] = useState(140); // Default height in pixels
+    const [chatHeight, setChatHeight] = useState(140); 
     const [isDragging, setIsDragging] = useState(false);
     const chatPanelRef = useRef(null);
     const [currentQuote, setCurrentQuote] = useState("");
@@ -48,39 +47,55 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const [guestbookText, setGuestbookText] = useState("");
     const [isOutside, setIsOutside] = useState(false);
 
-    // [New] Effect to handle deployment status updates
+    // [New] Gift State
+    const [hasGift, setHasGift] = useState(false);
+    const [showGiftModal, setShowGiftModal] = useState(false);
+
+    // [New] Check Gift Status
+    useEffect(() => {
+        if (!isMe) return;
+
+        const checkGift = async () => {
+            try {
+                const res = await apiClient.get('/gift/today');
+                // 안 연 선물(is_opened: false)이 있고, 선물 데이터가 존재하면(has_gift: true)
+                if (res.data.has_gift && !res.data.is_opened) {
+                    setHasGift(true);
+                } else {
+                    setHasGift(false);
+                }
+            } catch (err) {
+                console.error("Gift Check Failed:", err);
+            }
+        };
+        checkGift();
+    }, [isMe]);
+
+    // Handle deployment status updates
     useEffect(() => {
         if (!deployStatus || deployStatus === 'idle') return;
 
-        // 1. Update avatar speech bubble
         setCurrentQuote(deployMessage);
 
-        // 2. Add system message to chat logs
         const newLog = {
             id: `sys-${Date.now()}`,
-            type: deployStatus === 'success' ? 'complete' : 'greeting', // Reuse types for color logic
+            type: deployStatus === 'success' ? 'complete' : 'greeting', 
             text: `📢 ${deployMessage}`,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         };
 
-        setChatLogs(prev => {
-            // Avoid adding duplicate messages if status hasn't changed significantly or use unique IDs
-            // Simple check to prevent rapid duplicate logs if needed, but Date.now() handles ID uniqueness
-            return [...prev.slice(-19), newLog];
-        });
+        setChatLogs(prev => [...prev.slice(-19), newLog]);
 
-        // 3. Reset status after success or error (optional auto-hide)
         if (deployStatus === 'success' || deployStatus === 'error') {
             const timer = setTimeout(() => {
                 resetStatus();
-                // Optionally revert quote to random or empty
                 if (isMe) {
                      const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
                      setCurrentQuote(randomQuote);
                 } else {
                     setCurrentQuote("");
                 }
-            }, 5000); // Keep message for 5 seconds
+            }, 5000); 
             return () => clearTimeout(timer);
         }
     }, [deployStatus, deployMessage, resetStatus, isMe]);
@@ -112,8 +127,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         if (isMe || !targetUserId) return;
         try {
             const res = await apiClient.get(`/guestbook/${targetUserId}`);
-
-            // Convert guestbook entries to log format
             const logs = res.data.map(msg => ({
                 id: `guest-${msg.id}`,
                 dbId: msg.id,
@@ -155,14 +168,13 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         };
     }, [isMe, targetUserId]);
 
-    // Set a random quote - Only if isMe AND not deploying
+    // Set a random quote
     useEffect(() => {
         if (!isMe) {
             setCurrentQuote("");
             return;
         }
         
-        // [New] Do not overwrite deployment message
         if (deployStatus !== 'idle') return;
 
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
@@ -175,7 +187,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         };
         setChatLogs(prev => [...prev.slice(-19), newLog]);
-    }, [isMe, deployStatus]); // Added deployStatus dependency
+    }, [isMe, deployStatus]); 
 
     const handleWriteGuestbook = async (e) => {
         e.preventDefault();
@@ -243,16 +255,14 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
             const panel = chatPanelRef.current.parentElement;
             const panelRect = panel.getBoundingClientRect();
-            const maxHeight = panelRect.height * 0.3; // 30% of parent
+            const maxHeight = panelRect.height * 0.3; 
 
-            // Calculate from mouse position to panel bottom
             const mouseY = e.clientY;
-            const panelBottom = panelRect.bottom - 16; // Account for bottom padding
+            const panelBottom = panelRect.bottom - 16; 
             const newHeight = panelBottom - mouseY;
 
             if (newHeight >= 48 && newHeight <= maxHeight) {
                 setChatHeight(newHeight);
-                // 최소 높이에 도달하면 자동으로 최소화 상태로 전환
                 if (newHeight <= 80) {
                     setChatMinimized(true);
                 } else if (chatMinimized) {
@@ -286,6 +296,18 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 type={notification.type}
                 onClose={() => setNotification({ show: false, message: '', type: 'info' })}
             />
+            
+            {/* [New] Gift Modal */}
+            {showGiftModal && (
+                <GiftBoxModal 
+                    onClose={() => {
+                        setShowGiftModal(false);
+                        // 모달 닫을 때 선물 상태 재확인 (퀴즈 풀었으면 아이콘 사라지게)
+                        setHasGift(false); 
+                    }} 
+                />
+            )}
+
             <div className="flex flex-col h-full relative">
                 {/* Nest Area */}
                 <div className="h-full relative overflow-hidden">
@@ -294,15 +316,13 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                         style={{ backgroundImage: `url(${isOutside ? OutsideBg : InsideBg})` }}
                     ></div>
 
-                    {/* Outside Light Beam */}
                     {isOutside && <div className="outside-light-beam"></div>}
 
                     <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
 
-                    {/* Logo at top-left */}
+                    {/* Logo */}
                     <div className="absolute top-4 left-4 z-10 pointer-events-none">
                         <img src={TitleLogo} alt="Eggit Logo" className="w-40 h-auto drop-shadow-md opacity-80" />
-
                     </div>
 
                     {/* Toggle Button */}
@@ -315,12 +335,28 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                             {isOutside ? <Home size={24} /> : <Sun size={24} />}
                         </button>
                     </div>
+
+                    {/* [New] Gift Box Icon */}
+                    {isMe && hasGift && (
+                        <div 
+                            className="absolute bottom-20 right-8 z-50 animate-bounce cursor-pointer hover:scale-110 transition-transform" 
+                            onClick={() => setShowGiftModal(true)}
+                        >
+                            <div className="relative group">
+                                <Gift size={48} className="text-pink-500 drop-shadow-lg filter" />
+                                <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full animate-ping"></div>
+                                <div className="absolute bottom-full mb-2 right-0 bg-white/90 backdrop-blur px-3 py-1.5 rounded-lg text-xs font-bold shadow-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap text-gray-800 border border-pink-100">
+                                    오늘의 선물이 도착했어요! 🎁
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
-                {/* Avatar area - moved 25% down from center */}
+                
+                {/* Avatar area */}
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 5, paddingTop: '25%', paddingBottom: '5%' }}>
                     <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
 
-                        {/* [Modified] Show quote if deployment active OR currentQuote exists */}
                         {currentQuote && (isMe || deployStatus !== 'idle') && (
                             <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
                                 <div className="speech-bubble-tiled p-2 text-center">
@@ -358,7 +394,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                     </div>
                 </div>
 
-                {/* Chat panel - resizable */}
+                {/* Chat panel */}
                 <div
                     ref={chatPanelRef}
                     className="absolute bottom-4 left-4 right-4"
@@ -369,7 +405,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                     }}
                 >
                     <div className="h-full bg-black/70 backdrop-blur-md rounded-2xl border-2 border-white/20 shadow-2xl flex flex-col overflow-hidden relative">
-                        {/* Resize Handle - Always show */}
+                        {/* Resize Handle */}
                         <div
                             onMouseDown={handleMouseDown}
                             className="absolute top-0 left-0 right-0 h-4 cursor-ns-resize hover:bg-white/10 transition-colors z-30 group"
@@ -413,7 +449,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                             ))}
                         </div>
 
-                        {/* Guestbook Input for Friends */}
+                        {/* Guestbook Input */}
                         {!isMe && !chatMinimized && (
                             <form onSubmit={handleWriteGuestbook} className="px-5 py-3 bg-white/5 border-t border-white/10 flex gap-2">
                                 <input
@@ -430,7 +466,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                         {chatMinimized && chatLogs.length > 0 && (
                             <div className="flex-1 px-5 py-2 flex items-center gap-3">
                                 {(() => {
-                                    // If friend view, prioritize showing guestbook logs
                                     const logs = [...chatLogs].reverse();
                                     const displayLog = !isMe
                                         ? (logs.find(l => l.type === 'guestbook') || logs[0])

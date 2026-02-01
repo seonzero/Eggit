@@ -16,6 +16,13 @@ from app.db.session import SessionLocal  # DB 세션 생성용
 from app.models.dashboard import BlogPost     # 대시보드 로그 모델
 from app.models.quest import QuestTitle        # 퀘스트 타이틀 Enum
 from app.services import quest_service         # 퀘스트 처리 서비스
+
+# [New] Gift 관련 임포트
+from app.services.ai.gift_generator import GiftGeneratorService
+from app.models.user import User
+from app.models.gift import DailyGift
+from app.core.security import decrypt_token
+
 # [Fix] 로거 설정을 변경 (기존 logging.getLogger 삭제)
 # Celery 워커 환경에 최적화된 로거를 가져옵니다.
 logger = get_task_logger(__name__)
@@ -416,6 +423,90 @@ def task_cleanup_old_quest_records():
     finally:
         db.close()
 
+
+# =================================================================
+# 6. [Daily Gift] 선물 생성 워커 (개별 유저용)
+# =================================================================
+@celery_app.task(bind=True)
+def task_generate_user_gift(self, user_id: int):
+    """
+    [Async] 특정 유저를 위한 데일리 선물(블로그 주제 + 퀴즈) 생성 및 DB 저장
+    """
+    db = SessionLocal()
+    try:
+        user = db.query(User).get(user_id)
+        if not user or not user.github_access_token:
+            logger.warning(f"User {user_id} not found or no token.")
+            return
+
+        token = decrypt_token(user.github_access_token)
+        service = GiftGeneratorService(token=token)
+        
+        # Async 함수 실행 (AI 생성)
+        try:
+            loop = asyncio.get_event_loop()
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            
+        gift_content = loop.run_until_complete(service.generate_daily_gift(user.username, user.tech_stack))
+        
+        # DB 저장
+        new_gift = DailyGift(
+            user_id=user.id,
+            content=gift_content,
+            target_date=datetime.now().strftime("%Y-%m-%d"),
+            is_opened=False,
+            is_solved=False
+        )
+        db.add(new_gift)
+        db.commit()
+        logger.info(f"🎁 Gift generated for user {user.username}")
+        
+    except Exception as e:
+        logger.error(f"❌ Gift Gen Failed for user {user_id}: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+# =================================================================
+# 7. [Scheduler] 데일리 선물 생성 스케줄러 (전체 유저 대상)
+# =================================================================
+@celery_app.task(bind=True)
+def task_schedule_daily_gifts(self):
+    """
+    매일 정해진 시간에 모든 활성 유저의 선물을 생성하는 트리거
+    """
+    db = SessionLocal()
+    try:
+        target_date = datetime.now().strftime("%Y-%m-%d")
+        
+        # 1. 활성 유저 조회
+        users = db.query(User).filter(User.is_active == True).all()
+        logger.info(f"⏰ Starting daily gift scheduling for {len(users)} users...")
+        
+        count = 0
+        for user in users:
+            # 2. 이미 오늘 선물이 있는지 확인 (중복 생성 방지)
+            exists = db.query(DailyGift).filter(
+                DailyGift.user_id == user.id,
+                DailyGift.target_date == target_date
+            ).first()
+            
+            if not exists:
+                # 3. 개별 생성 태스크 호출 (병렬 처리)
+                task_generate_user_gift.delay(user.id)
+                count += 1
+                
+        logger.info(f"✅ Scheduled {count} gift generation tasks.")
+        
+    except Exception as e:
+        logger.error(f"❌ Daily Gift Schedule Failed: {e}")
+    finally:
+        db.close()
+
+
+
 # --- Celery Beat 설정 (주기적 실행) ---
 from celery.schedules import crontab
 
@@ -423,5 +514,10 @@ celery_app.conf.beat_schedule = {
     "weekly-quest-cleanup": {
         "task": "app.worker.task_cleanup_old_quest_records",
         "schedule": crontab(hour=0, minute=0, day_of_week="monday"),
+    },
+# 2. [New] 데일리 선물 생성 (매일 18:00 KST = 09:00 UTC)
+    "daily-gift-generation": {
+        "task": "app.worker.task_schedule_daily_gifts",
+        "schedule": crontab(hour=9, minute=0), # UTC 기준 09:00 -> KST 18:00
     },
 }
