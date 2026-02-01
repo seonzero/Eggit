@@ -10,11 +10,17 @@ from app.services import quest_service  # 작성해주신 서비스 함수들이
 
 router = APIRouter()
 
-# ... (기존 check_today_gift, open_gift 함수들) ...
-# 1. 오늘의 선물 확인 (메인페이지 접속 시 호출)
 @router.get("/today")
 def check_today_gift(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     today = datetime.now().strftime("%Y-%m-%d")
+    now_time = datetime.now().time() # 현재 시간
+    
+    # [Option] 18:00 이전이면, 데이터가 있어도 '선물 없음'으로 처리 (엄격 모드)
+    # KST 기준 18시, 서버 시간이 UTC라면 로직 조정 필요
+    # target_hour = 18 
+    # if now_time.hour < target_hour:
+    #     return {"has_gift": False, "message": "오늘의 선물은 18시에 도착합니다!"}
+
     gift = db.query(DailyGift).filter(
         DailyGift.user_id == current_user.id,
         DailyGift.target_date == today

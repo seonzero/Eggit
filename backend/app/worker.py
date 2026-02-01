@@ -483,8 +483,9 @@ celery_app.conf.beat_schedule = {
         "schedule": crontab(hour=0, minute=0, day_of_week="monday"),
     },
 # 2. [New] 데일리 선물 생성 (매일 18:00 KST = 09:00 UTC)
+# [변경] 매일 17:30 KST (UTC 08:30)에 미리 생성 시작
     "daily-gift-generation": {
         "task": "app.worker.task_schedule_daily_gifts",
-        "schedule": crontab(hour=9, minute=0), # UTC 기준 09:00 -> KST 18:00
+        "schedule": crontab(hour=8, minute=30), # UTC 08:30 -> KST 17:30
     },
 }
