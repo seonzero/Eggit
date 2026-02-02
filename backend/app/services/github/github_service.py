@@ -21,6 +21,7 @@ class GitHubService:
                     "client_id": settings.GITHUB_CLIENT_ID,
                     "client_secret": settings.GITHUB_CLIENT_SECRET,
                     "code": code,
+                    "redirect_uri": f"{settings.API_V1_STR.replace('/api/v1', '')}/auth/callback" if "localhost" not in settings.DATABASE_URL else "http://localhost:5173/auth/callback"
                 },
             )
             
