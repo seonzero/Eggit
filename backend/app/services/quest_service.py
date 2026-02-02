@@ -153,17 +153,13 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
     
     db.commit()
     
-    # 4. 연쇄 퀘스트 확인 제거 (보상 수령 시에만 업데이트하도록 변경)
-    # attendance_reward = check_weekly_attendance(db, user_id)
+    # 주간 퀘스트는 보상 수령 시에만 업데이트되므로 여기서는 체크하지 않음
     
     message = "출석 퀘스트 달성! '보상 받기' 버튼을 눌러 경험치를 수령하세요."
-    if attendance_reward and not attendance_reward.get("already_completed"):
-        message += f" | {attendance_reward['quest_title']}도 달성되었습니다!"
  
     return {
         "already_completed": False,
         "exp_gained": 0,
-        "attendance_reward": attendance_reward,
         "current_level": avatar.level,
         "current_exp": avatar.exp,
         "message": message
