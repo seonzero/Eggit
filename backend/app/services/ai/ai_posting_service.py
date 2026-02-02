@@ -22,10 +22,10 @@ class AiPostingService:
         
         # 1. LLM 초기화
         self.llm = ChatOpenAI(
-            model=settings.OPENAI_MODEL_NAME, # "gpt-4o" 권장
+            model=settings.OPENAI_MODEL_NAME, 
             api_key=settings.OPENAI_API_KEY,
             temperature=0.7,
-            max_tokens=4000
+            max_tokens=20000
         )
         
         # 2. Structured Output 설정 (Pydantic 강제 - 호환성 유지)
