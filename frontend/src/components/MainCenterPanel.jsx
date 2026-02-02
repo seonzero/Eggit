@@ -10,6 +10,7 @@ import TitleLogo from '../assets/images/TitleLogo.png';
 import InsideBg from '../assets/images/inside.png';
 import OutsideBg from '../assets/images/outside.png';
 import GiftBoxModal from './GiftBoxModal';
+import { useGeneration } from '../contexts/GenerationContext'; // [추가] Context Hook Import
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/**/*.png', { eager: true });
@@ -32,6 +33,9 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
     const { deployStatus, deployMessage, resetStatus } = useDeploymentStore();
+
+    // [New] AI Generation Context
+    const { genStatus, genResult, resetGeneration } = useGeneration(); 
 
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -63,8 +67,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                     setGiftStatus(res.data.is_opened ? 'opened' : 'unopened');
                 } else {
                     setGiftStatus('none');
-                    // [Debug] 데이터가 없을 때 로그 출력
-                    console.log("⚠️ 오늘 도착한 선물이 없습니다. (재로그인 필요할 수 있음)");
                 }
             } catch (err) {
                 console.error("Gift Check Failed:", err);
@@ -73,10 +75,15 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         checkGift();
     }, [isMe]);
 
-    // 2. Deployment Status & Chat Logs (기존 코드)
+    // 2. Deployment Status & Chat Logs (기존 로직 유지)
     useEffect(() => {
         if (!deployStatus || deployStatus === 'idle') return;
-        setCurrentQuote(deployMessage);
+        
+        // AI 작업 중이 아닐 때만 배포 메시지 표시 (우선순위: AI > Deploy)
+        if (genStatus === 'idle') {
+            setCurrentQuote(deployMessage);
+        }
+
         const newLog = {
             id: `sys-${Date.now()}`,
             type: deployStatus === 'success' ? 'complete' : 'greeting', 
@@ -84,21 +91,51 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         };
         setChatLogs(prev => [...prev.slice(-19), newLog]);
+        
         if (deployStatus === 'success' || deployStatus === 'error') {
             const timer = setTimeout(() => {
                 resetStatus();
-                if (isMe) {
+                // AI 작업 중이 아닐 때만 랜덤 대사 복귀
+                if (isMe && genStatus === 'idle') {
                     const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
                     setCurrentQuote(randomQuote);
-                } else {
+                } else if (!isMe) {
                     setCurrentQuote("");
                 }
             }, 5000); 
             return () => clearTimeout(timer);
         }
-    }, [deployStatus, deployMessage, resetStatus, isMe]);
+    }, [deployStatus, deployMessage, resetStatus, isMe, genStatus]);
 
-    // 3. Avatar Load & Guestbook (기존 코드)
+    // 3. [New] AI Status Handling (말풍선 제어)
+    useEffect(() => {
+        if (!isMe) return;
+
+        if (genStatus === 'processing') {
+            setCurrentQuote("AI가 열심히 글을 쓰는 중이에요... 🧠✍️");
+        } else if (genStatus === 'success') {
+            setCurrentQuote("글 작성이 완료되었어요! 클릭해서 확인해보세요! 🎉");
+        } else if (genStatus === 'failure') {
+            setCurrentQuote("앗, 글 작성 중에 오류가 발생했어요. 😢");
+        }
+        // idle 상태일 때는 Random Quote Effect가 담당
+    }, [genStatus, isMe]);
+
+    // 4. Random quote (기존 로직 + AI 상태 체크 추가)
+    useEffect(() => {
+        if (!isMe) { setCurrentQuote(""); return; }
+        
+        // 배포 중이거나 AI 작업 중이면 랜덤 대사 실행 안 함
+        if (deployStatus !== 'idle' || genStatus !== 'idle') return;
+
+        const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
+        setCurrentQuote(randomQuote);
+        
+        const newLog = { id: `quote-${Date.now()}`, type: 'quote', text: `🗨️ ${randomQuote}`, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
+        setChatLogs(prev => [...prev.slice(-19), newLog]);
+    }, [isMe, deployStatus, genStatus]); 
+
+    // 5. Avatar Load & Guestbook
     const loadAvatar = () => {
         const url = isMe ? '/avatar/me' : `/avatar/user/${targetUserId}`;
 
@@ -149,17 +186,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         return () => { window.removeEventListener('avatarUpdated', handleAvatarUpdate); };
     }, [isMe, targetUserId]);
 
-    // Random quote (기존 유지)
-    useEffect(() => {
-        if (!isMe) { setCurrentQuote(""); return; }
-        if (deployStatus !== 'idle') return;
-        const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
-        setCurrentQuote(randomQuote);
-        const newLog = { id: `quote-${Date.now()}`, type: 'quote', text: `🗨️ ${randomQuote}`, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
-        setChatLogs(prev => [...prev.slice(-19), newLog]);
-    }, [isMe, deployStatus]); 
-
-    // Helper functions (기존 유지)
+    // Helper functions
     const handleWriteGuestbook = async (e) => {
         e.preventDefault();
         const tid = targetUserId;
@@ -182,6 +209,15 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             showNotification("방명록이 삭제되었습니다.", "info");
             loadGuestbookLogs();
         } catch (err) { console.error("방명록 삭제 실패:", err); showNotification("삭제 실패했습니다.", "error"); }
+    };
+
+    // [New] AI 결과 확인 클릭 핸들러
+    const handleBubbleClick = () => {
+        if (genStatus === 'success') {
+            // 결과 데이터 전달하며 블로그 작성 페이지로 이동
+            navigate('/blog/post', { state: { aiResult: genResult } });
+            resetGeneration(); // 상태 초기화 (말풍선 복구)
+        }
     };
 
     const getAvatarSrc = (data) => {
@@ -239,18 +275,14 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 <GiftBoxModal 
                     onClose={() => {
                         setShowGiftModal(false);
-                        // 모달 닫으면 'opened' 상태로 전환 (사이드 아이콘 표시)
                         setGiftStatus('opened');
                     }} 
                 />
             )}
 
-            {/* ========================================================================= */}
-            {/* [Fixed] Gift Layer (Z-Index: 50) - 배경, 채팅창보다 확실히 위에 뜨도록 분리 */}
-            {/* ========================================================================= */}
+            {/* Gift Layer */}
             {isMe && giftStatus !== 'none' && (
                 <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 50 }}>
-                    {/* 1. Unopened: 중앙 대형 박스 (클릭 가능) */}
                     {giftStatus === 'unopened' && !showGiftModal && (
                         <div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[2px] animate-fade-in pointer-events-auto">
                             <div 
@@ -268,8 +300,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                             </div>
                         </div>
                     )}
-
-                    {/* 2. Opened: 우측 하단 아이콘 (클릭 가능) */}
                     {giftStatus === 'opened' && (
                         <div 
                             className="absolute bottom-20 right-8 pointer-events-auto cursor-pointer hover:scale-110 transition-transform group" 
@@ -309,32 +339,30 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 5, paddingTop: '25%', paddingBottom: '5%' }}>
                     <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
 
-                        {needsTest && isMe && (
+                        {/* ======================================================= */}
+                        {/* [Modified] 말풍선 로직 (테스트 필요, AI 상태, 일반 대사 통합) */}
+                        {/* ======================================================= */}
+                        {(needsTest || currentQuote) && isMe && (
                             <div
-                                onClick={() => navigate('/test', { state: { mode: 'egg', matchType: avatarData?.match_type } })}
-                                className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50 cursor-pointer hover:scale-105 transition-transform active:scale-95"
+                                onClick={needsTest ? () => navigate('/test', { state: { mode: 'egg', matchType: avatarData?.match_type } }) : handleBubbleClick}
+                                className={`absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50 transition-all duration-300
+                                    ${(needsTest || genStatus === 'success') ? "cursor-pointer hover:scale-105 active:scale-95" : ""}`}
                             >
-                                <div className="speech-bubble-tiled p-2 text-center animate-fade-in">
-                                    <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'RoundedFixedsys' }}>
-                                        알을 깨러 가볼까요? 🥚✨
+                                <div className={`speech-bubble-tiled p-2 text-center animate-fade-in
+                                    ${genStatus === 'processing' ? 'border-purple-300 bg-purple-50 text-purple-800' : ''}
+                                    ${genStatus === 'success' ? 'border-green-400 bg-green-50 text-green-800 ring-2 ring-green-200' : ''}
+                                    ${genStatus === 'failure' ? 'border-red-300 bg-red-50 text-red-800' : ''}
+                                `}>
+                                    <p className="font-bold text-sm leading-relaxed" style={{ fontFamily: 'RoundedFixedsys', color: 'inherit' }}>
+                                        {needsTest ? "알을 깨러 가볼까요? 🥚✨" : currentQuote}
                                     </p>
                                 </div>
                             </div>
                         )}
 
-                        {currentQuote && !needsTest && isMe && (
-                            <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
-                                <div className="speech-bubble-tiled p-2 text-center animate-fade-in">
-                                    <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'RoundedFixedsys' }}>
-                                        {currentQuote}
-                                    </p>
-                                </div>
-                            </div>
-                        )}
                         <div className={`relative w-60 h-60 flex items-center justify-center transition-transform duration-500 hover:scale-105 z-20 ${isOutside ? 'outside-avatar-shadow animate-float' : 'drop-shadow-2xl animate-float'}`}>
                             {avatarSrc ? <img src={avatarSrc} alt="Avatar" className="h-full w-full object-contain" /> : <span className="text-7xl">🥚</span>}
                         </div>
-
 
                     </div>
                 </div>

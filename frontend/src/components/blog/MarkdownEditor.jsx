@@ -4,35 +4,45 @@ import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import {
-    Bold,
-    Italic,
-    Code,
-    List,
-    ListOrdered,
-    Heading1,
-    Heading2,
-    Quote,
-    Link as LinkIcon,
-    Image,
-    Eye,
-    FileCode,
-    UploadCloud,
-    Save
+    Bold, Italic, Code, List, ListOrdered, Heading1, Heading2, Quote, Link as LinkIcon, Image, Eye, FileCode, UploadCloud, Save,
+    RotateCcw, User, Bot, FileSearch
 } from "lucide-react";
 
 export default function MarkdownEditor({
-    category,
-    setCategory,
-    postTitle,
-    setPostTitle,
-    markdownContent,
-    setMarkdownContent,
-    onUpload,
-    isUploadLoading,
-    onAddImage // 부모로부터 전달받은 이미지 추가 핸들러
+    category, setCategory,
+    postTitle, setPostTitle,
+    markdownContent, setMarkdownContent,
+    onUpload, isUploadLoading, onAddImage,
+    
+    // [New Props] 독립적 데이터 스왑을 위한 props
+    uploadPath,
+    onRestoreUser, // 사용자 작업 복원 핸들러
+    onRestoreAI,   // AI 결과 복원 핸들러
+    hasUserWorkspace, // 사용자 저장 데이터 존재 여부
+    hasAIHistory      // AI 데이터 존재 여부
 }) {
-    const [viewMode, setViewMode] = useState('code');
+    const [viewMode, setViewMode] = useState('code'); // code | preview
+    const [sourceMode, setSourceMode] = useState('user'); // user | ai
     const textareaRef = useRef(null);
+
+    // [Mode Switch Handler] 탭 변경 시 데이터 스왑
+    const handleModeSwitch = (mode) => {
+        if (mode === sourceMode) return;
+        
+        // 1. 모드 변경 전 현재 상태를 User Workspace에 저장 (Auto-Save 개념)
+        if (sourceMode === 'user') {
+             // 여기서 부모 컴포넌트의 상태 저장 로직을 트리거할 수 있다면 좋음.
+             // 현재는 onUpload가 서버 통신까지 하므로 생략하거나, 
+             // 별도의 handleSaveWorkspace prop을 받아서 호출하는 것이 이상적임.
+        }
+
+        if (mode === 'user') {
+            onRestoreUser();
+        } else {
+            onRestoreAI();
+        }
+        setSourceMode(mode);
+    };
 
     // --- 1. 마크다운 문법 삽입 헬퍼 함수 ---
     const insertMarkdown = (before, after = '', placeholder = '') => {
@@ -80,46 +90,31 @@ export default function MarkdownEditor({
         }, 0);
     };
 
-    // --- [Updated] Drag & Drop 핸들러 ---
+    // --- Drag & Drop ---
     const handleDrop = (e) => {
         e.preventDefault();
         const files = e.dataTransfer.files;
-
         if (files && files.length > 0) {
             const file = files[0];
-            
-            // 이미지 파일인지 확인
             if (!file.type.startsWith('image/')) return;
-
-            // 1. 부모 컴포넌트 함수 호출 -> Blob URL 획득 (서버 통신 X)
             const blobUrl = onAddImage(file);
-
-            // 2. 마크다운 에디터에 이미지 문법 삽입 (수정됨)
-            // [Fix] 이미지 앞뒤로 줄바꿈(\n)을 2개씩 넣어서 확실하게 블록으로 분리합니다.
             insertMarkdown(`\n\n![${file.name}](${blobUrl})\n\n`, '', '');
         }
     };
 
-    // --- 2. 키보드 단축키 핸들러 ---
+    // --- Keyboard Shortcuts ---
     useEffect(() => {
         const textarea = textareaRef.current;
         if (!textarea) return;
-
         const handleKeyDown = (e) => {
             if (e.ctrlKey || e.metaKey) {
                 const key = e.key.toLowerCase();
-
                 if (key === 's') {
                     e.preventDefault();
-                    if (onUpload && !isUploadLoading) {
-                        onUpload();
-                    }
+                    if (onUpload && !isUploadLoading) onUpload();
                     return;
                 }
-
                 if (viewMode !== 'code') return;
-                if (['z', 'y', 'a', 'c', 'v', 'x'].includes(key)) return;
-
                 switch (key) {
                     case 'b': e.preventDefault(); insertMarkdown('**', '**', 'bold text'); break;
                     case 'i': e.preventDefault(); insertMarkdown('*', '*', 'italic text'); break;
@@ -132,7 +127,6 @@ export default function MarkdownEditor({
                 }
             }
         };
-
         textarea.addEventListener('keydown', handleKeyDown);
         return () => textarea.removeEventListener('keydown', handleKeyDown);
     }, [viewMode, markdownContent, onUpload, isUploadLoading]);
@@ -147,11 +141,51 @@ export default function MarkdownEditor({
         { Icon: List, title: "Bullet List (Ctrl+L)", action: () => insertLineMarkdown('- ') },
         { Icon: ListOrdered, title: "Numbered List (Ctrl+O)", action: () => insertLineMarkdown('1. ') },
         { Icon: LinkIcon, title: "Link (Ctrl+K)", action: () => insertMarkdown('[', '](url)', 'link text') },
-        { Icon: Image, title: "Image", action: () => insertMarkdown('\n\n![alt text](', ')\n\n', 'image.jpg') }, // 툴바 버튼도 줄바꿈 추가
+        { Icon: Image, title: "Image", action: () => insertMarkdown('\n\n![alt text](', ')\n\n', 'image.jpg') },
     ];
 
     return (
-        <div className="flex-1 bg-gray-50 p-4 flex">
+        <div className="flex-1 bg-gray-50 p-4 flex flex-col h-full overflow-hidden">
+            
+            {/* Top Info & Mode Switcher */}
+            <div className="flex justify-between items-end mb-2 px-1">
+                <div className="text-xs text-gray-500 flex flex-col gap-1">
+                    <div className="flex items-center gap-2">
+                        <span className="font-bold text-gray-700 bg-white px-2 py-1 rounded border shadow-sm">Save Path:</span>
+                        <code className="text-blue-600 bg-blue-50 px-2 py-1 rounded border border-blue-100 font-mono text-[11px]">
+                            {uploadPath || "Unsaved"}
+                        </code>
+                    </div>
+                </div>
+
+                {/* Mode Tabs (User vs AI) */}
+                <div className="flex bg-gray-200 p-1 rounded-lg">
+                    <button
+                        onClick={() => handleModeSwitch('user')}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
+                            sourceMode === 'user' 
+                                ? 'bg-white text-gray-800 shadow-sm' 
+                                : 'text-gray-500 hover:text-gray-700'
+                        }`}
+                        title="내가 작성하거나 저장한 내용"
+                    >
+                        <User size={12}/> 내 작업
+                        {hasUserWorkspace && <span className="w-1.5 h-1.5 rounded-full bg-green-500"/>}
+                    </button>
+                    <button
+                        onClick={() => handleModeSwitch('ai')}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
+                            sourceMode === 'ai' 
+                                ? 'bg-white text-purple-700 shadow-sm' 
+                                : 'text-gray-500 hover:text-gray-700'
+                        }`}
+                        title="AI가 생성한 최신 초안"
+                    >
+                        <Bot size={12}/> AI 초안
+                        {hasAIHistory && <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse"/>}
+                    </button>
+                </div>
+            </div>
 
             <div className="flex-1 bg-white rounded-xl shadow-md border border-gray-200 flex flex-col overflow-hidden">
 
@@ -171,34 +205,19 @@ export default function MarkdownEditor({
                                 ? 'bg-gray-200 text-gray-400 cursor-not-allowed' 
                                 : 'bg-teal-500 text-white hover:bg-teal-600 shadow-sm'
                             }`}
-                            title="Save / Upload (Ctrl+S)"
+                            title="Save Workspace & Upload (Ctrl+S)"
                         >
-                            <Save size={16} />
-                            Save
+                            <Save size={16} /> Save
                         </button>
 
                         <div className="w-px h-5 bg-gray-300 mx-1" />
 
                         <div className="flex gap-1 bg-gray-200 rounded-lg p-1">
-                            <button
-                                onClick={() => setViewMode('code')}
-                                className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'code'
-                                    ? 'bg-white text-blue-600 shadow-sm'
-                                    : 'text-gray-600 hover:text-gray-800'
-                                    }`}
-                            >
-                                <FileCode size={16} />
-                                Code
+                            <button onClick={() => setViewMode('code')} className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'code' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-600'}`}>
+                                <FileCode size={16} /> Code
                             </button>
-                            <button
-                                onClick={() => setViewMode('preview')}
-                                className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'preview'
-                                    ? 'bg-white text-blue-600 shadow-sm'
-                                    : 'text-gray-600 hover:text-gray-800'
-                                    }`}
-                            >
-                                <Eye size={16} />
-                                Preview
+                            <button onClick={() => setViewMode('preview')} className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'preview' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-600'}`}>
+                                <Eye size={16} /> Preview
                             </button>
                         </div>
                     </div>
@@ -208,60 +227,31 @@ export default function MarkdownEditor({
                 {viewMode === 'code' && (
                     <div className="px-4 py-2 flex items-center gap-1 border-b border-gray-200 bg-gray-50 flex-wrap">
                         {toolbarButtons.map(({ Icon, title, action }, idx) => (
-                            <button
-                                key={idx}
-                                onClick={action}
-                                className="p-1.5 hover:bg-gray-200 rounded-lg transition-colors text-gray-600"
-                                title={title}
-                            >
+                            <button key={idx} onClick={action} className="p-1.5 hover:bg-gray-200 rounded-lg transition-colors text-gray-600" title={title}>
                                 <Icon size={18} />
                             </button>
                         ))}
                         <div className="w-px h-6 bg-gray-300 mx-2" />
-                        <button
-                            onClick={() => insertMarkdown('\n```javascript\n', '\n```\n', 'code here')}
-                            className="px-2 py-1 hover:bg-gray-200 rounded-lg transition-colors text-xs font-medium border border-gray-300 text-gray-600"
-                            title="Code Block"
-                        >
-                            Code Block
-                        </button>
-                        <button
-                            onClick={() => insertMarkdown('$$ ', ' $$', 'math equation')}
-                            className="px-2 py-1 hover:bg-gray-200 rounded-lg transition-colors text-xs font-medium border border-gray-300 text-gray-600 ml-1"
-                            title="MathJax"
-                        >
-                            Math
-                        </button>
+                        <button onClick={() => insertMarkdown('\n```javascript\n', '\n```\n', 'code here')} className="px-2 py-1 hover:bg-gray-200 rounded-lg transition-colors text-xs font-medium border border-gray-300 text-gray-600">Code Block</button>
+                        <button onClick={() => insertMarkdown('$$ ', ' $$', 'math equation')} className="px-2 py-1 hover:bg-gray-200 rounded-lg transition-colors text-xs font-medium border border-gray-300 text-gray-600 ml-1">Math</button>
                     </div>
                 )}
 
-                {/* Category & Title (Docs 모드 등에서 사용) */}
+                {/* Meta Inputs */}
                 <div className="px-4 py-3 border-b border-gray-200 bg-white">
                     <div className="flex gap-4">
                         <div className="flex-1">
                             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Category</label>
-                            <input
-                                type="text"
-                                value={category}
-                                onChange={(e) => setCategory(e.target.value)}
-                                placeholder="e.g., Python, React"
-                                className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-gray-50 focus:bg-white transition-colors"
-                            />
+                            <input type="text" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g., Python, React" className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-gray-50 focus:bg-white"/>
                         </div>
                         <div className="flex-[3]">
                             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Title</label>
-                            <input
-                                type="text"
-                                value={postTitle}
-                                onChange={(e) => setPostTitle(e.target.value)}
-                                placeholder="Post Title"
-                                className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-bold bg-gray-50 focus:bg-white transition-colors"
-                            />
+                            <input type="text" value={postTitle} onChange={(e) => setPostTitle(e.target.value)} placeholder="Post Title" className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-bold bg-gray-50 focus:bg-white"/>
                         </div>
                     </div>
                 </div>
 
-                {/* Content Area */}
+                {/* Editor Body */}
                 <div className="flex-1 overflow-hidden bg-white flex flex-col">
                     {viewMode === 'code' ? (
                         <div className="flex-1 p-0 overflow-hidden relative">
@@ -272,43 +262,45 @@ export default function MarkdownEditor({
                                 onDrop={handleDrop}
                                 onDragOver={(e) => e.preventDefault()}
                                 className="w-full h-full p-4 border-none focus:ring-0 font-mono text-sm resize-none leading-relaxed custom-scrollbar outline-none"
-                                placeholder="Write your markdown content here... (Drag & Drop images supported)"
+                                placeholder="Start writing here... (Drag & Drop images supported)"
                                 spellCheck={false}
                             />
                         </div>
                     ) : (
                         <div className="flex-1 p-6 overflow-y-auto custom-scrollbar bg-white">
-                            <div className="markdown-preview max-w-4xl mx-auto prose prose-sm sm:prose lg:prose-lg prose-blue">
-                                <ReactMarkdown
-                                    remarkPlugins={[remarkGfm]}
-                                    urlTransform={(value) => value}
+                            {/* [FIX] Markdown Preview Style & Code Highlight */}
+                            <div className="prose prose-sm sm:prose lg:prose-lg max-w-none text-gray-800">
+                                <ReactMarkdown 
+                                    remarkPlugins={[remarkGfm]} 
                                     components={{
-                                        code({ node, inline, className, children, ...props }) {
-                                            const match = /language-(\w+)/.exec(className || '');
+                                        code({node, inline, className, children, ...props}) {
+                                            const match = /language-(\w+)/.exec(className || '')
                                             return !inline && match ? (
-                                                <div className="relative group">
-                                                    <div className="absolute right-2 top-2 text-xs text-gray-400 font-mono">{match[1]}</div>
-                                                    <SyntaxHighlighter
-                                                        style={vscDarkPlus}
-                                                        language={match[1]}
-                                                        PreTag="div"
-                                                        customStyle={{ margin: 0, borderRadius: '0.5rem' }}
-                                                        {...props}
-                                                    >
-                                                        {String(children).replace(/\n$/, '')}
-                                                    </SyntaxHighlighter>
-                                                </div>
+                                                <SyntaxHighlighter
+                                                    style={vscDarkPlus}
+                                                    language={match[1]}
+                                                    PreTag="div"
+                                                    {...props}
+                                                >
+                                                    {String(children).replace(/\n$/, '')}
+                                                </SyntaxHighlighter>
                                             ) : (
-                                                <code className="bg-gray-100 px-1.5 py-0.5 rounded text-sm font-mono text-pink-600" {...props}>
+                                                <code className="bg-gray-100 text-red-500 px-1 py-0.5 rounded font-mono text-sm" {...props}>
                                                     {children}
                                                 </code>
-                                            );
+                                            )
                                         },
-                                        h1: ({ children }) => <h1 className="text-3xl font-bold mt-8 mb-4 text-gray-900 border-b pb-2">{children}</h1>,
-                                        h2: ({ children }) => <h2 className="text-2xl font-bold mt-6 mb-3 text-gray-800">{children}</h2>,
-                                        blockquote: ({ children }) => <blockquote className="border-l-4 border-gray-300 pl-4 italic text-gray-600 my-4 bg-gray-50 p-2 rounded-r">{children}</blockquote>,
-                                        img: ({ src, alt }) => <img src={src} alt={alt} className="max-w-full rounded-lg shadow-sm my-6 mx-auto border border-gray-100" />,
-                                        a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline decoration-blue-300 decoration-2 underline-offset-2">{children}</a>,
+                                        // 기본 스타일링 강화 (Tailwind Typography 플러그인이 없을 경우를 대비)
+                                        h1: ({node, ...props}) => <h1 className="text-3xl font-bold border-b pb-2 mb-4 mt-6" {...props} />,
+                                        h2: ({node, ...props}) => <h2 className="text-2xl font-bold border-b pb-1 mb-3 mt-5" {...props} />,
+                                        h3: ({node, ...props}) => <h3 className="text-xl font-bold mb-2 mt-4" {...props} />,
+                                        ul: ({node, ...props}) => <ul className="list-disc pl-5 mb-4 space-y-1" {...props} />,
+                                        ol: ({node, ...props}) => <ol className="list-decimal pl-5 mb-4 space-y-1" {...props} />,
+                                        li: ({node, ...props}) => <li className="mb-1" {...props} />,
+                                        blockquote: ({node, ...props}) => <blockquote className="border-l-4 border-gray-300 pl-4 italic my-4 text-gray-600 bg-gray-50 py-2 rounded-r" {...props} />,
+                                        a: ({node, ...props}) => <a className="text-blue-600 hover:underline" {...props} />,
+                                        img: ({node, ...props}) => <img className="max-w-full h-auto rounded-lg shadow-sm my-4 mx-auto" {...props} />,
+                                        p: ({node, ...props}) => <p className="mb-4 leading-relaxed" {...props} />,
                                     }}
                                 >
                                     {markdownContent || '*No content to preview*'}
@@ -320,14 +312,13 @@ export default function MarkdownEditor({
 
                 {/* Footer */}
                 <div className="px-4 py-1.5 bg-gray-50 border-t border-gray-200 text-[10px] text-gray-500 flex justify-between">
-                    <div>
-                        Lines: {markdownContent.split('\n').length} &bull; Words: {markdownContent.split(/\s+/).filter(w => w.length > 0).length}
-                    </div>
-                    <div>
-                        Ctrl+S to Save
+                    <div>Lines: {markdownContent ? markdownContent.split('\n').length : 0}</div>
+                    <div className="flex gap-2">
+                        <span>Status: {sourceMode === 'user' ? 'User Draft' : 'AI Draft'}</span>
+                        <span>•</span>
+                        <span>Ctrl+S to Save</span>
                     </div>
                 </div>
-
             </div>
         </div>
     );

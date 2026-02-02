@@ -1,6 +1,7 @@
 import os
 import asyncio
 import json
+import logging
 from typing import List, Dict, Any, Optional
 
 # LangChain imports
@@ -12,6 +13,8 @@ from pydantic import BaseModel, Field
 from app.core.config import settings
 from app.services.github.github_client import GithubClient
 from app.services.ai.ai_docs_site_generator import AiDocsBlogGenerator
+
+logger = logging.getLogger(__name__)
 
 # [Schema Definition]
 class RecommendedFile(BaseModel):
@@ -27,46 +30,48 @@ class DocsGeneratorService:
         self.gh = GithubClient(token)
         self.ai_generator = AiDocsBlogGenerator()
         
-        # 스캔용 LLM (gpt-4o-mini)
+        # 스캔용 LLM
+        # [Note] gpt-5-nano 대신 gpt-4o 사용 (존재하지 않는 모델명 방지)
         self.scanner_llm = ChatOpenAI(
-            model="gpt-5-nano", 
+            model="gpt-4o", 
             api_key=settings.OPENAI_API_KEY,
             temperature=0
         )
 
     # =================================================================
-    # [Logic 1] AI File Scanning (Log Added)
+    # [Logic 1] AI File Scanning (Async & Worker Compatible)
     # =================================================================
     async def recommend_related_files(
         self, 
         repo_name: str, 
         branch: str, 
-        title: str, 
-        context: str = "",
+        doc_title: str,       # [Fix] Worker 호출 인자명과 일치 (title -> doc_title)
+        doc_context: str = "", # [Fix] Worker 호출 인자명과 일치 (context -> doc_context)
         doc_path: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         
-        print(f"\n[DEBUG] 🚀 [Step 1] Start AI Scan")
-        print(f"[DEBUG] 🎯 Repo: {repo_name} ({branch})")
-        print(f"[DEBUG] 📝 Target Doc: {title}")
-        print(f"[DEBUG] 🗣️ User Context: {context}")
+        logger.info(f"\n[DocsAI] 🚀 [Step 1] Start AI Scan")
+        logger.info(f"[DocsAI] 🎯 Repo: {repo_name} ({branch})")
+        logger.info(f"[DocsAI] 📝 Target Doc: {doc_title}")
+        logger.info(f"[DocsAI] 🗣️ User Context: {doc_context}")
         
         # 1. GitHub 데이터 수집
-        print("[DEBUG] 📡 Fetching GitHub Data (Tree, Readme, Tech)...")
+        logger.info("[DocsAI] 📡 Fetching GitHub Data (Tree, Readme, Tech)...")
+        # GithubClient에 fetch_all_file_paths 등이 구현되어 있어야 함
         all_files = await self.gh.fetch_all_file_paths(repo_name, branch)
         
         try:
             readme_content = await self.gh.analyze_readme(repo_name, branch)
             tech_stack = await self.gh.analyze_tech_stack(repo_name, branch)
-            print(f"[DEBUG] ✅ README & Tech Stack fetched. (Tech: {tech_stack.replace(chr(10), ', ')[:50]}...)")
+            logger.info(f"[DocsAI] ✅ README & Tech Stack fetched. (Tech: {str(tech_stack)[:50]}...)")
         except Exception as e:
-            print(f"[DEBUG] ⚠️ Failed to fetch metadata: {e}")
+            logger.warning(f"[DocsAI] ⚠️ Failed to fetch metadata: {e}")
             readme_content = "Not available"
             tech_stack = "Not available"
 
         # 2. 필터링
         filtered_files = [f for f in all_files if not self._is_ignored(f)]
-        print(f"[DEBUG] 🧹 Files Filtered: {len(all_files)} -> {len(filtered_files)} candidates.")
+        logger.info(f"[DocsAI] 🧹 Files Filtered: {len(all_files)} -> {len(filtered_files)} candidates.")
 
         # 3. 파일 트리 문자열 생성 (Max 3000개)
         safe_file_list = filtered_files[:3000]
@@ -75,21 +80,21 @@ class DocsGeneratorService:
         # 4. LLM 호출
         ai_picks = {}
         try:
-            print("[DEBUG] 🧠 Asking AI Scanner for recommendations...")
+            logger.info("[DocsAI] 🧠 Asking AI Scanner for recommendations...")
             ai_picks = await self._invoke_llm_scanner(
                 file_list_str=file_tree_str,
                 readme_summary=readme_content[:1500], # 너무 길면 자름
-                tech_stack=tech_stack,
-                doc_title=title,
-                user_context=context
+                tech_stack=str(tech_stack),
+                doc_title=doc_title,
+                user_context=doc_context
             )
-            print(f"[DEBUG] 🤖 AI Selected {len(ai_picks)} files: {list(ai_picks.keys())}")
+            logger.info(f"[DocsAI] 🤖 AI Selected {len(ai_picks)} files: {list(ai_picks.keys())}")
         except Exception as e:
-            print(f"[DEBUG] ❌ AI Scan Error: {e}")
+            logger.error(f"[DocsAI] ❌ AI Scan Error: {e}")
             import traceback
-            traceback.print_exc()
+            logger.error(traceback.format_exc())
 
-        # 5. 결과 매핑
+        # 5. 결과 매핑 (트리 구조용 플랫 리스트 반환)
         flat_tree_result = []
         for path in filtered_files:
             rec_data = ai_picks.get(path)
@@ -104,7 +109,7 @@ class DocsGeneratorService:
             flat_tree_result.append(item)
 
         flat_tree_result.sort(key=lambda x: x['score'], reverse=True)
-        print(f"[DEBUG] 📤 Returning {len(flat_tree_result)} items to Frontend.\n")
+        logger.info(f"[DocsAI] 📤 Returning {len(flat_tree_result)} items to Frontend.\n")
         return flat_tree_result
 
     # ---------------------------------------------------------------
@@ -168,10 +173,12 @@ class DocsGeneratorService:
     def _is_ignored(self, path: str) -> bool:
         ignored_ext = {
             '.png', '.jpg', '.jpeg', '.gif', '.svg', '.ico', '.pdf', '.zip', '.tar', '.gz', 
-            '.woff', '.ttf', '.mp4', '.lock', '.txt', '.map', '.min.js', '.css', '.scss'
+            '.woff', '.ttf', '.mp4', '.lock', '.txt', '.map', '.min.js', '.css', '.scss',
+            '.json', '.xml', '.yml', '.yaml' # 설정 파일도 일단 제외 (필요시 제거)
         }
         ignored_dirs = {
-            'node_modules/', 'dist/', 'build/', '.git/', '__pycache__/', 'venv/', '_site/', 'docs/'
+            'node_modules/', 'dist/', 'build/', '.git/', '__pycache__/', 'venv/', '_site/', 'docs/', 
+            '.github/', 'public/', 'assets/'
         }
         if any(path.endswith(ext) for ext in ignored_ext): return True
         if any(d in path for d in ignored_dirs): return True
@@ -189,11 +196,11 @@ class DocsGeneratorService:
         user_prompt: str
     ) -> str:
         
-        print(f"\n[DEBUG] 🚀 [Step 2] Start Content Generation")
-        print(f"[DEBUG] 📚 Reference Files ({len(reference_files)}): {reference_files}")
+        logger.info(f"\n[DocsAI] 🚀 [Step 2] Start Content Generation")
+        logger.info(f"[DocsAI] 📚 Reference Files ({len(reference_files)}): {reference_files}")
         
         # 1. [보강] 프로젝트 컨텍스트(README/Tech) 다시 가져오기 (Writer에게도 정보를 주기 위해)
-        print("[DEBUG] 📡 Fetching Project Context for Writer...")
+        logger.info("[DocsAI] 📡 Fetching Project Context for Writer...")
         readme_task = self.gh.analyze_readme(repo_name, branch)
         tech_task = self.gh.analyze_tech_stack(repo_name, branch)
         
@@ -207,7 +214,7 @@ class DocsGeneratorService:
         tech_stack = results[1]
         files_content = results[2:] # 나머지는 파일 내용들
         
-        print(f"[DEBUG] ✅ Context & File Contents Fetched.")
+        logger.info(f"[DocsAI] ✅ Context & File Contents Fetched.")
 
         # 3. 소스 코드 컨텍스트 조립
         code_context_str = ""
@@ -216,7 +223,7 @@ class DocsGeneratorService:
             snippet = code[:6000] + ("\n...(truncated)" if len(code) > 6000 else "")
             code_context_str += f"\n### File: {path}\n```\n{snippet}\n```\n"
 
-        print(f"[DEBUG] 🧩 Code Context Size: {len(code_context_str)} chars")
+        logger.info(f"[DocsAI] 🧩 Code Context Size: {len(code_context_str)} chars")
 
         # 4. Writer LLM 프롬프트 구성
         system_prompt = "You are an expert Technical Writer. Write a comprehensive documentation page based on the provided code and context."
@@ -228,7 +235,7 @@ class DocsGeneratorService:
         
         [Project Overview]
         Tech Stack: {tech_stack}
-        README Summary: {readme_content[:1000]}
+        README Summary: {str(readme_content)[:1000]}
         
         [Reference Source Code]
         {code_context_str}
@@ -240,10 +247,10 @@ class DocsGeneratorService:
         - Use code snippets from the reference code to explain.
         """
         
-        print("[DEBUG] 🧠 Sending request to Writer LLM...")
+        logger.info("[DocsAI] 🧠 Sending request to Writer LLM...")
         
-        # 5. 생성 요청
+        # 5. 생성 요청 (AiDocsBlogGenerator 인스턴스 활용)
         result_md = await self.ai_generator.generate_content(system_prompt, user_input)
         
-        print(f"[DEBUG] ✅ Generation Complete. (Length: {len(result_md)})")
+        logger.info(f"[DocsAI] ✅ Generation Complete. (Length: {len(result_md)})")
         return result_md
