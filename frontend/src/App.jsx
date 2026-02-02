@@ -1,16 +1,16 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import MainPage from './pages/MainPage';
-import DeveloperTest from './pages/DeveloperTest';
+import DeveloperTest from './pages/DeveloperTest/DeveloperTest';
 import LoginPage from './pages/LoginPage';
 import AuthCallback from './pages/AuthCallBack';
 import BlogCreationPage from './pages/BlogCreationPage';
 import BlogPostingPage from './pages/BlogPostingPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import AiDebugConsole from './pages/AiDebugConsole';
-import Guestbook from './pages/Guestbook';
 import ZoomGuardian from './components/ZoomGuardian';
 import NotificationPopup from './components/NotificationPopup';
 import GuestbookModal from './components/GuestbookModal';
+import EvolutionOverlay from './components/EvolutionOverlay';
 import useNotificationStore from './store/useNotificationStore';
 
 /**
@@ -28,6 +28,7 @@ function App() {
         onToastClose={hideToast}
         onModalClose={hideModal}
       />
+      <EvolutionOverlay />
       <BrowserRouter>
         <GuestbookModal />
         <Routes>

@@ -63,6 +63,36 @@ const useNotificationStore = create((set) => ({
      */
     hideModal: () => set((state) => ({
         modal: { ...state.modal, show: false }
+    })),
+
+    // Evolution Overlay State
+    evolution: {
+        show: false,
+        resultCode: 'VBS',
+        childImage: '',
+        adultImage: '',
+        animStage: 'strange' // 'strange', 'evolving', 'result'
+    },
+
+    /**
+     * Trigger the full-screen evolution animation
+     */
+    showEvolution: (resultCode, childImage, adultImage) => set({
+        evolution: { show: true, resultCode, childImage, adultImage, animStage: 'strange' }
+    }),
+
+    /**
+     * Update the current stage of the evolution animation
+     */
+    setEvolutionStage: (stage) => set((state) => ({
+        evolution: { ...state.evolution, animStage: stage }
+    })),
+
+    /**
+     * Hide the evolution overlay
+     */
+    hideEvolution: () => set((state) => ({
+        evolution: { show: false, resultCode: 'VBS', childImage: '', adultImage: '', animStage: 'strange' }
     }))
 }));
 

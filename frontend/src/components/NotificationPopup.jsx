@@ -60,11 +60,11 @@ const Toast = ({ show, message, type, duration, onClose }) => {
 
     return (
         <div className="fixed top-6 right-6 z-[9999] animate-slide-down">
-            <div className={`relative ${styles.bg} ${styles.border} border-l-4 rounded-xl shadow-2xl p-4 pr-12 min-w-[300px] max-w-md flex items-center gap-4`}>
+            <div className={`relative ${styles.bg} ${styles.border} border-l-4 rounded-xl shadow-2xl p-4 pr-12 min-w-[280px] max-w-[90vw] md:max-w-xl flex items-center gap-4`}>
                 <div className={`${styles.iconBg} p-2 rounded-xl flex-shrink-0`}>
                     {styles.icon}
                 </div>
-                <p className="text-sm font-black text-gray-800 leading-tight whitespace-pre-wrap">
+                <p className="text-sm font-black text-gray-800 leading-normal whitespace-pre-wrap break-keep">
                     {message}
                 </p>
                 <button
@@ -108,12 +108,12 @@ const ConfirmationModal = ({ show, message, type, actionLabel, onAction, onClose
                 onClick={onClose}
             ></div>
 
-            <div className={`relative ${styles.bg} ${styles.border} w-full max-w-sm border-2 rounded-2xl shadow-2xl p-8 scale-in`}>
+            <div className={`relative ${styles.bg} ${styles.border} w-full max-w-lg border-2 rounded-2xl shadow-2xl p-8 scale-in`}>
                 <div className="flex flex-col items-center text-center gap-6">
                     <div className={`${styles.iconBg} p-4 rounded-2xl animate-bounce-slow`}>
                         {styles.icon}
                     </div>
-                    <p className="text-lg font-black text-gray-800 leading-relaxed whitespace-pre-wrap">
+                    <p className="text-lg font-black text-gray-800 leading-relaxed whitespace-pre-wrap break-keep">
                         {message}
                     </p>
                     <div className="flex justify-center gap-3 w-full">

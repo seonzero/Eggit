@@ -30,7 +30,7 @@ const avatarQuotes = [
 const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
-    const { notify, confirm } = useNotificationStore();
+    const { notify, confirm, evolution } = useNotificationStore();
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [chatLogs, setChatLogs] = useState([]);
@@ -171,6 +171,12 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const getAvatarSrc = (data) => {
         if (!data) return null;
         let stage = data.growth_stage ? data.growth_stage.toUpperCase() : 'EGG';
+
+        // 진화 연출 중인 경우, 결과 단계 전까지는 CHILD로 마스킹 (스포 방지)
+        if (isMe && evolution.show && evolution.animStage !== 'result') {
+            stage = 'CHILD';
+        }
+
         const code = data.match_type || 'LAG';
         let pathKey = '';
         if (stage === 'EGG') pathKey = '../assets/images/egg/egg.png';

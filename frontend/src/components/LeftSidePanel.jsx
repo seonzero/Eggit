@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PlusSquare, PenTool, ExternalLink, Home } from 'lucide-react';
 import useUserStore from '../store/useUserStore';
+import useNotificationStore from '../store/useNotificationStore';
 import { Panel, ActionButton } from './CommonUI';
 import BlogCalendar from './BlogCalendar';
 import apiClient from '../utils/apiClient';
@@ -45,10 +46,18 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     const [isNavigating, setIsNavigating] = useState(false);
 
 
+    const { evolution, showEvolution } = useNotificationStore();
+
     const getAvatarImageSrc = (data) => {
         if (!data) return null;
 
         let stage = data.growth_stage ? data.growth_stage.toUpperCase() : 'EGG';
+
+        // 진화 연출 중인 경우, 결과 단계 전까지는 CHILD로 마스킹 (스포 방지)
+        if (isMe && evolution.show && evolution.animStage !== 'result') {
+            stage = 'CHILD';
+        }
+
         const code = data.match_type || 'LAG';
 
         let pathKey = '';
@@ -72,6 +81,7 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     const [isCharging, setIsCharging] = useState(false);
     const [showLevelUp, setShowLevelUp] = useState(false);
     const prevLevelRef = useRef(null);
+    const prevStageRef = useRef(null);
 
     const loadData = () => {
         const effectiveUserId = isMe ? null : targetUserId;
@@ -94,13 +104,25 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
         apiClient.get(avatarUrl)
             .then(res => {
                 const newData = res.data;
+                const newStage = newData.growth_stage ? newData.growth_stage.toUpperCase() : 'EGG';
 
-                // 레벨업 감지 (본인일 때만)
-                if (isMe && prevLevelRef.current !== null && newData.level > prevLevelRef.current) {
+                // 진화 감지 (CHILD -> ADULT) - 본인일 때만
+                const isEvolution = isMe && prevStageRef.current && prevStageRef.current !== newStage && newStage === 'ADULT';
+
+                if (isEvolution) {
+                    const code = newData.match_type || 'LAG';
+                    const childImg = avatarImages[`../assets/images/child/${code}.png`]?.default;
+                    const adultImg = avatarImages[`../assets/images/adult/${code}.png`]?.default;
+                    showEvolution(code, childImg, adultImg);
+                }
+                // 진화가 아닐 때만 레벨업 감지 (동시 발생 시 진화 연출만 보여줌)
+                else if (isMe && prevLevelRef.current !== null && newData.level > prevLevelRef.current) {
                     setShowLevelUp(true);
                     setTimeout(() => setShowLevelUp(false), 2000); // 2초로 단축
                 }
+
                 prevLevelRef.current = newData.level;
+                prevStageRef.current = newStage;
                 setAvatarData(newData);
             })
             .catch(e => console.error(e));
@@ -135,7 +157,12 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     }, [isMe, targetUserId, currentUser]);
 
     const avatarImageSrc = getAvatarImageSrc(avatarData);
-    const avatarName = avatarData ? getAnimalNameWithPrefix(avatarData.match_type, avatarData.growth_stage) : '알';
+
+    // 명칭 마스킹 (스포 방지)
+    const displayStage = (isMe && evolution.show && evolution.animStage !== 'result')
+        ? 'CHILD'
+        : (avatarData?.growth_stage || 'EGG');
+    const avatarName = avatarData ? getAnimalNameWithPrefix(avatarData.match_type, displayStage) : '알';
 
     const handleMyHomeClick = () => {
         navigate('/', { state: { showLoading: true } });
@@ -231,6 +258,25 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                         </div>
                     </div>
                 </div>
+
+                {/* DEBUG BUTTON: Only for Me */}
+                {isMe && (
+                    <div className="mb-4">
+                        <button
+                            onClick={async () => {
+                                try {
+                                    await apiClient.post(`/avatar/gain-exp?amount=100`);
+                                    window.dispatchEvent(new Event('avatarUpdated'));
+                                } catch (e) {
+                                    console.error("EXP gain failed", e);
+                                }
+                            }}
+                            className="w-full py-1.5 bg-red-50 hover:bg-red-100 text-red-400 border border-dashed border-red-200 rounded text-[10px] font-bold uppercase tracking-widest transition-all"
+                        >
+                            DEBUG: EXP +100
+                        </button>
+                    </div>
+                )}
 
 
                 {!isMe && (
