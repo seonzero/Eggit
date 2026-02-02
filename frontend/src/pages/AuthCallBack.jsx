@@ -57,7 +57,10 @@ export default function AuthCallback() {
 
             // API call immediately (animation runs in parallel)
             apiClient.post(`/auth/login/github`, null, {
-                params: { code }
+                params: { 
+                    code,
+                    redirect_uri: `${window.location.origin}/auth/callback`
+                }
             }).then((res) => {
                 console.log("로그인 성공:", res.data);
 

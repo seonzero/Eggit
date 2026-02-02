@@ -35,9 +35,9 @@ def get_application():
         "http://127.0.0.1:3000",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-        "http://localhost:5173",
         "http://localhost:4000",
         "http://127.0.0.1:4000",
+        "https://i14b107.p.ssafy.io",
     ]
 
     _app.add_middleware(
