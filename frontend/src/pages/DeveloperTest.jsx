@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import apiClient from '../utils/apiClient';
 import eggImage from '../assets/images/egg/egg.png';
 
@@ -30,9 +30,20 @@ const resultData = {
 
 const DeveloperTest = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const [step, setStep] = useState(0);
     const [scores, setScores] = useState({ V: 0, L: 0, B: 0, A: 0, S: 0, G: 0 });
     const [animState, setAnimState] = useState('result');
+    const [skipMatchType, setSkipMatchType] = useState(null);
+
+    // Initial load check for skip mode
+    useEffect(() => {
+        if (location.state?.mode === 'egg') {
+            setStep(questions.length + 1); // Pass questions
+            setAnimState('egg');
+            setSkipMatchType(location.state?.matchType);
+        }
+    }, [location.state]);
 
     const handleAnswer = (choice) => {
         const currentQ = questions[step - 1]; // 현재 질문 직접 참조
@@ -44,6 +55,7 @@ const DeveloperTest = () => {
     };
 
     const getResultCode = () => {
+        if (skipMatchType) return skipMatchType;
         const v_or_l = scores.V > scores.L ? 'V' : 'L';
         const b_or_a = scores.B > scores.A ? 'B' : 'A';
         const s_or_g = scores.S > scores.G ? 'S' : 'G';
@@ -54,28 +66,43 @@ const DeveloperTest = () => {
         setAnimState('egg');
     };
 
-    const handleEggClick = () => {
+    const handleEggClick = async () => {
         setAnimState('cracking');
-        setTimeout(() => {
-            const resultCode = getResultCode();
-            // apiClient 사용 (쿠키/헤더 자동 처리)
-            apiClient.post(`/avatar/`, { match_type: resultCode })
-                .then(() => {
-                    // 알이 깨진 후 캐릭터를 보여줌
-                    setAnimState('hatched');
-                    // 2초 후 자동으로 메인 페이지로 이동
-                    setTimeout(() => {
-                        navigate('/', { replace: true });
-                    }, 2000);
-                }).catch(err => {
-                    console.error("Avatar creation failed:", err);
-                    // 실패해도 hatched 상태로 이동
-                    setAnimState('hatched');
-                    setTimeout(() => {
-                        navigate('/', { replace: true });
-                    }, 2000);
+        const resultCode = getResultCode();
+
+        try {
+            // 1. 아바타가 없으면 생성 (있으면 400 에러나지만 무시)
+            if (!skipMatchType) {
+                await apiClient.post(`/avatar/`, { match_type: resultCode }).catch(err => {
+                    console.warn("Avatar already exists or failed to create:", err);
                 });
-        }, 1500);
+            }
+
+            // 2. 알을 깨기 위해 경험치 부여 (10 EXP면 1렙에서 2렙으로 CHILD 진화)
+            await apiClient.post(`/avatar/gain-exp?amount=10`);
+
+            // 3. 진화 성공 이벤트 전파 (메인 화면 등에서 즉시 반영되도록)
+            window.dispatchEvent(new Event('avatarUpdated'));
+
+            // 4. 성공 후 hatched 상태로 변경
+            setTimeout(() => {
+                setAnimState('hatched');
+                // 3초 후 메인으로 이동 (이미지 충분히 보여주기 위해)
+                setTimeout(() => {
+                    navigate('/', { replace: true });
+                }, 3000);
+            }, 1500);
+
+        } catch (err) {
+            console.error("Egg cracking process failed:", err);
+            // 에러나도 일단 hatched로 보여줌 (사용자 경험상)
+            setTimeout(() => {
+                setAnimState('hatched');
+                setTimeout(() => {
+                    navigate('/', { replace: true });
+                }, 3000);
+            }, 1500);
+        }
     };
 
     if (step === 0) {
@@ -170,37 +197,35 @@ const DeveloperTest = () => {
         );
     }
 
-    // 알이 깨진 후 캐릭터 표시
+    // 알이 깨진 후 캐릭터 표시 (레벨업 연출)
     if (animState === 'hatched') {
-        const childImageSrc = childImages[`../assets/images/child/${resultCode.toLowerCase()}.png`]?.default;
+        const childImageSrc = childImages[`../assets/images/child/${resultCode.toUpperCase()}.png`]?.default;
 
         return (
             <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
-                <div className="max-w-2xl w-full text-center space-y-8 animate-fade-in">
-                    <div className="relative">
+                <div className="max-w-2xl w-full text-center space-y-12 animate-fade-in">
+                    <div className="space-y-4">
+                        <h1 className="text-6xl font-black text-yellow-500 drop-shadow-lg" style={{ fontFamily: 'RoundedFixedsys' }}>
+                            WELCOME TO EGGIT!
+                        </h1>
+                        <p className="text-3xl font-black text-indigo-600" style={{ fontFamily: 'RoundedFixedsys' }}>
+                            당신만을 위한 아바타 탄생! ✨
+                        </p>
+                    </div>
+
+                    <div className="relative py-10">
+                        {/* Star burst effect background */}
+                        <div className="absolute inset-0 flex items-center justify-center -z-10">
+                            <div className="w-96 h-96 bg-yellow-200/50 rounded-full blur-3xl animate-pulse"></div>
+                        </div>
+
                         {childImageSrc && (
-                            <img src={childImageSrc} alt="character" className="w-64 h-64 mx-auto object-contain drop-shadow-2xl animate-bounce-slow" />
+                            <img src={childImageSrc} alt="character" className="w-80 h-80 mx-auto object-contain drop-shadow-2xl animate-bounce-slow" />
                         )}
                     </div>
 
-                    <div className="bg-white/80 backdrop-blur-sm rounded-3xl p-8 shadow-xl border-2 border-gray-100">
-                        <h2 className="text-4xl font-black text-gray-800 mb-4" style={{ fontFamily: 'RoundedFixedsys' }}>
-                            {result.title}
-                        </h2>
-                        <p className="text-lg text-gray-600 font-bold mb-6">
-                            {result.desc}
-                        </p>
-                        <div className="flex gap-2 justify-center flex-wrap">
-                            {result.tags.map((tag, i) => (
-                                <span key={i} className="px-4 py-2 bg-gradient-to-r from-indigo-100 to-purple-100 text-indigo-700 rounded-full font-bold text-sm border-2 border-indigo-200">
-                                    {tag}
-                                </span>
-                            ))}
-                        </div>
-                    </div>
-
-                    <p className="text-sm text-gray-500 font-bold animate-pulse">
-                        잠시 후 자동으로 이동합니다...
+                    <p className="text-xl text-gray-500 font-bold animate-pulse">
+                        잠시 후 당신의 아지트로 이동합니다...
                     </p>
                 </div>
             </div>

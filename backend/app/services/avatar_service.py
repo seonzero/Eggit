@@ -29,7 +29,7 @@ def get_growth_stage(level: int) -> GrowthStage:
     """
     레벨에 따른 성장 단계 반환
     1렙: EGG (알)
-    2렙~9렙: CHILD (유년기)
+    1렙~9렙: CHILD (유년기)
     10렙~29렙: ADULT (성년기)
     30렙~: MASTER (마스터)
     """
@@ -45,7 +45,6 @@ def get_growth_stage(level: int) -> GrowthStage:
 def add_experience(db: Session, avatar: Avatar, amount: int):
     """
     경험치를 추가하고, 레벨업 조건을 체크하여 처리하는 로직 (재귀 or 루프)
-    근거: 백엔드 회의.pdf Page 2 '물통 채우기 방식' 
     """
     avatar.exp += amount  # 일단 경험치 추가 
     
