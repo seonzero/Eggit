@@ -118,7 +118,7 @@ const MainPage = () => {
                     </div>
 
                     {/* Right Panel (25% ≈ 3/12) */}
-                    <div className="col-span-3 h-full overflow-hidden relative z-10">
+                    <div className="col-span-3 h-full overflow-hidden relative z-50">
                         <RightSidePanel isMe={isMe} targetUserId={targetUserId} />
                     </div>
 

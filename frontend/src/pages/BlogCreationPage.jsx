@@ -3,9 +3,11 @@ import BlogCreationSettings from '../components/blog/BlogCreationSettings';
 import BlogPreview from '../components/blog/BlogPreview';
 import FloatingBackButton from '../components/FloatingBackButton';
 import useRepoStore from '../store/useRepoStore';
+import useNotificationStore from '../store/useNotificationStore';
 
 export default function BlogCreationPage() {
     const { fetchRepos } = useRepoStore();
+    const { notify } = useNotificationStore();
 
     // 1. 기본 상태 관리
     const [repositoryName, setRepositoryName] = useState('');
@@ -58,7 +60,7 @@ export default function BlogCreationPage() {
     // 2. 배포 API 요청 로직
     const handleDeploy = async () => {
         if (!blogTitle.trim()) {
-            alert("블로그 제목을 입력해주세요.");
+            notify("블로그 제목을 입력해주세요.", "error");
             return;
         }
 
@@ -111,11 +113,11 @@ export default function BlogCreationPage() {
             }
 
             const data = await response.json();
-            alert(`🎉 배포가 성공적으로 시작되었습니다!\nTask ID: ${data.task_id}`);
+            notify(`🎉 배포가 성공적으로 시작되었습니다!\nTask ID: ${data.task_id}`, "success");
 
         } catch (error) {
             console.error("❌ Deployment Error:", error);
-            alert(`배포 요청 실패: ${error.message}`);
+            notify(`배포 요청 실패: ${error.message}`, "error");
         } finally {
             setIsLoading(false);
         }

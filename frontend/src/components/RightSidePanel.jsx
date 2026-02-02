@@ -2,21 +2,24 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 
-import { Bell, Settings, Flame, Target, Trophy, BookOpen, Calendar, Layers, TrendingUp, Award, X, LogOut, ArrowRight, UserX, Send, PenTool, BarChart2, Globe } from 'lucide-react';
+import { Bell, Settings, Flame, Target, Trophy, BookOpen, Calendar, Layers, TrendingUp, Award, X, LogOut, ArrowRight, UserX, Send, PenTool, BarChart2, Globe, ExternalLink, ArrowUpRight } from 'lucide-react';
 
 import { Panel } from './CommonUI';
 import ChatSidebar from './ChatSidebar';
 import BlogCalendar from './BlogCalendar';
 import useAuthStore from '../store/useAuthStore';
 import useMessageStore from '../store/useMessageStore';
+import useNotificationStore from '../store/useNotificationStore';
+import useGuestbookStore from '../store/useGuestbookStore';
 import apiClient from '../utils/apiClient';
 
 const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
+    const { notify, confirm } = useNotificationStore();
+    const { open: openGuestbook } = useGuestbookStore();
     const [quests, setQuests] = useState([]);
     const [analytics, setAnalytics] = useState({ totalCommits: 0, totalPosts: 0, weeklyVisitors: 0, techStack: ['React', 'Node.js'] });
     const [activeTab, setActiveTab] = useState(null); // 'alarm', 'settings', 'chat', null
-    const [toast, setToast] = useState({ show: false, message: '', icon: '' });
     const [blogUrl, setBlogUrl] = useState('');
     const { unreadCounts } = useMessageStore();
     const sidebarRef = useRef(null);
@@ -65,10 +68,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         }
     }, [activeTab]);
 
-    const showToast = (message, icon) => {
-        setToast({ show: true, message, icon });
-        setTimeout(() => setToast({ show: false, message: '', icon: '' }), 3000);
-    };
 
     const handleLogout = async () => {
         try {
@@ -86,26 +85,25 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     };
 
     const handleDeleteAccount = async () => {
-        if (!confirm('정말로 탈퇴하시겠습니까? 모든 데이터가 삭제되며 복구할 수 없습니다.')) return;
-
-        const token = localStorage.getItem('access_token');
-        try {
-            // apiClient 사용 (토큰 자동 주입 및 401 처리)
-            await apiClient.delete('/users/me');
-            showToast('회원 탈퇴가 완료되었습니다.', '👋');
-            setTimeout(() => {
-                useAuthStore.getState().logout();
-                navigate('/login');
-            }, 1500);
-        } catch (err) {
-            console.error('Account deletion failed:', err);
-            showToast('탈퇴 처리 중 오류가 발생했습니다.', '❌');
-        }
+        confirm('정말로 탈퇴하시겠습니까? \n 모든 데이터가 삭제되며 복구할 수 없습니다.', async () => {
+            try {
+                // apiClient 사용 (토큰 자동 주입 및 401 처리)
+                await apiClient.delete('/users/me');
+                notify('회원 탈퇴가 완료되었습니다.', 'success');
+                setTimeout(() => {
+                    useAuthStore.getState().logout();
+                    navigate('/login');
+                }, 1500);
+            } catch (err) {
+                console.error('Account deletion failed:', err);
+                notify('탈퇴 처리 중 오류가 발생했습니다.', 'error');
+            }
+        }, "탈퇴", "delete");
     };
 
     const handleSaveBlogUrl = () => {
         localStorage.setItem('representative_blog_url', blogUrl);
-        showToast('대표 블로그가 설정되었습니다!', '✅');
+        notify('대표 블로그가 설정되었습니다!', 'success');
     };
 
     /**
@@ -193,7 +191,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                     createExpParticles(null, res.data.exp_gained);
                 }
 
-                showToast(`보상 수령 완료! +${res.data.exp_gained} XP`, '✨');
+                notify(`보상 수령 완료! +${res.data.exp_gained} XP`, 'success');
 
                 // 1. 퀘스트 목록 로컬 상태 즉시 갱신
                 setQuests(prev => prev.map(q =>
@@ -205,7 +203,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
             }
         } catch (err) {
             console.error("보상 수령 실패:", err);
-            showToast('보상 수령에 실패했습니다.', '❌');
+            notify('보상 수령에 실패했습니다.', 'error');
         }
     };
 
@@ -263,54 +261,68 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     return (
         <div className="h-full flex flex-col space-y-3 pr-1 relative">
 
-            {/* 1. Dashboard Section */}
+            {/* 1. Dashboard Section - Restored Tiled Panel */}
             <Panel className="flex-shrink-0">
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-2 gap-2 text-gray-800 p-1">
 
-                    {/* 기술 스택 */}
-                    <div className="bg-black/5 rounded-xl p-3 flex flex-col justify-between border border-black/5 h-24">
-                        <div className="flex items-center gap-1.5 mb-1">
-                            <Layers size={14} className="text-indigo-600" />
-                            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tight">기술 스택</span>
+                    {/* 기술 스택 - Soft Indigo */}
+                    <div className="bg-indigo-100/50 rounded-2xl p-3 flex flex-col justify-between shadow-sm h-28 border-2 border-indigo-200 relative overflow-hidden group">
+                        <div className="flex items-center gap-2 mb-1">
+                            <Layers size={16} className="text-indigo-500" />
+                            <span className="text-[14px] font-black text-indigo-800 uppercase tracking-widest">기술 스택</span>
                         </div>
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1 relative z-10">
                             {(analytics.techStack || ['React', 'Spring']).map((stack, i) => (
-                                <span key={i} className="px-1.5 py-0.5 bg-white/80 border border-gray-200 rounded text-[10px] font-bold text-gray-700 shadow-sm">
+                                <span key={i} className="px-1.5 py-0.5 bg-white border border-indigo-200 text-indigo-700 rounded-md text-[10px] font-black">
                                     {stack}
                                 </span>
                             ))}
                         </div>
-                    </div>
-
-                    {/* 이번주 포스팅 */}
-                    <div className="bg-blue-600/10 rounded-xl p-3 flex flex-col justify-between border border-blue-600/10 h-24">
-                        <div className="flex items-center gap-1.5 mb-1">
-                            <PenTool size={14} className="text-blue-600" />
-                            <span className="text-[10px] font-bold text-blue-600 uppercase tracking-tight">이번주 포스팅</span>
-                        </div>
-                        <div className="flex items-baseline gap-1 mt-auto">
-                            <span className="text-3xl font-black text-blue-600">{analytics.totalPosts}</span>
-                            <span className="text-xs font-bold text-blue-400">건</span>
+                        <div className="absolute -right-3 -bottom-3 text-indigo-200/40 group-hover:scale-110 transition-transform">
+                            <Layers size={60} />
                         </div>
                     </div>
 
-                    {/* 방문자 수 */}
-                    <div className={`${isMe ? 'col-span-1' : 'col-span-2'} bg-black/5 rounded-xl p-3 flex flex-col justify-between border border-black/5 h-20`}>
-                        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tight">총 방문자</span>
-                        <div className="flex items-center justify-between">
-                            <span className="text-2xl font-black text-gray-800">{analytics.weeklyVisitors}</span>
-                            <BarChart2 size={18} className="text-gray-400" />
+                    {/* 이번주 포스팅 - Soft Emerald */}
+                    <div className="bg-emerald-100/50 rounded-2xl p-3 flex flex-col justify-between shadow-sm h-28 border-2 border-emerald-200 relative overflow-hidden group">
+                        <div className="flex items-center gap-2 mb-1">
+                            <PenTool size={16} className="text-emerald-500" />
+                            <span className="text-[14px] font-black text-emerald-800 uppercase tracking-widest">게시글 수</span>
+                        </div>
+                        <div className="flex items-baseline gap-0.5 mt-auto relative z-10">
+                            <span className="text-3xl font-black text-emerald-700 tracking-tighter pl-2">{analytics.totalPosts}</span>
+                        </div>
+                        <div className="absolute -right-3 -bottom-3 text-emerald-200/40 group-hover:rotate-12 transition-transform">
+                            <PenTool size={60} />
                         </div>
                     </div>
 
-                    {/* 방명록 버튼 - Only show if isMe */}
+                    {/* 방문자 수 - Soft Sky */}
+                    <div className={`${isMe ? 'col-span-1' : 'col-span-2'} bg-sky-100/50 rounded-2xl p-3 flex flex-col justify-between shadow-sm h-24 border-2 border-sky-200 relative overflow-hidden group`}>
+                        <div className="flex items-center gap-2 mb-1">
+                            <BarChart2 size={16} className="text-sky-500" />
+                            <span className="text-[14px] font-black text-sky-800 uppercase tracking-widest">방문자 수</span>
+                        </div>
+                        <div className="flex items-center justify-between relative z-10">
+                            <span className="text-2xl font-black text-sky-700 tracking-tighter pl-2">{analytics.weeklyVisitors}</span>
+
+                        </div>
+                        <div className="absolute -right-1 -bottom-1 text-sky-200/40 group-hover:translate-x-1 transition-transform">
+                            <TrendingUp size={50} />
+                        </div>
+                    </div>
+
+                    {/* 방명록 버튼 - Soft Violet Action */}
                     {isMe && (
                         <button
-                            onClick={() => navigate('/guestbook')}
-                            className="bg-indigo-600 hover:bg-indigo-700 rounded-xl p-3 flex flex-col justify-center items-center text-white transition-all shadow-md active:scale-95 h-20 group"
+                            onClick={openGuestbook}
+                            className="bg-violet-100/80 hover:bg-violet-200/80 rounded-2xl p-3 flex flex-col justify-center items-center text-violet-700 transition-all shadow-sm active:scale-95 h-24 group relative border-2 border-violet-300 overflow-hidden"
                         >
-                            <BookOpen size={20} className="mb-1 group-hover:scale-110 transition-transform" />
-                            <span className="text-xs font-bold">방명록</span>
+                            <div className="absolute top-2 left-2 p-1 bg-violet-200/50 rounded-lg group-hover:bg-violet-300/50 transition-colors">
+                                <ArrowUpRight size={12} className="text-violet-600" />
+                            </div>
+                            <BookOpen size={24} className="mb-1 group-hover:scale-110 transition-transform text-violet-600" />
+                            <span className="text-[14px] font-black uppercase tracking-widest">방명록</span>
                         </button>
                     )}
                 </div>
@@ -526,22 +538,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 </div>
             </div>
 
-            {toast.show && (
-                <div className="fixed top-6 right-6 z-[9999] animate-slide-down">
-                    <div className="bg-yellow-50 border-yellow-500 border-l-4 rounded-xl shadow-2xl p-4 pr-12 max-w-md min-w-[300px] relative">
-                        <div className="flex items-start gap-4">
-                            <div className="bg-yellow-100 p-2 rounded-lg flex-shrink-0">
-                                <span className="text-2xl">{toast.icon}</span>
-                            </div>
-                            <div className="flex-1 pt-1">
-                                <p className="text-sm font-bold text-gray-800 leading-relaxed">
-                                    {toast.message}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 };

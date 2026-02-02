@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import apiClient from '../utils/apiClient';
 import { Panel } from './CommonUI';
 import { ArrowRight, Trash2, X, Sun, Home } from 'lucide-react';
-import NotificationPopup from './NotificationPopup';
 import useUserStore from '../store/useUserStore';
+import useNotificationStore from '../store/useNotificationStore';
 import TitleLogo from '../assets/images/TitleLogo.png';
 import InsideBg from '../assets/images/inside.png';
 import OutsideBg from '../assets/images/outside.png';
@@ -19,17 +19,18 @@ const animalNames = {
 };
 
 const avatarQuotes = [
-    "오늘도 열심히 코딩해볼까? 💻",
-    "새로운 커밋이 필요해! 🐣",
-    "둥지가 포근해서 좋아~ ✨",
-    "블로그 글 쓰기 좋은 날씨네! 📝",
-    "에그머니나! 벌써 시간이?! ⏰",
-    "커밋 한 번에 행복 한 번! 😊"
+    "오늘도 열심히 코딩해볼까?",
+    "새로운 커밋이 필요해!",
+    "둥지가 포근해서 좋아~",
+    "블로그 글 쓰기 좋은 날씨네!",
+    "에그머니나! 벌써 시간이?!",
+    "커밋 한 번에 행복 한 번!"
 ];
 
 const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
+    const { notify, confirm } = useNotificationStore();
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [chatLogs, setChatLogs] = useState([]);
@@ -39,7 +40,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const chatPanelRef = useRef(null);
     const [currentQuote, setCurrentQuote] = useState("");
     const [needsTest, setNeedsTest] = useState(false);
-    const [notification, setNotification] = useState({ show: false, message: '', type: 'info' });
     const [guestbookText, setGuestbookText] = useState("");
     const [isOutside, setIsOutside] = useState(false);
 
@@ -146,25 +146,26 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
             await apiClient.post('/guestbook', payload);
 
-            showNotification("방명록을 남겼습니다! ✨", "success");
+            notify("방명록을 남겼습니다! ✨", "success");
             setGuestbookText("");
             loadGuestbookLogs();
         } catch (err) {
             console.error("방명록 작성 실패:", err);
-            showNotification(`작성 실패: ${err.response?.data?.detail || "오류 발생"}`, "error");
+            notify(`작성 실패: ${err.response?.data?.detail || "오류 발생"}`, "error");
         }
     };
 
     const handleDeleteGuestbook = async (dbId) => {
-        if (!window.confirm("방명록을 삭제하시겠습니까?")) return;
-        try {
-            await apiClient.delete(`/guestbook/${dbId}`);
-            showNotification("방명록이 삭제되었습니다.", "info");
-            loadGuestbookLogs();
-        } catch (err) {
-            console.error("방명록 삭제 실패:", err);
-            showNotification("삭제 실패했습니다.", "error");
-        }
+        confirm("방명록을 삭제하시겠습니까?", async () => {
+            try {
+                await apiClient.delete(`/guestbook/${dbId}`);
+                notify("방명록이 삭제되었습니다.", "success");
+                loadGuestbookLogs();
+            } catch (err) {
+                console.error("방명록 삭제 실패:", err);
+                notify("삭제 실패했습니다.", "error");
+            }
+        }, "삭제", "delete");
     };
 
     const getAvatarSrc = (data) => {
@@ -183,9 +184,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
     const avatarSrc = getAvatarSrc(avatarData);
 
-    const showNotification = (message, type = 'info') => {
-        setNotification({ show: true, message, type });
-    };
 
     // Chat resize handlers
     const handleMouseDown = (e) => {
@@ -236,12 +234,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
     return (
         <Panel className="h-full">
-            <NotificationPopup
-                show={notification.show}
-                message={notification.message}
-                type={notification.type}
-                onClose={() => setNotification({ show: false, message: '', type: 'info' })}
-            />
             <div className="flex flex-col h-full relative">
                 {/* Nest Area */}
                 <div className="h-full relative overflow-hidden">
@@ -255,20 +247,23 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
                     <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
 
-                    {/* Logo at top-left */}
-                    <div className="absolute top-4 left-4 z-10 pointer-events-none">
-                        <img src={TitleLogo} alt="Eggit Logo" className="w-40 h-auto drop-shadow-md opacity-80" />
-
+                    {/* Center Logo at top */}
+                    <div className="absolute top-6 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex justify-center w-full">
+                        <img src={TitleLogo} alt="Eggit Logo" className="w-48 h-auto opacity-90" />
                     </div>
 
                     {/* Toggle Button */}
-                    <div className="absolute top-4 right-4 z-20">
+                    <div className="absolute top-4 right-4 z-10">
                         <button
                             onClick={() => setIsOutside(!isOutside)}
-                            className="w-12 h-12 bg-white/20 backdrop-blur-md border border-white/40 rounded-xl flex items-center justify-center cursor-pointer hover:bg-white/40 active:scale-95 transition-all text-white"
+                            className="w-14 h-14 bg-white/50 backdrop-blur-xl border-2 border-white rounded-2xl flex items-center justify-center cursor-pointer hover:bg-white/60 hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.15)] group"
                             title={isOutside ? "집 안으로" : "밖으로"}
                         >
-                            {isOutside ? <Home size={24} /> : <Sun size={24} />}
+                            {isOutside ? (
+                                <Home size={28} className="text-indigo-600 transition-colors group-hover:text-indigo-700" />
+                            ) : (
+                                <Sun size={28} className="text-amber-500 transition-colors group-hover:text-amber-600" />
+                            )}
                         </button>
                     </div>
                 </div>
@@ -282,7 +277,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                                 className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50 cursor-pointer hover:scale-105 transition-transform active:scale-95"
                             >
                                 <div className="speech-bubble-tiled p-2 text-center animate-fade-in">
-                                    <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'RoundedFixedsys' }}>
+                                    <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'Umdot' }}>
                                         알을 깨러 가볼까요? 🥚✨
                                     </p>
                                 </div>
@@ -292,7 +287,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                         {currentQuote && !needsTest && isMe && (
                             <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
                                 <div className="speech-bubble-tiled p-2 text-center animate-fade-in">
-                                    <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'RoundedFixedsys' }}>
+                                    <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'Umdot' }}>
                                         {currentQuote}
                                     </p>
                                 </div>
