@@ -16,6 +16,7 @@ class QuestDto(BaseModel):
     exp: int
     status: str  # Enum 대신 str로 변환하여 반환 (직렬화 오류 방지)
     type: str    # DAILY or WEEKLY
+    weekly_checkin_count: int = 0  # 주간 출석 횟수 (주간 퀘스트만 사용)
 
 @router.get("/", response_model=List[QuestDto])
 def read_quests_list(
@@ -86,7 +87,8 @@ def read_quests_list(
             text=q.title,
             exp=q.exp_reward,
             status=status_val, # 문자열로 전달
-            type=freq_val      # 문자열로 전달
+            type=freq_val,     # 문자열로 전달
+            weekly_checkin_count=uq.weekly_checkin_count if uq and hasattr(uq, 'weekly_checkin_count') else 0
         ))
         
     return result
