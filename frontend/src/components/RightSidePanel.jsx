@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-    Bell, Settings, Layers, PenTool, BarChart2, BookOpen, 
-    X, LogOut, ArrowRight, UserX, Send, Globe 
-} from 'lucide-react'; 
+import {
+    Bell, Settings, Layers, PenTool, BarChart2, BookOpen,
+    X, LogOut, ArrowRight, UserX, Send, Globe
+} from 'lucide-react';
 
 import { Panel } from './CommonUI';
 import ChatSidebar from './ChatSidebar';
@@ -14,24 +14,27 @@ import apiClient from '../utils/apiClient';
 const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const sidebarRef = useRef(null);
-    
+
     // [State] 데이터 상태 관리
     const [quests, setQuests] = useState([]);
-    const [analytics, setAnalytics] = useState({ 
+    const [analytics, setAnalytics] = useState({
         totalCommits: 0, totalPrs: 0, totalStars: 0,
         todayVisitors: 0, totalVisitors: 0, weeklyVisitors: 0,
-        techStack: [] 
-    }); 
-    
-    const [activeTab, setActiveTab] = useState(null); 
+        techStack: []
+    });
+
+    const [activeTab, setActiveTab] = useState(null);
     const [toast, setToast] = useState({ show: false, message: '', icon: '' });
     const [blogUrl, setBlogUrl] = useState('');
-    
+
     // [State] 중복 클릭 방지용 상태 (처리 중인 퀘스트 ID 목록)
     const [claimingIds, setClaimingIds] = useState(new Set());
+    // [State] 새로 채워진 주간 출석 인덱스 (반짝임 효과용)
+    const [newlyFilledIdx, setNewlyFilledIdx] = useState(-1);
+    const [lastWeeklyCount, setLastWeeklyCount] = useState(-1);
 
     const logout = useAuthStore((state) => state.logout);
-    const { totalUnread = 0 } = useMessageStore(); 
+    const { totalUnread = 0 } = useMessageStore();
 
     // [API] 데이터 로드
     const loadData = async () => {
@@ -46,6 +49,19 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
 
             if (Array.isArray(questsRes.data)) {
                 setQuests(questsRes.data);
+
+                // 주간 출석 카운트 변화 감지
+                const weeklyQuest = questsRes.data.find(q => q.type === 'WEEKLY' && q.text?.includes('5 days'));
+                if (weeklyQuest) {
+                    const currentCount = weeklyQuest.weekly_checkin_count || 0;
+                    // 처음 로딩(lastWeeklyCount === -1)이 아니고, 카운트가 증가했을 때
+                    if (lastWeeklyCount !== -1 && currentCount > lastWeeklyCount) {
+                        setNewlyFilledIdx(currentCount - 1);
+                        // 2초 후 반짝임 상태 초기화
+                        setTimeout(() => setNewlyFilledIdx(-1), 2000);
+                    }
+                    setLastWeeklyCount(currentCount);
+                }
             }
 
             const data = dashboardRes.data || {};
@@ -56,7 +72,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 todayVisitors: data.today_visitors || 0,
                 totalVisitors: data.total_visitors || 0,
                 weeklyVisitors: data.weekly_visitors || 0,
-                techStack: data.tech_stack || [] 
+                techStack: data.tech_stack || []
             });
 
             const savedBlog = localStorage.getItem('representative_blog_url');
@@ -76,7 +92,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         };
 
         window.addEventListener('questUpdated', handleQuestUpdate);
-        window.addEventListener('avatarUpdated', loadData); 
+        window.addEventListener('avatarUpdated', loadData);
 
         return () => {
             window.removeEventListener('questUpdated', handleQuestUpdate);
@@ -206,7 +222,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
             event.stopPropagation();
             event.persist();
         }
-        
+
         const buttonEl = event?.currentTarget;
 
         // 처리 중 상태 등록 (UI 즉시 반영)
@@ -214,15 +230,15 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
 
         try {
             const res = await apiClient.post(`/quests/claim/${questId}`);
-            
+
             if (res.data.success) {
                 createExpParticles(buttonEl, res.data.exp_gained);
                 showToast(`보상 수령 완료! +${res.data.exp_gained} XP`, '✨');
 
                 // [CRITICAL FIX] 상태 즉시 업데이트 (API 응답 기다리지 않고 UI 반영)
-                setQuests(prevQuests => 
-                    prevQuests.map(q => 
-                        q.id === questId ? { ...q, status: 'CLAIMED' } : q 
+                setQuests(prevQuests =>
+                    prevQuests.map(q =>
+                        q.id === questId ? { ...q, status: 'CLAIMED' } : q
                     )
                 );
 
@@ -232,9 +248,9 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 // 백엔드에서 success: false 응답 시 (이미 수령 등)
                 // 만약 "이미 수령" 메시지라면 UI도 CLAIMED로 맞춰줌
                 if (res.data.message.includes("이미")) {
-                     setQuests(prevQuests => 
-                        prevQuests.map(q => 
-                            q.id === questId ? { ...q, status: 'CLAIMED' } : q 
+                    setQuests(prevQuests =>
+                        prevQuests.map(q =>
+                            q.id === questId ? { ...q, status: 'CLAIMED' } : q
                         )
                     );
                 }
@@ -281,19 +297,19 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const renderQuestItem = (q, isDaily) => {
         const isCompleted = q.status === STATUS.COMPLETED;
         const isClaimed = q.status === STATUS.CLAIMED;
-        const isProcessing = claimingIds.has(q.id); 
+        const isProcessing = claimingIds.has(q.id);
 
         // 스타일 분기
-        const baseClass = isDaily 
-            ? 'group p-2.5 rounded-xl border transition-all duration-300 relative overflow-hidden' 
+        const baseClass = isDaily
+            ? 'group p-2.5 rounded-xl border transition-all duration-300 relative overflow-hidden'
             : 'p-2.5 rounded-xl border-2 border-dashed transition-all duration-300';
-            
+
         let stateClass = 'bg-white border-gray-200';
-        
+
         // [UI State Logic]
         if (isClaimed) {
             // 이미 수령함 -> 회색, 클릭 불가
-            stateClass = isDaily 
+            stateClass = isDaily
                 ? 'bg-gray-50 border-gray-100 opacity-60 scale-[0.98]'
                 : 'bg-indigo-50 border-indigo-100 opacity-60 scale-[0.98]';
         } else if (isCompleted && isMe) {
@@ -302,7 +318,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 ? 'bg-blue-50/50 border-blue-400 cursor-pointer shadow-[0_0_15px_rgba(59,130,246,0.2)] hover:scale-[1.02] active:scale-95'
                 : 'bg-indigo-50 border-indigo-400 cursor-pointer shadow-[0_0_15px_rgba(79,70,229,0.2)] hover:scale-[1.02] active:scale-95';
         } else if (!isDaily) {
-             stateClass = 'bg-indigo-50/30 border-indigo-200';
+            stateClass = 'bg-indigo-50/30 border-indigo-200';
         }
 
         const themeColor = isDaily ? 'blue' : 'indigo';
@@ -337,18 +353,44 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                             <div className={`w-2 h-2 rounded-full bg-${isDaily ? 'gray' : 'indigo'}-200 mt-1`}></div>
                         )}
                     </div>
-                    
+
                     <div className="flex-1 min-w-0">
-                        <p className={`font-bold text-sm leading-tight break-words ${isClaimed ? `${doneColor} line-through` : textColor}`}>
-                            {q.text || q.title || "제목 없음"}
-                        </p>
+                        <div className="flex items-center gap-2 mb-1">
+                            <p className={`font-bold text-sm leading-tight break-words ${isClaimed ? `${doneColor} line-through` : textColor}`}>
+                                {q.text || q.title || "제목 없음"}
+                            </p>
+                            {/* 주간 출석 퀘스트일 때만 5개 동그라미 표시 */}
+                            {!isDaily && q.text && q.text.includes('5 days') && (
+                                <div className="flex gap-1 ml-0.5">
+                                    {[...Array(5)].map((_, i) => {
+                                        const checkinCount = q.weekly_checkin_count || 0;
+                                        const isFilled = i < checkinCount;
+                                        return (
+                                            <div key={i} className="relative">
+                                                {/* 배경 동그라미 */}
+                                                <div
+                                                    className={`w-2 h-2 rounded-full transition-all duration-700 ${isFilled
+                                                            ? `bg-indigo-500 scale-110 ${newlyFilledIdx === i ? 'shadow-[0_0_8px_rgba(99,102,241,1)]' : ''}`
+                                                            : 'bg-indigo-100 scale-100'
+                                                        }`}
+                                                ></div>
+                                                {/* 반짝임 효과 (지금 막 채워진 칸만 2초 동안 반짝임) */}
+                                                {isFilled && newlyFilledIdx === i && (
+                                                    <div className="absolute inset-0 rounded-full animate-ping bg-indigo-400 opacity-60"></div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
                         {isCompleted && isMe && !isClaimed && (
                             <p className={`text-[10px] font-black text-${themeColor}-500 mt-0.5 animate-bounce`}>
                                 {isProcessing ? '보상 수령 중...' : '클릭하여 보상 받기! ✨'}
                             </p>
                         )}
                     </div>
-                    
+
                     <div className="flex flex-col items-end flex-shrink-0">
                         <span className={`text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap transition-colors 
                             ${isClaimed ? 'bg-gray-100 text-gray-400' : 'bg-yellow-50 text-yellow-600'}`}>

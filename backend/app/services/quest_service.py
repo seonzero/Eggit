@@ -5,53 +5,90 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict, Any
 
 # ------------------------------------------------------------------
-# [Helper] 주간 계산
+# [Helper] 주간 계산 (한국 시간 기준)
 # ------------------------------------------------------------------
-def get_monday_of_week(dt: datetime) -> datetime:
-    """주어진 날짜가 포함된 주의 월요일 00:00:00 (UTC) 반환"""
-    monday = dt - timedelta(days=dt.weekday())
-    return monday.replace(hour=0, minute=0, second=0, microsecond=0)
+def get_monday_of_week_kst(dt: datetime) -> datetime:
+    """주어진 날짜가 포함된 주의 월요일 00:00:00 (KST) 반환 (UTC로 변환)"""
+    # UTC 시간을 KST로 변환
+    kst = timezone(timedelta(hours=9))
+    dt_kst = dt.astimezone(kst)
+    
+    # KST 기준 월요일 계산
+    monday_kst = dt_kst - timedelta(days=dt_kst.weekday())
+    monday_kst = monday_kst.replace(hour=0, minute=0, second=0, microsecond=0)
+    
+    # UTC로 다시 변환하여 반환
+    return monday_kst.astimezone(timezone.utc)
 
 # ------------------------------------------------------------------
-# [Core] 위클리 스트릭 확인 (연속 3일 출석)
+# [Core] 주간 출석 체크 (월-일 중 5일 출석)
 # ------------------------------------------------------------------
-def check_weekly_streak_achievements(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
-    streak_quest = db.query(Quest).filter(
-        Quest.title == QuestTitle.THREE_DAY_STREAK,
+def check_weekly_attendance(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
+    """주간 출석 체크 (월-일 중 5일 출석)"""
+    attendance_quest = db.query(Quest).filter(
+        Quest.title == QuestTitle.WEEKLY_ATTENDANCE,
         Quest.is_active == True
     ).first()
     
-    if not streak_quest:
+    if not attendance_quest:
         return None
 
     now = datetime.now(timezone.utc)
-    today = now.date()
-    monday = get_monday_of_week(now)
+    monday = get_monday_of_week_kst(now)
     
+    # 이번 주 일일 출석 횟수 계산 (데일리 퀘스트 ID 기반)
     daily_quest = db.query(Quest).filter(Quest.title == QuestTitle.DAILY_CHECKIN).first()
     if not daily_quest:
         return None
         
-    # 완료했거나(COMPLETED) 이미 받았거나(CLAIMED) 모두 출석으로 인정
+    # 보상을 받은(CLAIMED) 일일 출석만 주간 출석으로 인정
     checkins = db.query(UserQuest).filter(
         UserQuest.user_id == user_id,
         UserQuest.quest_id == daily_quest.id,
-        UserQuest.status.in_([QuestStatus.COMPLETED, QuestStatus.CLAIMED]),
+        UserQuest.status == QuestStatus.CLAIMED,
         UserQuest.completed_at >= monday
     ).all()
     
-    checkin_dates = {c.completed_at.date() for c in checkins if c.completed_at}
+    checkin_count = len({c.completed_at.date() for c in checkins if c.completed_at})
     
-    # 연속 3일(오늘, 어제, 그저께) 달성 여부 확인
-    is_streak_achieved = all((today - timedelta(days=i)) in checkin_dates for i in range(3))
+    # 주간 출석 퀘스트 업데이트 또는 생성
+    user_quest = db.query(UserQuest).filter(
+        UserQuest.user_id == user_id,
+        UserQuest.quest_id == attendance_quest.id
+    ).first()
     
-    # 월요일 리셋 규칙 적용
-    if is_streak_achieved and (today - timedelta(days=2)) < monday.date():
-        is_streak_achieved = False
-
-    if is_streak_achieved:
-        return complete_quest_by_title(db, user_id, QuestTitle.THREE_DAY_STREAK)
-            
+    if user_quest:
+        # 이번 주에 이미 보상을 받았는지 확인
+        if user_quest.status == QuestStatus.CLAIMED and user_quest.completed_at and user_quest.completed_at >= monday:
+            return None
+        
+        # 주간 리셋 및 갱신 로직
+        is_new_week = user_quest.completed_at and user_quest.completed_at < monday
+        user_quest.weekly_checkin_count = checkin_count
+        
+        if is_new_week or (checkin_count >= 5 and user_quest.status != QuestStatus.COMPLETED):
+            user_quest.status = QuestStatus.COMPLETED if checkin_count >= 5 else QuestStatus.IN_PROGRESS
+            if checkin_count >= 5:
+                user_quest.completed_at = now
+    else:
+        # 신규 생성
+        user_quest = UserQuest(
+            user_id=user_id,
+            quest_id=attendance_quest.id,
+            status=QuestStatus.COMPLETED if checkin_count >= 5 else QuestStatus.IN_PROGRESS,
+            weekly_checkin_count=checkin_count,
+            completed_at=now if checkin_count >= 5 else None
+        )
+        db.add(user_quest)
+    
+    db.commit()
+    
+    if checkin_count >= 5:
+        return {
+            "quest_title": attendance_quest.title,
+            "status": QuestStatus.COMPLETED,
+            "checkin_count": checkin_count
+        }
     return None
 
 # ------------------------------------------------------------------
@@ -116,17 +153,13 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
     
     db.commit()
     
-    # 4. 연쇄 퀘스트 확인
-    streak_reward = check_weekly_streak_achievements(db, user_id)
+    # 주간 퀘스트는 보상 수령 시에만 업데이트되므로 여기서는 체크하지 않음
     
     message = "출석 퀘스트 달성! '보상 받기' 버튼을 눌러 경험치를 수령하세요."
-    if streak_reward and not streak_reward.get("already_completed"):
-        message += f" | {streak_reward['quest_title']}도 달성되었습니다!"
  
     return {
         "already_completed": False,
         "exp_gained": 0,
-        "streak_reward": streak_reward,
         "current_level": avatar.level,
         "current_exp": avatar.exp,
         "message": message
@@ -245,6 +278,11 @@ def claim_quest_reward(db: Session, user_id: int, quest_id: int) -> Dict[str, An
         
         user_quest.status = QuestStatus.CLAIMED
         db.commit()
+
+        # 만약 데일리 출석체크 보상을 받았다면, 주간 출석 퀘스트 즉시 업데이트
+        if quest.title == QuestTitle.DAILY_CHECKIN:
+            check_weekly_attendance(db, user_id)
+            
         db.refresh(avatar)
 
         return {
@@ -274,7 +312,7 @@ def check_guestbook_quest_achievements(db: Session, user_id: int) -> Optional[Di
         return None
 
     now = datetime.now(timezone.utc)
-    monday = get_monday_of_week(now)
+    monday = get_monday_of_week_kst(now)
 
     already_done = db.query(UserQuest).filter(
         UserQuest.user_id == user_id,

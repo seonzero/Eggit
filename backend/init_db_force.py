@@ -17,36 +17,36 @@ def init_default_quests():
             {
                 "title": QuestTitle.DAILY_CHECKIN,
                 "description": "매일 로그인하면 경험치를 획득합니다.",
-                "exp_reward": 10,
+                "exp_reward": 20,
                 "frequency": QuestFrequency.DAILY
             },
             {
                 "title": QuestTitle.DAILY_QUIZ,  # [New] 데일리 퀴즈
                 "description": "AI가 출제한 오늘의 퀴즈를 맞추고 지식을 넓히세요.",
-                "exp_reward": 20,                
+                "exp_reward": 30,                
                 "frequency": QuestFrequency.DAILY 
             },
             {
                 "title": QuestTitle.TECH_BLOG_CUSTOM,
                 "description": "Tech Blog 또는 Custom 템플릿으로 새 글을 작성하세요.",
-                "exp_reward": 30,
+                "exp_reward": 40,
                 "frequency": QuestFrequency.DAILY
             },
             {
                 "title": QuestTitle.PROJECT_DOC,
                 "description": "Project Doc 템플릿으로 새 문서를 작성하세요.",
-                "exp_reward": 30,
+                "exp_reward": 40,
                 "frequency": QuestFrequency.DAILY
             },
             {
                 "title": QuestTitle.VISIT_FRIEND_HOME,
                 "description": "친구의 홈피를 방문하여 소통해보세요.",
-                "exp_reward": 10,
+                "exp_reward": 20,
                 "frequency": QuestFrequency.DAILY
             },
             {
-                "title": QuestTitle.THREE_DAY_STREAK,
-                "description": "3일 연속으로 출석체크를 완료하세요.",
+                "title": QuestTitle.WEEKLY_ATTENDANCE,
+                "description": "이번 주에 5일 이상 출석하세요.",
                 "exp_reward": 100,
                 "frequency": QuestFrequency.WEEKLY
             },
