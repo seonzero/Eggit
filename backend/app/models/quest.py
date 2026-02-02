@@ -13,10 +13,11 @@ class QuestFrequency(str, enum.Enum):
 # 퀘스트 제목 상수화 (유지보수성 향상)
 class QuestTitle(str, enum.Enum):
     DAILY_CHECKIN = "Daily Check-in"
+    DAILY_QUIZ = "Daily Quiz Challenge"
     TECH_BLOG_CUSTOM = "Write Tech Blog or Custom"
     PROJECT_DOC = "Write Project Doc"
     VISIT_FRIEND_HOME = "Visit Friends' Homepage"
-    THREE_DAY_STREAK = "3-day streak"
+    WEEKLY_ATTENDANCE = "Weekly Check-in (5 days)"
     GUESTBOOK_THREE_TIMES = "Write 3 Guestbooks"
 
 # 퀘스트 완료 상태
@@ -52,6 +53,9 @@ class UserQuest(Base):
     
     # 완료 시각 (Daily Quest의 경우 날짜 비교에 사용)
     completed_at = Column(DateTime, nullable=True)
+    
+    # 주간 출석 횟수 (해당 주에 출석한 일수 - Weekly Check-in 전용)
+    weekly_checkin_count = Column(Integer, default=0)
     
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())

@@ -2,6 +2,7 @@ import logging
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 from app.core.config import settings
+from langchain_core.output_parsers import StrOutputParser
 from app.schemas.ai_docs import DocStructureResponse
 
 logger = logging.getLogger(__name__)
@@ -86,3 +87,28 @@ class AiDocsBlogGenerator:
                 "root_structure": [],
                 "architecture_summary": "Analysis failed due to an internal error."
             }
+        
+    # =================================================================
+    # [Method 2] Docs 내용 생성 (New) - Docs Copilot용
+    # =================================================================
+    async def generate_content(self, system_prompt: str, user_input: str) -> str:
+        """
+        System Prompt + User Input -> Markdown Content
+        """
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", "{system_prompt}"),
+            ("human", "{user_input}"),
+        ])
+
+        # StrOutputParser를 사용하여 순수 문자열(Markdown)만 반환받음
+        chain = prompt | self.llm | StrOutputParser()
+
+        try:
+            result = await chain.ainvoke({
+                "system_prompt": system_prompt,
+                "user_input": user_input
+            })
+            return result
+        except Exception as e:
+            logger.error(f"❌ AI Content Generation Failed: {e}")
+            return f"Error generating content: {str(e)}"

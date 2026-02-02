@@ -16,6 +16,8 @@ import {
     Image,
     Eye,
     FileCode,
+    UploadCloud,
+    Save
 } from "lucide-react";
 
 export default function MarkdownEditor({
@@ -24,12 +26,15 @@ export default function MarkdownEditor({
     postTitle,
     setPostTitle,
     markdownContent,
-    setMarkdownContent
+    setMarkdownContent,
+    onUpload,
+    isUploadLoading,
+    onAddImage // 부모로부터 전달받은 이미지 추가 핸들러
 }) {
     const [viewMode, setViewMode] = useState('code');
     const textareaRef = useRef(null);
 
-    // 마크다운 문법 삽입 헬퍼 함수
+    // --- 1. 마크다운 문법 삽입 헬퍼 함수 ---
     const insertMarkdown = (before, after = '', placeholder = '') => {
         const textarea = textareaRef.current;
         if (!textarea) return;
@@ -53,7 +58,6 @@ export default function MarkdownEditor({
         }, 0);
     };
 
-    // 줄 단위 마크다운 삽입
     const insertLineMarkdown = (prefix) => {
         const textarea = textareaRef.current;
         if (!textarea) return;
@@ -76,64 +80,62 @@ export default function MarkdownEditor({
         }, 0);
     };
 
-    // 키보드 단축키 핸들러
+    // --- [Updated] Drag & Drop 핸들러 ---
+    const handleDrop = (e) => {
+        e.preventDefault();
+        const files = e.dataTransfer.files;
+
+        if (files && files.length > 0) {
+            const file = files[0];
+            
+            // 이미지 파일인지 확인
+            if (!file.type.startsWith('image/')) return;
+
+            // 1. 부모 컴포넌트 함수 호출 -> Blob URL 획득 (서버 통신 X)
+            const blobUrl = onAddImage(file);
+
+            // 2. 마크다운 에디터에 이미지 문법 삽입 (수정됨)
+            // [Fix] 이미지 앞뒤로 줄바꿈(\n)을 2개씩 넣어서 확실하게 블록으로 분리합니다.
+            insertMarkdown(`\n\n![${file.name}](${blobUrl})\n\n`, '', '');
+        }
+    };
+
+    // --- 2. 키보드 단축키 핸들러 ---
     useEffect(() => {
         const textarea = textareaRef.current;
         if (!textarea) return;
 
         const handleKeyDown = (e) => {
-            // Code 모드일 때만 단축키 작동
-            if (viewMode !== 'code') return;
-
-            // Ctrl/Cmd 키 조합
             if (e.ctrlKey || e.metaKey) {
                 const key = e.key.toLowerCase();
 
-                // 기본 동작 유지: Ctrl+Z(undo), Ctrl+Y(redo), Ctrl+A(전체선택), Ctrl+C/V/X(복사/붙여넣기/잘라내기)
-                if (['z', 'y', 'a', 'c', 'v', 'x'].includes(key)) {
+                if (key === 's') {
+                    e.preventDefault();
+                    if (onUpload && !isUploadLoading) {
+                        onUpload();
+                    }
                     return;
                 }
 
+                if (viewMode !== 'code') return;
+                if (['z', 'y', 'a', 'c', 'v', 'x'].includes(key)) return;
+
                 switch (key) {
-                    case 'b':
-                        e.preventDefault();
-                        insertMarkdown('**', '**', 'bold text');
-                        break;
-                    case 'i':
-                        e.preventDefault();
-                        insertMarkdown('*', '*', 'italic text');
-                        break;
-                    case 'k':
-                        e.preventDefault();
-                        insertMarkdown('[', '](url)', 'link text');
-                        break;
-                    case 'e':
-                        e.preventDefault();
-                        insertMarkdown('`', '`', 'code');
-                        break;
-                    case '1':
-                        e.preventDefault();
-                        insertLineMarkdown('# ');
-                        break;
-                    case '2':
-                        e.preventDefault();
-                        insertLineMarkdown('## ');
-                        break;
-                    case 'l':
-                        e.preventDefault();
-                        insertLineMarkdown('- ');
-                        break;
-                    case 'o':
-                        e.preventDefault();
-                        insertLineMarkdown('1. ');
-                        break;
+                    case 'b': e.preventDefault(); insertMarkdown('**', '**', 'bold text'); break;
+                    case 'i': e.preventDefault(); insertMarkdown('*', '*', 'italic text'); break;
+                    case 'k': e.preventDefault(); insertMarkdown('[', '](url)', 'link text'); break;
+                    case 'e': e.preventDefault(); insertMarkdown('`', '`', 'code'); break;
+                    case '1': e.preventDefault(); insertLineMarkdown('# '); break;
+                    case '2': e.preventDefault(); insertLineMarkdown('## '); break;
+                    case 'l': e.preventDefault(); insertLineMarkdown('- '); break;
+                    case 'o': e.preventDefault(); insertLineMarkdown('1. '); break;
                 }
             }
         };
 
         textarea.addEventListener('keydown', handleKeyDown);
         return () => textarea.removeEventListener('keydown', handleKeyDown);
-    }, [viewMode, markdownContent]);
+    }, [viewMode, markdownContent, onUpload, isUploadLoading]);
 
     const toolbarButtons = [
         { Icon: Heading1, title: "Heading 1 (Ctrl+1)", action: () => insertLineMarkdown('# ') },
@@ -145,7 +147,7 @@ export default function MarkdownEditor({
         { Icon: List, title: "Bullet List (Ctrl+L)", action: () => insertLineMarkdown('- ') },
         { Icon: ListOrdered, title: "Numbered List (Ctrl+O)", action: () => insertLineMarkdown('1. ') },
         { Icon: LinkIcon, title: "Link (Ctrl+K)", action: () => insertMarkdown('[', '](url)', 'link text') },
-        { Icon: Image, title: "Image", action: () => insertMarkdown('![alt text](', ')', 'image.jpg') },
+        { Icon: Image, title: "Image", action: () => insertMarkdown('\n\n![alt text](', ')\n\n', 'image.jpg') }, // 툴바 버튼도 줄바꿈 추가
     ];
 
     return (
@@ -155,29 +157,50 @@ export default function MarkdownEditor({
 
                 {/* Header */}
                 <div className="px-4 py-3 border-b border-gray-200 bg-gray-50 flex items-center justify-between">
-                    <h3 className="font-bold text-lg text-gray-800">Markdown Editor</h3>
+                    <h3 className="font-bold text-lg text-gray-800 flex items-center gap-2">
+                        Markdown Editor
+                        {isUploadLoading && <span className="text-xs font-normal text-blue-500 animate-pulse">Saving...</span>}
+                    </h3>
 
-                    <div className="flex gap-1 bg-gray-200 rounded-lg p-1">
+                    <div className="flex items-center gap-3">
                         <button
-                            onClick={() => setViewMode('code')}
-                            className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'code'
-                                ? 'bg-white text-blue-600 shadow-sm'
-                                : 'text-gray-600 hover:text-gray-800'
-                                }`}
+                            onClick={onUpload}
+                            disabled={isUploadLoading}
+                            className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-bold transition-all ${
+                                isUploadLoading 
+                                ? 'bg-gray-200 text-gray-400 cursor-not-allowed' 
+                                : 'bg-teal-500 text-white hover:bg-teal-600 shadow-sm'
+                            }`}
+                            title="Save / Upload (Ctrl+S)"
                         >
-                            <FileCode size={16} />
-                            Code
+                            <Save size={16} />
+                            Save
                         </button>
-                        <button
-                            onClick={() => setViewMode('preview')}
-                            className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'preview'
-                                ? 'bg-white text-blue-600 shadow-sm'
-                                : 'text-gray-600 hover:text-gray-800'
-                                }`}
-                        >
-                            <Eye size={16} />
-                            Preview
-                        </button>
+
+                        <div className="w-px h-5 bg-gray-300 mx-1" />
+
+                        <div className="flex gap-1 bg-gray-200 rounded-lg p-1">
+                            <button
+                                onClick={() => setViewMode('code')}
+                                className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'code'
+                                    ? 'bg-white text-blue-600 shadow-sm'
+                                    : 'text-gray-600 hover:text-gray-800'
+                                    }`}
+                            >
+                                <FileCode size={16} />
+                                Code
+                            </button>
+                            <button
+                                onClick={() => setViewMode('preview')}
+                                className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'preview'
+                                    ? 'bg-white text-blue-600 shadow-sm'
+                                    : 'text-gray-600 hover:text-gray-800'
+                                    }`}
+                            >
+                                <Eye size={16} />
+                                Preview
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -188,7 +211,7 @@ export default function MarkdownEditor({
                             <button
                                 key={idx}
                                 onClick={action}
-                                className="p-1.5 hover:bg-gray-200 rounded-lg transition-colors"
+                                className="p-1.5 hover:bg-gray-200 rounded-lg transition-colors text-gray-600"
                                 title={title}
                             >
                                 <Icon size={18} />
@@ -197,35 +220,42 @@ export default function MarkdownEditor({
                         <div className="w-px h-6 bg-gray-300 mx-2" />
                         <button
                             onClick={() => insertMarkdown('\n```javascript\n', '\n```\n', 'code here')}
-                            className="px-2 py-1 hover:bg-gray-200 rounded-lg transition-colors text-xs font-medium border border-gray-300"
+                            className="px-2 py-1 hover:bg-gray-200 rounded-lg transition-colors text-xs font-medium border border-gray-300 text-gray-600"
                             title="Code Block"
                         >
                             Code Block
                         </button>
+                        <button
+                            onClick={() => insertMarkdown('$$ ', ' $$', 'math equation')}
+                            className="px-2 py-1 hover:bg-gray-200 rounded-lg transition-colors text-xs font-medium border border-gray-300 text-gray-600 ml-1"
+                            title="MathJax"
+                        >
+                            Math
+                        </button>
                     </div>
                 )}
 
-                {/* Category & Title */}
+                {/* Category & Title (Docs 모드 등에서 사용) */}
                 <div className="px-4 py-3 border-b border-gray-200 bg-white">
                     <div className="flex gap-4">
                         <div className="flex-1">
-                            <label className="block text-sm font-medium mb-2 text-gray-700">Category</label>
+                            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Category</label>
                             <input
                                 type="text"
                                 value={category}
                                 onChange={(e) => setCategory(e.target.value)}
                                 placeholder="e.g., Python, React"
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                                className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-gray-50 focus:bg-white transition-colors"
                             />
                         </div>
-                        <div className="flex-[2]">
-                            <label className="block text-sm font-medium mb-2 text-gray-700">Title</label>
+                        <div className="flex-[3]">
+                            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Title</label>
                             <input
                                 type="text"
                                 value={postTitle}
                                 onChange={(e) => setPostTitle(e.target.value)}
                                 placeholder="Post Title"
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                                className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-bold bg-gray-50 focus:bg-white transition-colors"
                             />
                         </div>
                     </div>
@@ -234,57 +264,51 @@ export default function MarkdownEditor({
                 {/* Content Area */}
                 <div className="flex-1 overflow-hidden bg-white flex flex-col">
                     {viewMode === 'code' ? (
-                        <div className="flex-1 p-4 overflow-hidden">
+                        <div className="flex-1 p-0 overflow-hidden relative">
                             <textarea
                                 ref={textareaRef}
                                 value={markdownContent}
                                 onChange={(e) => setMarkdownContent(e.target.value)}
-                                className="w-full h-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm resize-none"
-                                placeholder="Write your markdown content here...
-
-💡 Keyboard Shortcuts:
-Ctrl+B - Bold
-Ctrl+I - Italic
-Ctrl+K - Link
-Ctrl+E - Code
-Ctrl+1 - H1
-Ctrl+2 - H2
-Ctrl+L - List
-Ctrl+O - Ordered List"
+                                onDrop={handleDrop}
+                                onDragOver={(e) => e.preventDefault()}
+                                className="w-full h-full p-4 border-none focus:ring-0 font-mono text-sm resize-none leading-relaxed custom-scrollbar outline-none"
+                                placeholder="Write your markdown content here... (Drag & Drop images supported)"
+                                spellCheck={false}
                             />
                         </div>
                     ) : (
-                        <div className="flex-1 p-6 overflow-y-auto">
-                            <div className="markdown-preview max-w-4xl">
+                        <div className="flex-1 p-6 overflow-y-auto custom-scrollbar bg-white">
+                            <div className="markdown-preview max-w-4xl mx-auto prose prose-sm sm:prose lg:prose-lg prose-blue">
                                 <ReactMarkdown
                                     remarkPlugins={[remarkGfm]}
+                                    urlTransform={(value) => value}
                                     components={{
                                         code({ node, inline, className, children, ...props }) {
                                             const match = /language-(\w+)/.exec(className || '');
                                             return !inline && match ? (
-                                                <SyntaxHighlighter
-                                                    style={vscDarkPlus}
-                                                    language={match[1]}
-                                                    PreTag="div"
-                                                    {...props}
-                                                >
-                                                    {String(children).replace(/\n$/, '')}
-                                                </SyntaxHighlighter>
+                                                <div className="relative group">
+                                                    <div className="absolute right-2 top-2 text-xs text-gray-400 font-mono">{match[1]}</div>
+                                                    <SyntaxHighlighter
+                                                        style={vscDarkPlus}
+                                                        language={match[1]}
+                                                        PreTag="div"
+                                                        customStyle={{ margin: 0, borderRadius: '0.5rem' }}
+                                                        {...props}
+                                                    >
+                                                        {String(children).replace(/\n$/, '')}
+                                                    </SyntaxHighlighter>
+                                                </div>
                                             ) : (
-                                                <code className="bg-gray-100 px-1.5 py-0.5 rounded text-sm font-mono text-red-600" {...props}>
+                                                <code className="bg-gray-100 px-1.5 py-0.5 rounded text-sm font-mono text-pink-600" {...props}>
                                                     {children}
                                                 </code>
                                             );
                                         },
-                                        h1: ({ children }) => <h1 className="text-3xl font-bold mt-8 mb-4 text-gray-900 border-b-2 border-gray-200 pb-2">{children}</h1>,
+                                        h1: ({ children }) => <h1 className="text-3xl font-bold mt-8 mb-4 text-gray-900 border-b pb-2">{children}</h1>,
                                         h2: ({ children }) => <h2 className="text-2xl font-bold mt-6 mb-3 text-gray-800">{children}</h2>,
-                                        h3: ({ children }) => <h3 className="text-xl font-semibold mt-4 mb-2 text-gray-800">{children}</h3>,
-                                        p: ({ children }) => <p className="mb-4 text-gray-700 leading-7">{children}</p>,
-                                        ul: ({ children }) => <ul className="list-disc list-inside mb-4 space-y-2 text-gray-700">{children}</ul>,
-                                        ol: ({ children }) => <ol className="list-decimal list-inside mb-4 space-y-2 text-gray-700">{children}</ol>,
-                                        blockquote: ({ children }) => <blockquote className="border-l-4 border-blue-500 pl-4 italic text-gray-600 my-4">{children}</blockquote>,
-                                        a: ({ href, children }) => <a href={href} className="text-blue-600 hover:underline">{children}</a>,
-                                        img: ({ src, alt }) => <img src={src} alt={alt} className="max-w-full rounded-lg shadow-md my-4" />,
+                                        blockquote: ({ children }) => <blockquote className="border-l-4 border-gray-300 pl-4 italic text-gray-600 my-4 bg-gray-50 p-2 rounded-r">{children}</blockquote>,
+                                        img: ({ src, alt }) => <img src={src} alt={alt} className="max-w-full rounded-lg shadow-sm my-6 mx-auto border border-gray-100" />,
+                                        a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline decoration-blue-300 decoration-2 underline-offset-2">{children}</a>,
                                     }}
                                 >
                                     {markdownContent || '*No content to preview*'}
@@ -292,6 +316,16 @@ Ctrl+O - Ordered List"
                             </div>
                         </div>
                     )}
+                </div>
+
+                {/* Footer */}
+                <div className="px-4 py-1.5 bg-gray-50 border-t border-gray-200 text-[10px] text-gray-500 flex justify-between">
+                    <div>
+                        Lines: {markdownContent.split('\n').length} &bull; Words: {markdownContent.split(/\s+/).filter(w => w.length > 0).length}
+                    </div>
+                    <div>
+                        Ctrl+S to Save
+                    </div>
                 </div>
 
             </div>

@@ -10,6 +10,12 @@ services:
       - "3307:3306"
     volumes:
       - db_data:/var/lib/mysql
+    # ▼▼▼ [추가] DB가 진짜 준비되었는지 확인하는 헬스체크 ▼▼▼
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   # 2. Redis
   redis:
@@ -18,16 +24,31 @@ services:
     ports:
       - "6379:6379"
 
-  # 3. Backend (FastAPI) - [필수] 실행 명령어 복구
+# 3. Backend (FastAPI)
   backend:
     build: ./backend
     container_name: my-backend
-    # ▼▼▼ [중요] 도커파일에 CMD가 없으므로 여기서 반드시 지정해야 함 ▼▼▼
+    # ▼▼▼ [핵심 수정] 시작할 때 DB를 무조건 초기화하는 코드 추가 ▼▼▼
     command: >
-      sh -c "alembic upgrade head &&
-            python AI_generated_seed_avatar_metas.py &&
-            python init_db_force.py &&
-            uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+      sh -c "
+      echo 'Waiting for DB...' &&
+      python -c \"import time; time.sleep(5)\" &&
+      
+      echo '🔥 FORCE DROPPING ALL TABLES...' &&
+      python -c \"from sqlalchemy import create_engine, MetaData; engine = create_engine('mysql+pymysql://root:ssafy123!@db:3306/eggit_db'); meta = MetaData(); meta.reflect(bind=engine); meta.drop_all(bind=engine)\" &&
+      
+      echo '🚀 Running Migrations...' &&
+      alembic upgrade head &&
+      
+      echo '🌱 Seeding Data...' &&
+      python AI_generated_seed_avatar_metas.py &&
+      
+      echo '⚙️ Init DB...' &&
+      python init_db_force.py &&
+      
+      echo '✅ Starting Server...' &&
+      uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+      
     env_file:
       - .env
     volumes:
@@ -35,15 +56,17 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      - db
-      - redis
-    restart: on-failure
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    # ▼▼▼ [수정] 무한 재시작 방지 (에러 로그 확인용) ▼▼▼
+    restart: "no"
 
-  # 4. Celery Worker - [필수] 실행 명령어 복구
+  # 4. Celery Worker
   celery_worker:
     build: ./backend
     container_name: my-celery
-    # ▼▼▼ [중요] 워커 실행 명령 ▼▼▼
     command: celery -A app.worker.celery_app worker --loglevel=info
     env_file:
       - .env
@@ -53,11 +76,10 @@ services:
       - backend
       - redis
 
-  # 5. Frontend (React/Vite)
+  # 5. Frontend
   frontend:
     build: ./frontend
     container_name: my-frontend
-    # ▼▼▼ [권장] 도커파일에 있지만, 확실하게 외부 접속 허용(--host)을 위해 명시 ▼▼▼
     command: npm run dev -- --host
     env_file:
       - .env
