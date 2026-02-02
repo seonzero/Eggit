@@ -57,6 +57,10 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile.prod
+      args:
+        - VITE_API_URL=${VITE_API_URL}
+        - VITE_REDIRECT_URI=${VITE_REDIRECT_URI}
+        - VITE_GITHUB_CLIENT_ID=${VITE_GITHUB_CLIENT_ID}
     container_name: my-frontend-build-prod
     volumes:
       - frontend_dist:/dist
