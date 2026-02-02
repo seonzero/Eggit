@@ -1,15 +1,9 @@
 /**
  * 공통 패널 컴포넌트
  */
-export const Panel = ({ title, children, className = "", headerAction }) => (
-    <div className={`bg-white border-2 border-gray-300 shadow-sm flex flex-col ${className}`}>
-        {title && (
-            <div className="px-5 py-3  border-b-2 border-gray-100 flex justify-between items-center bg-gray-50">
-                <h3 className="font-bold text-gray-800 text-lg">{title}</h3>
-                {headerAction}
-            </div>
-        )}
-        <div className="flex-1 p-5 overflow-auto">
+export const Panel = ({ children, className = "", useTile = true }) => (
+    <div className={`flex flex-col relative ${useTile ? 'panel-border' : 'bg-white border-2 border-gray-300 shadow-sm'} ${className}`}>
+        <div className={`flex-1 overflow-auto ${useTile ? 'panel-content-tight' : 'p-5'}`}>
             {children}
         </div>
     </div>

@@ -1,23 +1,39 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom'; // [New] Navigate
 import BlogCreationSettings from '../components/blog/BlogCreationSettings';
 import BlogPreview from '../components/blog/BlogPreview';
 import FloatingBackButton from '../components/FloatingBackButton';
+import ConfirmModal from '../components/common/ConfirmModal';
 import useRepoStore from '../store/useRepoStore';
+import useDeploymentStore from '../store/useDeploymentStore'; // [New] Store Import
 
 export default function BlogCreationPage() {
+    const navigate = useNavigate(); // [New]
     const { fetchRepos } = useRepoStore();
+    
+    // [New] Deployment Store Actions
+    const { startDeploy, failDeploy } = useDeploymentStore();
 
-    // 1. 기본 상태 관리
+    // 1. 기본 상태
     const [repositoryName, setRepositoryName] = useState('');
-    const [blogTemplate, setBlogTemplate] = useState('tech'); // 'tech' or 'docs'
+    const [blogTemplate, setBlogTemplate] = useState('tech'); 
     const [blogTitle, setBlogTitle] = useState('');
     const [blogDescription, setBlogDescription] = useState('');
     const [blogTagline, setBlogTagline] = useState('');
     const [email, setEmail] = useState('');
     const [nickname, setNickname] = useState('');
+    const [avatarUrl, setAvatarUrl] = useState(''); 
     const [isLoading, setIsLoading] = useState(false);
 
-    // [Theme] 5가지 핵심 팔레트 관리 (Chirpy와 Docs 공용 구조)
+    // [New] 모달 상태 관리
+    const [modalConfig, setModalConfig] = useState({
+        isOpen: false,
+        title: "",
+        message: "",
+        onConfirm: null
+    });
+
+    // Theme State
     const [customTheme, setCustomTheme] = useState({
         font_import_url: "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap",
         font_family_base: "'Noto Sans KR', sans-serif",
@@ -28,19 +44,19 @@ export default function BlogCreationPage() {
         card_bg: "#ffffff"
     });
 
-    // TODO: 유저 정보 (실제 프로젝트에서는 AuthContext 등에서 가져옴)
-    const username = "my-username";
+    // TODO: Auth Context 연결 필요
+    const username = "my-username"; 
 
-    // [Effect] 템플릿 변경 시 색상 프리셋 강제 적용 로직 (부모에서 주도)
+    // Theme Preset Logic
     useEffect(() => {
         if (blogTemplate === 'docs') {
-            fetchRepos(); // Docs 선택 시 레포 목록 미리 가져오기
+            fetchRepos();
             setCustomTheme(prev => ({
                 ...prev,
                 main_bg: "#ffffff",
                 sidebar_bg: "#f5f6fa",
                 sidebar_text: "#333333",
-                active_color: "#7253ed", // Just the Docs Purple
+                active_color: "#7253ed",
                 card_bg: "#ffffff"
             }));
         } else {
@@ -49,17 +65,25 @@ export default function BlogCreationPage() {
                 main_bg: "#f0f8ff",
                 sidebar_bg: "#2c3e50",
                 sidebar_text: "#ffffff",
-                active_color: "#00cd1b", // Chirpy Lime Green
+                active_color: "#00cd1b",
                 card_bg: "#ffffff"
             }));
         }
     }, [blogTemplate, fetchRepos]);
 
-    // 2. 배포 API 요청 로직
-    const handleDeploy = async () => {
+    // [Modified] 배포 요청 함수
+    const handleDeploy = async (isForce = false) => {
         if (!blogTitle.trim()) {
             alert("블로그 제목을 입력해주세요.");
             return;
+        }
+        if (blogTemplate === 'docs' && !repositoryName) {
+            alert("연동할 레포지토리를 선택해주세요.");
+            return;
+        }
+
+        if (isForce) {
+            setModalConfig(prev => ({ ...prev, isOpen: false }));
         }
 
         setIsLoading(true);
@@ -79,8 +103,10 @@ export default function BlogCreationPage() {
                     description: blogDescription,
                     author_name: nickname || username,
                     author_email: email || null,
-                    theme_settings: customTheme, // 정제된 테마 객체 전송
-                    github_username: username
+                    theme_settings: customTheme,
+                    github_username: username,
+                    is_force: isForce,
+                    avatar_url: avatarUrl.trim() || null 
                 };
             } else {
                 urlPath = '/blog/docs';
@@ -92,7 +118,8 @@ export default function BlogCreationPage() {
                     target_repo: targetRepo,
                     project_name: blogTitle,
                     description: blogDescription,
-                    theme_settings: customTheme
+                    theme_settings: customTheme,
+                    is_force: isForce
                 };
             }
 
@@ -107,25 +134,59 @@ export default function BlogCreationPage() {
 
             if (!response.ok) {
                 const errorData = await response.json();
+                
+                if (response.status === 409) {
+                    setModalConfig({
+                        isOpen: true,
+                        title: "⚠️ Blog Already Exists",
+                        message: `해당 블로그(또는 브랜치)가 이미 존재합니다.\n기존 내용을 삭제하고 덮어씌우시겠습니까?\n(이 작업은 되돌릴 수 없습니다)`,
+                        onConfirm: () => handleDeploy(true)
+                    });
+                    return;
+                }
+
                 throw new Error(errorData.detail || `Server Error: ${response.status}`);
             }
 
             const data = await response.json();
-            alert(`🎉 배포가 성공적으로 시작되었습니다!\nTask ID: ${data.task_id}`);
+            
+            // [Modified] alert 대신 Store Action 호출 및 페이지 이동
+            // 1. 배포 시작 알림 및 폴링 시작
+            startDeploy(data.task_id); 
+            
+            // 2. 메인 페이지로 이동 (아바타가 진행상황 중계)
+            navigate('/'); 
 
         } catch (error) {
             console.error("❌ Deployment Error:", error);
-            alert(`배포 요청 실패: ${error.message}`);
+            // [Modified] 에러 상태 전파
+            failDeploy(error.message);
+            alert(`배포 요청 실패: ${error.message}`); // 사용자 확인용 alert는 유지해도 무방 (선택)
         } finally {
-            setIsLoading(false);
+            if (!modalConfig.isOpen) { 
+                setIsLoading(false);
+            }
         }
     };
 
     return (
         <>
             <FloatingBackButton />
+            
+            <ConfirmModal 
+                isOpen={modalConfig.isOpen}
+                title={modalConfig.title}
+                message={modalConfig.message}
+                onClose={() => {
+                    setModalConfig(prev => ({ ...prev, isOpen: false }));
+                    setIsLoading(false);
+                }}
+                onConfirm={modalConfig.onConfirm}
+                confirmText="Overwrite (Force)"
+                isProcessing={isLoading} 
+            />
+
             <div className="h-screen bg-gray-50 flex overflow-hidden">
-                {/* 1. 설정 패널 (자식 컴포넌트) */}
                 <BlogCreationSettings
                     repositoryName={repositoryName}
                     setRepositoryName={setRepositoryName}
@@ -144,11 +205,12 @@ export default function BlogCreationPage() {
                     customTheme={customTheme}
                     setCustomTheme={setCustomTheme}
                     username={username}
-                    onDeploy={handleDeploy}
+                    onDeploy={() => handleDeploy(false)}
                     isLoading={isLoading}
+                    avatarUrl={avatarUrl}
+                    setAvatarUrl={setAvatarUrl}
                 />
 
-                {/* 2. 실시간 미리보기 패널 */}
                 <BlogPreview
                     blogTitle={blogTitle}
                     blogDescription={blogTagline || blogDescription}
@@ -156,6 +218,7 @@ export default function BlogCreationPage() {
                     isLoading={isLoading}
                     blogTemplate={blogTemplate}
                     nickname={nickname || username}
+                    avatarUrl={avatarUrl} 
                 />
             </div>
         </>

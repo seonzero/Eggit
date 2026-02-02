@@ -13,6 +13,7 @@ class QuestFrequency(str, enum.Enum):
 # 퀘스트 제목 상수화 (유지보수성 향상)
 class QuestTitle(str, enum.Enum):
     DAILY_CHECKIN = "Daily Check-in"
+    DAILY_QUIZ = "Daily Quiz Challenge"
     TECH_BLOG_CUSTOM = "Write Tech Blog or Custom"
     PROJECT_DOC = "Write Project Doc"
     VISIT_FRIEND_HOME = "Visit Friends' Homepage"

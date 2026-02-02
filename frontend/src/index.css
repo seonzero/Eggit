@@ -15,6 +15,10 @@ body {
   min-height: 100vh;
   margin: 0;
   padding: 0;
+  background-image: url('./assets/images/stripe_bg.png');
+  background-repeat: repeat;
+  background-color: #f0f4ff;
+  /* 폴백 배경색 */
 }
 
 /* --- Basic Animations --- */
@@ -92,22 +96,231 @@ body {
   animation: bounce-x 1s infinite;
 }
 
+@keyframes shake {
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  10%,
+  30%,
+  50%,
+  70%,
+  90% {
+    transform: translateX(-10px) rotate(-5deg);
+  }
+
+  20%,
+  40%,
+  60%,
+  80% {
+    transform: translateX(10px) rotate(5deg);
+  }
+}
+
+.animate-shake {
+  animation: shake 0.5s ease-in-out infinite;
+}
+
+
 /* --- Transition/UI Animations --- */
 @keyframes fade-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.9);
   }
 
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
   }
 }
 
 .animate-fade-in {
-  animation: fade-in 0.2s ease-out;
+  animation: fade-in 0.3s ease-out;
 }
+
+/* Particle animation for EXP rewards */
+@keyframes particle-fly {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.3) rotate(0deg);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translate(0, -30px) rotate(45deg) scale(1.2);
+    /* 중간에 훨씬 크게 */
+  }
+
+  85% {
+    opacity: 1;
+    /* 끝까지 유지 */
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx), var(--ty)) scale(0.4) rotate(360deg);
+  }
+}
+
+@keyframes particle-twinkle {
+
+  0%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1) blur(0px);
+  }
+
+  50% {
+    transform: scale(1.3);
+    filter: brightness(2) blur(1px);
+  }
+}
+
+.particle {
+  position: fixed;
+  pointer-events: none;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: particle-fly 2.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.particle-inner {
+  display: block;
+  font-size: 18px;
+  color: white;
+  filter: brightness(2) saturate(0) contrast(2);
+  text-shadow: 0 0 10px #FFFFFF, 0 0 5px rgba(255, 255, 255, 0.8);
+  animation: particle-twinkle 0.4s ease-in-out infinite;
+}
+
+
+/* Basic EXP Bar Color (Normal) */
+.exp-bar-base {
+  background: linear-gradient(90deg, #60a5fa, #3b82f6);
+  transition: width 1s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes exp-charging {
+  0% {
+    background-position: -200% 0;
+  }
+
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+/* EXP Bar Charging State (Gold Effect - applied via class) */
+.exp-charging-state {
+  background: linear-gradient(90deg,
+      #fbbf24,
+      /* yellow-400 */
+      #ffffff,
+      /* white highlight */
+      #fbbf24) !important;
+  background-size: 200% 100% !important;
+  animation: exp-charging 1s linear infinite !important;
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.8);
+}
+
+/* Level Up Screen Overlay */
+.level-up-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  z-index: 20000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: fade-in 0.5s ease-out forwards;
+}
+
+.level-up-content {
+  text-align: center;
+  font-family: 'RoundedFixedsys', sans-serif !important;
+  animation: pop-up 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes pop-up {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes star-burst {
+  0% {
+    transform: translate(-50%, -50%) scale(0) rotate(0deg);
+    opacity: 1;
+  }
+
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(2) rotate(180deg);
+    opacity: 0;
+  }
+}
+
+.level-up-star {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 20px;
+  background: #fbbf24;
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  animation: star-burst 1s ease-out forwards;
+}
+
+
+
+
+/* Tile-based border styling (Adjusted for 320x320) */
+.panel-border {
+  border-style: solid;
+  border-width: 32px;
+  border-image-source: url('/src/assets/images/Tile.png');
+  border-image-slice: 80 fill;
+  border-image-width: 32px;
+  border-image-repeat: round;
+  box-shadow: none;
+  /* 그림자 완전 제거 */
+  background-clip: padding-box;
+  background-color: transparent !important;
+}
+
+.panel-border-alt {
+  border-style: solid;
+  border-width: 32px;
+  border-image-source: url('/src/assets/images/Tile2.png');
+  border-image-slice: 80 fill;
+  border-image-width: 32px;
+  border-image-repeat: round;
+  box-shadow: none;
+  background-clip: padding-box;
+  background-color: transparent !important;
+}
+
+
+
+/* Internal spacing for tiled panels - avoiding cutoff */
+.panel-content-tight {
+  margin: 0;
+  padding: 0;
+}
+
+
+
 
 /* Slide down animation for notifications */
 @keyframes slide-down {
@@ -197,4 +410,94 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Outside mode effect */
+@keyframes sunlight-beam {
+
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: skewX(-20deg) translateX(0);
+  }
+
+  50% {
+    opacity: 0.4;
+    transform: skewX(-20deg) translateX(10px);
+  }
+}
+
+.outside-light-beam {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.4) 0%, transparent 50%);
+  pointer-events: none;
+  z-index: 3;
+  animation: sunlight-beam 8s ease-in-out infinite;
+}
+
+.outside-avatar-shadow {
+  filter: drop-shadow(20px 20px 30px rgba(0, 0, 0, 0.4)) !important;
+}
+
+/* Responsive Speech Bubble */
+/* border-image가 꼬리(tail)를 포함한 이미지를 완벽하게 처리하기 어렵기 때문에
+   꼬리 중복 및 왜곡을 방지하기 위해 background-image 100% 방식을 사용합니다. */
+.speech-bubble-tiled {
+  background-image: url('./assets/images/speech_bubble.png');
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-width: 240px;
+  min-height: 120px;
+  max-width: 320px;
+  position: relative;
+  z-index: 50;
+  /* 꼬리 공간과 둥근 모서리를 고려한 넉넉한 패딩 */
+  padding: 20px 30px 40px 30px;
+  filter: drop-shadow(0 6px 15px rgba(0, 0, 0, 0.15));
+}
+
+/* Background Edge Feathering - Subtle */
+.background-feather {
+  mask-image: radial-gradient(circle at center, black 65%, transparent 100%);
+  -webkit-mask-image: radial-gradient(circle at center, black 65%, transparent 100%);
+}
+
+/* 3D Flip Container */
+.flip-container {
+  perspective: 1000px;
+  width: 100%;
+  height: 100%;
+}
+
+.flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.6s;
+  transform-style: preserve-3d;
+}
+
+/* isFlipped 클래스가 붙으면 회전 */
+.flip-inner.flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-front, .flip-back {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden; /* 뒷면 숨김 */
+  display: flex;
+  flex-direction: column;
+}
+
+/* 뒷면은 이미 뒤집혀 있어야 함 */
+.flip-back {
+  transform: rotateY(180deg);
 }

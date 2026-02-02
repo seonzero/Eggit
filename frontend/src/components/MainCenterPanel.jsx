@@ -2,16 +2,18 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../utils/apiClient';
 import { Panel } from './CommonUI';
-import { ArrowRight, Trash2, X } from 'lucide-react';
+import { ArrowRight, Trash2, X, Sun, Home, Gift } from 'lucide-react'; 
 import NotificationPopup from './NotificationPopup';
 import useUserStore from '../store/useUserStore';
+import useDeploymentStore from '../store/useDeploymentStore'; 
 import TitleLogo from '../assets/images/TitleLogo.png';
-import Room1Bg from '../assets/images/Room1.png';
+import InsideBg from '../assets/images/inside.png';
+import OutsideBg from '../assets/images/outside.png';
+import GiftBoxModal from './GiftBoxModal';
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/**/*.png', { eager: true });
 
-// 동물 이름 매핑
 const animalNames = {
     "LAG": "토끼", "LAS": "햄스터", "LBG": "고양이", "LBS": "다람쥐",
     "VAG": "강아지", "VAS": "여우", "VBG": "펭귄", "VBS": "라쿤"
@@ -29,119 +31,134 @@ const avatarQuotes = [
 const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
+    const { deployStatus, deployMessage, resetStatus } = useDeploymentStore();
+
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [chatLogs, setChatLogs] = useState([]);
     const [chatMinimized, setChatMinimized] = useState(false);
-    const [chatHeight, setChatHeight] = useState(140); // Default height in pixels
+    const [chatHeight, setChatHeight] = useState(140); 
     const [isDragging, setIsDragging] = useState(false);
     const chatPanelRef = useRef(null);
     const [currentQuote, setCurrentQuote] = useState("");
     const [needsTest, setNeedsTest] = useState(false);
     const [notification, setNotification] = useState({ show: false, message: '', type: 'info' });
     const [guestbookText, setGuestbookText] = useState("");
+    const [isOutside, setIsOutside] = useState(false);
 
+    // [Gift State]
+    const [giftStatus, setGiftStatus] = useState('none'); // 'none' | 'unopened' | 'opened'
+    const [showGiftModal, setShowGiftModal] = useState(false);
+
+    // 1. 선물 데이터 체크
+    useEffect(() => {
+        if (!isMe) return;
+
+        const checkGift = async () => {
+            try {
+                const res = await apiClient.get('/gift/today');
+                console.log("🎁 [Frontend] Gift Check Response:", res.data);
+
+                if (res.data.has_gift) {
+                    setGiftStatus(res.data.is_opened ? 'opened' : 'unopened');
+                } else {
+                    setGiftStatus('none');
+                    // [Debug] 데이터가 없을 때 로그 출력
+                    console.log("⚠️ 오늘 도착한 선물이 없습니다. (재로그인 필요할 수 있음)");
+                }
+            } catch (err) {
+                console.error("Gift Check Failed:", err);
+            }
+        };
+        checkGift();
+    }, [isMe]);
+
+    // 2. Deployment Status & Chat Logs (기존 코드)
+    useEffect(() => {
+        if (!deployStatus || deployStatus === 'idle') return;
+        setCurrentQuote(deployMessage);
+        const newLog = {
+            id: `sys-${Date.now()}`,
+            type: deployStatus === 'success' ? 'complete' : 'greeting', 
+            text: `📢 ${deployMessage}`,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+        setChatLogs(prev => [...prev.slice(-19), newLog]);
+        if (deployStatus === 'success' || deployStatus === 'error') {
+            const timer = setTimeout(() => {
+                resetStatus();
+                if (isMe) {
+                    const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
+                    setCurrentQuote(randomQuote);
+                } else {
+                    setCurrentQuote("");
+                }
+            }, 5000); 
+            return () => clearTimeout(timer);
+        }
+    }, [deployStatus, deployMessage, resetStatus, isMe]);
+
+    // 3. Avatar Load & Guestbook (기존 코드)
     const loadAvatar = () => {
         const url = isMe ? '/avatar/me' : `/avatar/user/${targetUserId}`;
-
-        apiClient.get(url)
-            .then(res => {
-                setAvatarData(res.data);
-                const stage = res.data.growth_stage?.toUpperCase();
-                if (isMe && (stage === 'EGG' || res.data.level === 1)) {
-                    setNeedsTest(true);
-                }
-                setLoading(false);
-            })
-            .catch(err => {
-                console.error('Avatar API Error:', err);
-                if (isMe) {
-                    setAvatarData({ growth_stage: 'EGG', level: 1, exp: 0, max_exp: 10 });
-                    setNeedsTest(true);
-                }
-                setLoading(false);
-            });
+        apiClient.get(url).then(res => {
+            setAvatarData(res.data);
+            const stage = res.data.growth_stage?.toUpperCase();
+            if (isMe && (stage === 'EGG' || res.data.level === 1)) setNeedsTest(true);
+            setLoading(false);
+        }).catch(err => {
+            console.error('Avatar API Error:', err);
+            if (isMe) {
+                setAvatarData({ growth_stage: 'EGG', level: 1, exp: 0, max_exp: 10 });
+                setNeedsTest(true);
+            }
+            setLoading(false);
+        });
     };
 
     const loadGuestbookLogs = async () => {
         if (isMe || !targetUserId) return;
         try {
             const res = await apiClient.get(`/guestbook/${targetUserId}`);
-
-            // Convert guestbook entries to log format
             const logs = res.data.map(msg => ({
-                id: `guest-${msg.id}`,
-                dbId: msg.id,
-                type: 'guestbook',
-                authorId: msg.author_id,
+                id: `guest-${msg.id}`, dbId: msg.id, type: 'guestbook', authorId: msg.author_id,
                 text: `${msg.author_name}: ${msg.content}`,
                 timestamp: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 rawTimestamp: new Date(msg.created_at).getTime()
             }));
-
             setChatLogs(logs.sort((a, b) => a.rawTimestamp - b.rawTimestamp).slice(-50));
-        } catch (err) {
-            console.error("방명록 로드 실패:", err);
-        }
+        } catch (err) { console.error("방명록 로드 실패:", err); }
     };
 
     useEffect(() => {
         loadAvatar();
-
         if (isMe) {
-            setChatLogs([{
-                id: 'greeting',
-                type: 'greeting',
-                text: '안녕! 오늘도 힘내서 코딩하자! 💪',
-                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            }]);
+            setChatLogs([{ id: 'greeting', type: 'greeting', text: '안녕! 오늘도 힘내서 코딩하자! 💪', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }]);
         } else {
             loadGuestbookLogs();
         }
-
-        const handleAvatarUpdate = () => {
-            loadAvatar();
-            loadGuestbookLogs();
-        };
+        const handleAvatarUpdate = () => { loadAvatar(); loadGuestbookLogs(); };
         window.addEventListener('avatarUpdated', handleAvatarUpdate);
-
-        return () => {
-            window.removeEventListener('avatarUpdated', handleAvatarUpdate);
-        };
+        return () => { window.removeEventListener('avatarUpdated', handleAvatarUpdate); };
     }, [isMe, targetUserId]);
 
-    // Set a random quote - Only if isMe
+    // Random quote (기존 유지)
     useEffect(() => {
-        if (!isMe) {
-            setCurrentQuote("");
-            return;
-        }
-
+        if (!isMe) { setCurrentQuote(""); return; }
+        if (deployStatus !== 'idle') return;
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
         setCurrentQuote(randomQuote);
-
-        const newLog = {
-            id: `quote-${Date.now()}`,
-            type: 'quote',
-            text: `🗨️ ${randomQuote}`,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        };
+        const newLog = { id: `quote-${Date.now()}`, type: 'quote', text: `🗨️ ${randomQuote}`, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
         setChatLogs(prev => [...prev.slice(-19), newLog]);
-    }, [isMe]);
+    }, [isMe, deployStatus]); 
 
+    // Helper functions (기존 유지)
     const handleWriteGuestbook = async (e) => {
         e.preventDefault();
         const tid = targetUserId;
         if (!guestbookText.trim() || !tid) return;
-
         try {
-            const payload = {
-                owner_id: parseInt(tid),
-                content: guestbookText
-            };
-
-            await apiClient.post('/guestbook', payload);
-
+            await apiClient.post('/guestbook', { owner_id: parseInt(tid), content: guestbookText });
             showNotification("방명록을 남겼습니다! ✨", "success");
             setGuestbookText("");
             loadGuestbookLogs();
@@ -157,10 +174,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             await apiClient.delete(`/guestbook/${dbId}`);
             showNotification("방명록이 삭제되었습니다.", "info");
             loadGuestbookLogs();
-        } catch (err) {
-            console.error("방명록 삭제 실패:", err);
-            showNotification("삭제 실패했습니다.", "error");
-        }
+        } catch (err) { console.error("방명록 삭제 실패:", err); showNotification("삭제 실패했습니다.", "error"); }
     };
 
     const getAvatarSrc = (data) => {
@@ -176,128 +190,132 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         const mod = avatarImages[pathKey];
         return mod ? mod.default : null;
     };
-
     const avatarSrc = getAvatarSrc(avatarData);
-
-    const showNotification = (message, type = 'info') => {
-        setNotification({ show: true, message, type });
-    };
+    const showNotification = (message, type = 'info') => { setNotification({ show: true, message, type }); };
 
     // Chat resize handlers
-    const handleMouseDown = (e) => {
-        e.preventDefault();
-        setIsDragging(true);
-    };
-
+    const handleMouseDown = (e) => { e.preventDefault(); setIsDragging(true); };
     useEffect(() => {
         const handleMouseMove = (e) => {
             if (!isDragging || !chatPanelRef.current) return;
-
             const panel = chatPanelRef.current.parentElement;
             const panelRect = panel.getBoundingClientRect();
-            const maxHeight = panelRect.height * 0.3; // 30% of parent
-
-            // Calculate from mouse position to panel bottom
+            const maxHeight = panelRect.height * 0.3; 
             const mouseY = e.clientY;
-            const panelBottom = panelRect.bottom - 16; // Account for bottom padding
+            const panelBottom = panelRect.bottom - 16; 
             const newHeight = panelBottom - mouseY;
-
             if (newHeight >= 48 && newHeight <= maxHeight) {
                 setChatHeight(newHeight);
-                // 최소 높이에 도달하면 자동으로 최소화 상태로 전환
-                if (newHeight <= 80) {
-                    setChatMinimized(true);
-                } else if (chatMinimized) {
-                    setChatMinimized(false);
-                }
+                if (newHeight <= 80) setChatMinimized(true);
+                else if (chatMinimized) setChatMinimized(false);
             }
         };
-
-        const handleMouseUp = () => {
-            setIsDragging(false);
-        };
-
+        const handleMouseUp = () => setIsDragging(false);
         if (isDragging) {
             document.addEventListener('mousemove', handleMouseMove);
             document.addEventListener('mouseup', handleMouseUp);
         }
-
         return () => {
             document.removeEventListener('mousemove', handleMouseMove);
             document.removeEventListener('mouseup', handleMouseUp);
         };
     }, [isDragging, chatMinimized]);
 
-    if (loading) return <Panel className="h-full rounded-xl"><div className="h-full flex items-center justify-center">Loading...</div></Panel>;
+    if (loading) return <Panel className="h-full"><div className="h-full flex items-center justify-center">Loading...</div></Panel>;
 
     return (
-        <Panel className="h-full rounded-xl border-gray-400 shadow-xl p-0 overflow-hidden">
-            <NotificationPopup
-                show={notification.show}
-                message={notification.message}
-                type={notification.type}
-                onClose={() => setNotification({ show: false, message: '', type: 'info' })}
-            />
-            <div className="flex flex-col h-full relative">
-                {/* Nest Area */}
-                <div className="h-full relative overflow-hidden">
-                    <div
-                        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-                        style={{ backgroundImage: `url(${Room1Bg})` }}
-                    ></div>
+        <Panel className="h-full relative">
+            <NotificationPopup show={notification.show} message={notification.message} type={notification.type} onClose={() => setNotification({ show: false, message: '', type: 'info' })} />
+            
+            {/* Gift Modal (최상위 레벨) */}
+            {showGiftModal && (
+                <GiftBoxModal 
+                    onClose={() => {
+                        setShowGiftModal(false);
+                        // 모달 닫으면 'opened' 상태로 전환 (사이드 아이콘 표시)
+                        setGiftStatus('opened');
+                    }} 
+                />
+            )}
 
-                    <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+            {/* ========================================================================= */}
+            {/* [Fixed] Gift Layer (Z-Index: 50) - 배경, 채팅창보다 확실히 위에 뜨도록 분리 */}
+            {/* ========================================================================= */}
+            {isMe && giftStatus !== 'none' && (
+                <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 50 }}>
+                    {/* 1. Unopened: 중앙 대형 박스 (클릭 가능) */}
+                    {giftStatus === 'unopened' && !showGiftModal && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[2px] animate-fade-in pointer-events-auto">
+                            <div 
+                                className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform duration-300 group"
+                                onClick={() => setShowGiftModal(true)}
+                            >
+                                <div className="relative">
+                                    <Gift size={120} className="text-pink-500 drop-shadow-[0_0_30px_rgba(236,72,153,0.8)] animate-bounce" />
+                                    <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 rounded-full animate-ping"></div>
+                                </div>
+                                <div className="mt-6 bg-white/95 px-6 py-3 rounded-2xl shadow-2xl border-2 border-pink-300 animate-pulse group-hover:bg-white">
+                                    <p className="text-lg font-black text-gray-800">🎁 오늘의 선물이 도착했습니다!</p>
+                                    <p className="text-xs text-center text-gray-500 font-bold mt-1">클릭해서 열어보세요</p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
-                    {/* Logo at top-left */}
-                    <div className="absolute top-4 left-4 z-10 pointer-events-none">
-                        <img src={TitleLogo} alt="Eggit Logo" className="w-40 h-auto drop-shadow-md opacity-80" />
-
-                    </div>
-
-                    {/* Gift box at top-right - same z-index as logo */}
-                    {isMe && (
-                        <button
-                            onClick={() => showNotification("🎉 선물이 도착했습니다! (기능 준비 중)", "success")}
-                            className="absolute top-4 right-4 w-14 h-14 bg-white border-4 border-yellow-400 rounded-2xl shadow-xl flex items-center justify-center text-3xl cursor-pointer hover:scale-110 active:scale-90 transition-transform z-10"
-                            title="둥지 선물함"
+                    {/* 2. Opened: 우측 하단 아이콘 (클릭 가능) */}
+                    {giftStatus === 'opened' && (
+                        <div 
+                            className="absolute bottom-20 right-8 pointer-events-auto cursor-pointer hover:scale-110 transition-transform group" 
+                            onClick={() => setShowGiftModal(true)}
+                            title="오늘의 선물 다시 보기"
                         >
-                            🎁
-                        </button>
+                            <div className="relative p-2 bg-white/10 backdrop-blur-md rounded-full border border-white/20 hover:bg-white/20 transition-colors">
+                                <Gift size={32} className="text-pink-400 drop-shadow-md opacity-90 group-hover:opacity-100 group-hover:text-pink-500" />
+                                <div className="absolute top-0 right-0 w-2.5 h-2.5 bg-green-400 rounded-full border border-white"></div>
+                            </div>
+                        </div>
                     )}
                 </div>
-                {/* Avatar area - moved 25% down from center */}
+            )}
+
+            <div className="flex flex-col h-full relative" style={{ zIndex: 0 }}>
+                {/* Nest Area (Background) */}
+                <div className="h-full relative overflow-hidden">
+                    <div className="absolute inset-0 bg-cover bg-center bg-no-repeat transition-all duration-700 background-feather" style={{ backgroundImage: `url(${isOutside ? OutsideBg : InsideBg})` }}></div>
+                    {isOutside && <div className="outside-light-beam"></div>}
+                    <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+
+                    {/* Logo */}
+                    <div className="absolute top-4 left-4 z-10 pointer-events-none">
+                        <img src={TitleLogo} alt="Eggit Logo" className="w-40 h-auto drop-shadow-md opacity-80" />
+                    </div>
+
+                    {/* Toggle Button */}
+                    <div className="absolute top-4 right-4 z-20">
+                        <button onClick={() => setIsOutside(!isOutside)} className="w-12 h-12 bg-white/20 backdrop-blur-md border border-white/40 rounded-xl flex items-center justify-center cursor-pointer hover:bg-white/40 active:scale-95 transition-all text-white" title={isOutside ? "집 안으로" : "밖으로"}>
+                            {isOutside ? <Home size={24} /> : <Sun size={24} />}
+                        </button>
+                    </div>
+                </div>
+                
+                {/* Avatar area (Z-Index: 5) */}
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 5, paddingTop: '25%', paddingBottom: '5%' }}>
                     <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
-
-                        {currentQuote && !needsTest && isMe && (
+                        {currentQuote && (isMe || deployStatus !== 'idle') && (
                             <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
-                                <div className="bg-white/70 backdrop-blur-md border-2 border-gray-800 px-6 py-2.5 rounded-2xl shadow-xl max-w-[300px] text-center">
-                                    <p className="text-gray-900 font-bold text-sm" style={{ fontFamily: 'RoundedFixedsys' }}>{currentQuote}</p>
-                                    <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3 h-3 bg-white/70 border-r-2 border-b-2 border-gray-800 rotate-45"></div>
+                                <div className="speech-bubble-tiled p-2 text-center">
+                                    <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'RoundedFixedsys' }}>{currentQuote}</p>
                                 </div>
                             </div>
                         )}
-
-                        <div className="relative w-60 h-60 flex items-center justify-center transition-transform duration-500 hover:scale-105 z-20">
-                            {avatarSrc ? (
-                                <img src={avatarSrc} alt="Avatar" className="h-full w-full object-contain drop-shadow-2xl animate-float" />
-                            ) : (
-                                <span className="text-7xl">🥚</span>
-                            )}
+                        <div className={`relative w-60 h-60 flex items-center justify-center transition-transform duration-500 hover:scale-105 z-20 ${isOutside ? 'outside-avatar-shadow animate-float' : 'drop-shadow-2xl animate-float'}`}>
+                            {avatarSrc ? <img src={avatarSrc} alt="Avatar" className="h-full w-full object-contain" /> : <span className="text-7xl">🥚</span>}
                         </div>
-
-                        {needsTest && isMe && (
-                            <button
-                                onClick={() => navigate('/test')}
-                                className="absolute bottom-[65%] left-1/2 -translate-x-1/2 z-50 group pointer-events-auto"
-                            >
+                        {needsTest && isMe && deployStatus === 'idle' && (
+                            <button onClick={() => navigate('/test')} className="absolute bottom-[65%] left-1/2 -translate-x-1/2 z-50 group pointer-events-auto">
                                 <div className="bg-gradient-to-br from-amber-50 to-orange-50 backdrop-blur-md border-3 border-amber-400 px-8 py-5 rounded-3xl shadow-2xl transition-all hover:scale-105 hover:shadow-amber-200/50 active:scale-95 text-center min-w-[320px] w-max">
-                                    <p className="text-base font-black text-gray-800 leading-tight mb-2">
-                                        아바타가 알 속에서 울고있어요 ㅠㅠ
-                                    </p>
-                                    <p className="text-amber-600 font-black text-sm flex items-center justify-center gap-2">
-                                        깨우러 가볼까요? <ArrowRight size={18} className="animate-bounce-x" />
-                                    </p>
+                                    <p className="text-base font-black text-gray-800 leading-tight mb-2">아바타가 알 속에서 울고있어요 ㅠㅠ</p>
+                                    <p className="text-amber-600 font-black text-sm flex items-center justify-center gap-2">깨우러 가볼까요? <ArrowRight size={18} className="animate-bounce-x" /></p>
                                     <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-5 h-5 bg-gradient-to-br from-amber-50 to-orange-50 border-r-3 border-b-3 border-amber-400 rotate-45"></div>
                                 </div>
                             </button>
@@ -305,90 +323,42 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                     </div>
                 </div>
 
-                {/* Chat panel - resizable */}
-                <div
-                    ref={chatPanelRef}
-                    className="absolute bottom-4 left-4 right-4"
-                    style={{
-                        zIndex: 10,
-                        height: chatMinimized ? '48px' : `${chatHeight}px`,
-                        transition: isDragging ? 'none' : 'height 0.2s ease'
-                    }}
-                >
+                {/* Chat panel (Z-Index: 10) */}
+                <div ref={chatPanelRef} className="absolute bottom-4 left-4 right-4" style={{ zIndex: 10, height: chatMinimized ? '48px' : `${chatHeight}px`, transition: isDragging ? 'none' : 'height 0.2s ease' }}>
                     <div className="h-full bg-black/70 backdrop-blur-md rounded-2xl border-2 border-white/20 shadow-2xl flex flex-col overflow-hidden relative">
-                        {/* Resize Handle - Always show */}
-                        <div
-                            onMouseDown={handleMouseDown}
-                            className="absolute top-0 left-0 right-0 h-4 cursor-ns-resize hover:bg-white/10 transition-colors z-30 group"
-                            title="드래그하여 크기 조절"
-                        >
+                        <div onMouseDown={handleMouseDown} className="absolute top-0 left-0 right-0 h-4 cursor-ns-resize hover:bg-white/10 transition-colors z-30 group" title="드래그하여 크기 조절">
                             <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-1 bg-white/30 rounded-full group-hover:bg-white/50"></div>
                         </div>
-
-                        <button
-                            onClick={() => setChatMinimized(!chatMinimized)}
-                            className="absolute top-2 right-2 p-1.5 hover:bg-white/10 rounded-lg transition-colors z-20 bg-black/40 border border-white/10"
-                        >
+                        <button onClick={() => setChatMinimized(!chatMinimized)} className="absolute top-2 right-2 p-1.5 hover:bg-white/10 rounded-lg transition-colors z-20 bg-black/40 border border-white/10">
                             <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 {chatMinimized ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /> : <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />}
                             </svg>
                         </button>
-
                         <div className={`flex-1 overflow-y-auto px-5 py-4 space-y-2 no-scrollbar ${chatMinimized ? 'hidden' : ''}`}>
                             {chatLogs.map((log) => (
                                 <div key={log.id} className="flex items-center justify-between group/log animate-slide-in">
                                     <div className="flex items-start gap-2 min-w-0">
-                                        <span className={`text-[10px] font-black ${log.type === 'complete' ? 'text-green-400' :
-                                            log.type === 'greeting' ? 'text-blue-400' :
-                                                log.type === 'quote' ? 'text-yellow-300' :
-                                                    log.type === 'guestbook' ? 'text-pink-400' : 'text-orange-400'
-                                            } flex-shrink-0`}>[{log.timestamp}]</span>
-                                        <span className={`text-sm font-bold leading-relaxed truncate ${log.type === 'quote' ? 'text-yellow-50' : 'text-white'}`}>
-                                            {log.text}
-                                        </span>
+                                        <span className={`text-[10px] font-black ${log.type === 'complete' ? 'text-green-400' : log.type === 'greeting' ? 'text-blue-400' : log.type === 'quote' ? 'text-yellow-300' : log.type === 'guestbook' ? 'text-pink-400' : 'text-orange-400'} flex-shrink-0`}>[{log.timestamp}]</span>
+                                        <span className={`text-sm font-bold leading-relaxed truncate ${log.type === 'quote' ? 'text-yellow-50' : 'text-white'}`}>{log.text}</span>
                                     </div>
                                     {log.type === 'guestbook' && (isMe || log.authorId === currentUser?.id) && (
-                                        <button
-                                            onClick={() => handleDeleteGuestbook(log.dbId)}
-                                            className="opacity-0 group-hover/log:opacity-100 p-1 hover:bg-white/10 rounded transition-all text-red-400 flex-shrink-0"
-                                            title="삭제"
-                                        >
-                                            <Trash2 size={14} />
-                                        </button>
+                                        <button onClick={() => handleDeleteGuestbook(log.dbId)} className="opacity-0 group-hover/log:opacity-100 p-1 hover:bg-white/10 rounded transition-all text-red-400 flex-shrink-0" title="삭제"><Trash2 size={14} /></button>
                                     )}
                                 </div>
                             ))}
                         </div>
-
-                        {/* Guestbook Input for Friends */}
                         {!isMe && !chatMinimized && (
                             <form onSubmit={handleWriteGuestbook} className="px-5 py-3 bg-white/5 border-t border-white/10 flex gap-2">
-                                <input
-                                    type="text"
-                                    value={guestbookText}
-                                    onChange={(e) => setGuestbookText(e.target.value)}
-                                    placeholder="친구에게 방명록을 남겨보세요..."
-                                    className="flex-1 bg-transparent border-none outline-none text-white text-sm font-bold placeholder:text-gray-500"
-                                />
+                                <input type="text" value={guestbookText} onChange={(e) => setGuestbookText(e.target.value)} placeholder="친구에게 방명록을 남겨보세요..." className="flex-1 bg-transparent border-none outline-none text-white text-sm font-bold placeholder:text-gray-500" />
                                 <button type="submit" className="text-blue-400 font-black text-xs uppercase hover:text-blue-300 transition-colors">Write</button>
                             </form>
                         )}
-
                         {chatMinimized && chatLogs.length > 0 && (
                             <div className="flex-1 px-5 py-2 flex items-center gap-3">
                                 {(() => {
-                                    // If friend view, prioritize showing guestbook logs
                                     const logs = [...chatLogs].reverse();
-                                    const displayLog = !isMe
-                                        ? (logs.find(l => l.type === 'guestbook') || logs[0])
-                                        : logs[0];
-
-                                    return (
-                                        <>
-                                            <span className="text-[10px] text-blue-400 font-black">[{displayLog.timestamp}]</span>
-                                            <span className="text-sm text-white font-bold truncate pr-8">{displayLog.text}</span>
-                                        </>
-                                    );
+                                    const displayLog = !isMe ? (logs.find(l => l.type === 'guestbook') || logs[0]) : logs[0];
+                                    return <><span className="text-[10px] text-blue-400 font-black">[{displayLog.timestamp}]</span><span className="text-sm text-white font-bold truncate pr-8">{displayLog.text}</span></>;
                                 })()}
                             </div>
                         )}

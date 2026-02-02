@@ -1,82 +1,138 @@
+import { useState } from "react";
+import { 
+    Sparkles, Lightbulb, BookOpen, Code, ArrowRight, Loader2 
+} from "lucide-react";
+
 export default function AIAssistant({
-    aiPromptTemplate,
-    setAiPromptTemplate,
-    userPrompt,
-    setUserPrompt,
-    isEditMode,
-    setIsEditMode,
-    onGenerateContent
+    // --- State ---
+    isGenerating,
+    aiRecommendations, // { topics: [], concepts: [], examples: [] }
+    
+    // --- Actions ---
+    onApplyExample, // (code) => void : 에디터에 코드 삽입
+    onApplyTopic    // (title) => void : 제목 설정
 }) {
-    // TODO: 백엔드 API 연동
-    // POST /ai/suggest - AI 제안 받기
-    // POST /blog/post - 블로그 포스팅
-    // PUT /blog/post/{id} - 블로그 수정
+    if (!aiRecommendations && !isGenerating) {
+        return (
+            <div className="w-80 bg-gray-50 border-l border-gray-200 p-6 flex flex-col items-center justify-center text-center h-full">
+                <div className="bg-white p-4 rounded-full shadow-sm mb-4">
+                    <Sparkles className="text-purple-500" size={32} />
+                </div>
+                <h3 className="text-gray-900 font-bold mb-2">AI Assistant</h3>
+                <p className="text-gray-500 text-sm leading-relaxed">
+                    Select a source repository and click 
+                    <span className="font-bold text-purple-600 mx-1">Generate Draft</span> 
+                    to get AI-powered suggestions.
+                </p>
+            </div>
+        );
+    }
+
+    if (isGenerating) {
+        return (
+            <div className="w-80 bg-gray-50 border-l border-gray-200 flex flex-col items-center justify-center h-full">
+                <Loader2 className="animate-spin text-purple-600 mb-4" size={40} />
+                <p className="text-gray-600 font-medium animate-pulse">Analyzing Code Context...</p>
+                <p className="text-gray-400 text-xs mt-2">Checking Diffs, PRs & Structure</p>
+            </div>
+        );
+    }
+
+    const { recommended_topics, key_concepts, code_examples } = aiRecommendations;
 
     return (
-        <div className="w-80 bg-gray-50 p-4 flex flex-col gap-4 overflow-hidden relative">
-
-            {/* AI Template Card */}
-            <div className="bg-white rounded-xl p-4 shadow-md border border-gray-200">
-                <h3 className="font-bold text-base mb-3 text-gray-700">AI Template</h3>
-                <div className="space-y-2">
-                    {[
-                        { value: "tech-blog", label: "Tech Blog" },
-                        { value: "project-doc", label: "Project Doc" },
-                        { value: "custom", label: "Custom" }
-                    ].map((template) => (
-                        <label key={template.value} className="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-gray-50">
-                            <input
-                                type="radio"
-                                name="ai-template"
-                                value={template.value}
-                                checked={aiPromptTemplate === template.value}
-                                onChange={(e) => setAiPromptTemplate(e.target.value)}
-                                className="w-4 h-4 text-blue-600"
-                            />
-                            <span className="text-sm">{template.label}</span>
-                        </label>
-                    ))}
-                </div>
+        <div className="w-80 bg-white border-l border-gray-200 flex flex-col h-full shadow-xl z-20 font-sans">
+            
+            {/* Header */}
+            <div className="p-4 border-b border-purple-100 bg-purple-50 flex items-center gap-2">
+                <Sparkles className="text-purple-600" size={18} />
+                <h3 className="font-bold text-purple-900">AI Suggestions</h3>
             </div>
 
-            {/* User Prompt Card */}
-            <div className="bg-white rounded-xl p-4 shadow-md border border-gray-200">
-                <label className="block text-sm font-medium mb-2 text-gray-700">User Prompt</label>
-                <textarea
-                    value={userPrompt}
-                    onChange={(e) => setUserPrompt(e.target.value)}
-                    placeholder="Ask AI for help..."
-                    rows={3}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none text-sm"
-                />
-                <button
-                    onClick={onGenerateContent}
-                    className="w-full mt-2 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-all shadow-sm hover:shadow-md font-medium text-sm"
-                >
-                    Generate with AI
-                </button>
+            {/* Scrollable Content */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar">
+                
+                {/* 1. Recommended Topics */}
+                {recommended_topics?.length > 0 && (
+                    <Section title="Recommended Titles" icon={Lightbulb} color="text-yellow-500">
+                        <div className="space-y-3">
+                            {recommended_topics.map((topic, idx) => (
+                                <div key={idx} className="group bg-yellow-50 p-3 rounded-lg border border-yellow-100 hover:border-yellow-300 transition-all cursor-pointer"
+                                     onClick={() => onApplyTopic && onApplyTopic(topic.title)}>
+                                    <h4 className="text-sm font-bold text-gray-800 mb-1 flex justify-between items-start">
+                                        {topic.title}
+                                        <ArrowRight size={14} className="opacity-0 group-hover:opacity-100 text-yellow-600 transition-opacity" />
+                                    </h4>
+                                    <p className="text-xs text-gray-600 leading-snug">{topic.reason}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </Section>
+                )}
+
+                {/* 2. Key Concepts */}
+                {key_concepts?.length > 0 && (
+                    <Section title="Key Concepts" icon={BookOpen} color="text-blue-500">
+                        <div className="space-y-3">
+                            {key_concepts.map((concept, idx) => (
+                                <div key={idx} className="bg-blue-50 p-3 rounded-lg border border-blue-100">
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                                        <h4 className="text-sm font-bold text-gray-800">{concept.name}</h4>
+                                    </div>
+                                    <p className="text-xs text-gray-600 leading-snug pl-3.5">
+                                        {concept.description}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
+                    </Section>
+                )}
+
+                {/* 3. Code Examples */}
+                {code_examples?.length > 0 && (
+                    <Section title="Code Examples" icon={Code} color="text-green-600">
+                        <div className="space-y-4">
+                            {code_examples.map((example, idx) => (
+                                <div key={idx} className="bg-gray-50 rounded-lg border border-gray-200 overflow-hidden">
+                                    <div className="p-2 bg-gray-100 border-b border-gray-200 flex justify-between items-center">
+                                        <span className="text-xs font-bold text-gray-600 truncate max-w-[180px]">
+                                            {example.title}
+                                        </span>
+                                        <button 
+                                            onClick={() => onApplyExample && onApplyExample(example.code)}
+                                            className="text-[10px] bg-white border border-gray-300 px-2 py-1 rounded hover:bg-gray-50 text-gray-600 font-medium transition-colors"
+                                        >
+                                            Insert
+                                        </button>
+                                    </div>
+                                    <div className="p-2 overflow-x-auto">
+                                        <pre className="text-[10px] font-mono text-gray-800 leading-relaxed">
+                                            {example.code}
+                                        </pre>
+                                    </div>
+                                    {example.description && (
+                                        <div className="p-2 bg-green-50 border-t border-gray-200 text-[10px] text-green-800">
+                                            💡 {example.description}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </Section>
+                )}
+
             </div>
-
-            {/* AI Suggestions Card */}
-            <div className="flex-1 bg-white rounded-xl p-4 shadow-md border border-gray-200 flex flex-col min-h-0">
-                <label className="block text-sm font-medium mb-2 text-gray-700">AI Suggestions</label>
-                <div className="flex-1 border border-gray-300 rounded-lg p-3 overflow-y-auto bg-gray-50">
-                    <div className="text-sm space-y-2 text-gray-700">
-                        <div>- Recommended Topics</div>
-                        <div>- Code Examples</div>
-                        <div>- Structure Frame</div>
-                    </div>
-                </div>
-            </div>
-
-            {/* Floating Action Button */}
-            <button
-                onClick={() => setIsEditMode(!isEditMode)}
-                className="w-full py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all shadow-lg hover:shadow-xl hover:scale-105 font-semibold text-sm"
-            >
-                {isEditMode ? "수정 (Update)" : "게시 (Post)"}
-            </button>
-
         </div>
     );
 }
+
+// --- UI Helper ---
+const Section = ({ title, icon: Icon, color, children }) => (
+    <div className="animate-fade-in-up">
+        <h4 className={`text-xs font-bold uppercase tracking-wider mb-3 flex items-center gap-1.5 ${color}`}>
+            <Icon size={14} /> {title}
+        </h4>
+        {children}
+    </div>
+);

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PlusSquare, PenTool, ExternalLink, Home } from 'lucide-react';
 import useUserStore from '../store/useUserStore';
@@ -69,6 +69,10 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
         return mod ? mod.default : null;
     };
 
+    const [isCharging, setIsCharging] = useState(false);
+    const [showLevelUp, setShowLevelUp] = useState(false);
+    const prevLevelRef = useRef(null);
+
     const loadData = () => {
         const effectiveUserId = isMe ? null : targetUserId;
         const checkUrl = effectiveUserId
@@ -88,7 +92,17 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
             .catch(e => setHasBlog(false));
 
         apiClient.get(avatarUrl)
-            .then(res => setAvatarData(res.data))
+            .then(res => {
+                const newData = res.data;
+
+                // 레벨업 감지 (본인일 때만)
+                if (isMe && prevLevelRef.current !== null && newData.level > prevLevelRef.current) {
+                    setShowLevelUp(true);
+                    setTimeout(() => setShowLevelUp(false), 2000); // 2초로 단축
+                }
+                prevLevelRef.current = newData.level;
+                setAvatarData(newData);
+            })
             .catch(e => console.error(e));
 
         if (!isMe) {
@@ -103,10 +117,12 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     useEffect(() => {
         loadData();
 
-        // [추가] 보상 수령 등 외부 트리거에 의한 즉시 갱신 리스너
+        // 퀘스트 보상 수령 등 이벤트 수신
         const handleAvatarUpdate = () => {
-            console.log("✨ 아바타 정보 갱신 이벤트 수신, 데이터를 새로고침합니다.");
+            console.log("✨ 아바타 정보 갱신 이벤트 수신");
+            setIsCharging(true); // 충전 이펙트 활성화
             loadData();
+            setTimeout(() => setIsCharging(false), 2000); // 2초 후 비활성화
         };
         window.addEventListener('avatarUpdated', handleAvatarUpdate);
 
@@ -122,7 +138,6 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     const avatarName = avatarData ? getAnimalNameWithPrefix(avatarData.match_type, avatarData.growth_stage) : '알';
 
     const handleMyHomeClick = () => {
-        // Navigate with state to trigger loading
         navigate('/', { state: { showLoading: true } });
     };
 
@@ -136,9 +151,36 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     }, [avatarData]);
 
     return (
-        <div className="flex flex-col h-full space-y-4 overflow-hidden">
+        <div className="flex flex-col h-full space-y-4 overflow-hidden relative">
+            {/* Level Up Overlay */}
+            {showLevelUp && (
+                <div className="level-up-overlay" onClick={() => setShowLevelUp(false)}>
+                    <div className="level-up-content relative">
+                        {/* Star Burst Particles */}
+                        {[...Array(12)].map((_, i) => (
+                            <div
+                                key={i}
+                                className="level-up-star"
+                                style={{
+                                    '--dx': `${(Math.random() - 0.5) * 400}px`,
+                                    '--dy': `${(Math.random() - 0.5) * 400}px`,
+                                    animationDelay: `${Math.random() * 0.5}s`
+                                }}
+                            ></div>
+                        ))}
+
+                        <h1 className="text-7xl font-black text-yellow-400 drop-shadow-[0_0_20px_rgba(251,191,36,0.8)] mb-4" style={{ fontFamily: 'RoundedFixedsys' }}>
+                            LEVEL UP!
+                        </h1>
+                        <p className="text-3xl font-bold text-white uppercase tracking-widest py-2 px-8 " style={{ fontFamily: 'RoundedFixedsys' }}>
+                            Lv.{avatarData?.level}
+                        </p>
+                    </div>
+                </div>
+            )}
+
             {/* Profile Section */}
-            <Panel className="flex-shrink-0 rounded-xl">
+            <Panel className="flex-shrink-0">
                 <div className="flex items-center space-x-3 mb-4">
                     {/* Profile Picture with Character Badge */}
                     <div className="w-14 h-14 relative flex-shrink-0">
@@ -171,11 +213,16 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                         </div>
                         <div className="text-xs text-gray-500 truncate mb-2">{avatarName}</div>
                         <div>
-                            <div className="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden mb-1">
+                            <div id="exp-bar-container" className="h-2.5 w-full bg-gray-100 rounded-full overflow-hidden mb-1 relative">
                                 <div
-                                    className={`h-full bg-gradient-to-r from-blue-400 to-indigo-500 ${hasLoaded ? 'transition-all duration-1000' : ''}`}
+                                    className={`h-full exp-bar-base ${isCharging ? 'exp-charging-state' : ''} ${hasLoaded ? '' : 'w-0'}`}
                                     style={{ width: `${(avatarData?.exp / avatarData?.max_exp) * 100 || 0}%` }}
-                                ></div>
+                                >
+                                    {/* Shimmer effect when charging */}
+                                    {isCharging && (
+                                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/50 to-transparent animate-shimmer"></div>
+                                    )}
+                                </div>
                             </div>
                             <div className="flex justify-between text-[10px] text-gray-400 font-bold uppercase tracking-tighter">
                                 <span>Exp</span>
@@ -212,10 +259,10 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                     <button
                         onClick={() => targetUser?.username && window.open(`https://${targetUser.username}.github.io`, '_blank')}
                         disabled={!hasBlog}
-                        className={`w-full py-4 rounded-lg border-2 text-base font-bold transition-colors flex items-center justify-center gap-2
+                        className={`w-full py-4 rounded-lg border-2 text-base font-bold transition-all flex items-center justify-center gap-2
                         ${hasBlog
-                                ? 'bg-gray-50 hover:bg-gray-100 border-gray-300 text-gray-700 hover:border-gray-400 cursor-pointer'
-                                : 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed opacity-70'
+                                ? 'bg-white/50 hover:bg-white border-gray-300 text-gray-700 hover:border-indigo-400 cursor-pointer shadow-sm'
+                                : 'bg-black/5 border-gray-200 text-gray-400 cursor-not-allowed opacity-70'
                             }`}
                     >
                         <span>{isMe ? '내 블로그' : '친구 블로그'}</span>
@@ -225,10 +272,10 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
             </Panel >
 
             {/* Calendar Section - Full Height */}
-            < div className="flex-1 flex flex-col" >
+            <Panel className="flex-1 flex flex-col overflow-hidden">
                 <BlogCalendar userId={isMe ? null : targetUserId} />
-            </div >
-        </div >
+            </Panel>
+        </div>
     );
 };
 

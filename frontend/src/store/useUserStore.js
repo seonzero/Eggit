@@ -40,41 +40,14 @@ const useUserStore = create((set, get) => ({
     // 블로그 정보 업데이트
     setBlog: (blog) => set({ blog }),
 
-    // 경험치 추가 + 성장 단계 체크
-    addExp: (amount, action) => set((state) => {
-        let newExp = state.avatar.exp + amount;
-        let newLevel = state.avatar.level;
-        let newStage = state.avatar.stage;
-        const maxExp = state.avatar.maxExp;
-
-        // 레벨업 처리
-        while (newExp >= maxExp) {
-            newExp -= maxExp;
-            newLevel += 1;
-        }
-
-        // 성장 단계 업데이트 (기획서: 알 → 애기 → 성인)
-        if (newLevel >= GROWTH_STAGES.ADULT.minLevel) {
-            newStage = 'ADULT';
-        } else if (newLevel >= GROWTH_STAGES.BABY.minLevel) {
-            newStage = 'BABY';
-        } else {
-            newStage = 'EGG';
-        }
-
-        // 경험치 내역 추가
+    // 경험치 내역 추가 (백엔드에서 레벨업 처리됨)
+    addExpHistory: (amount, action) => set((state) => {
         const newHistory = [
             { id: Date.now(), action, exp: amount, date: new Date().toISOString().split('T')[0] },
             ...state.expHistory
         ].slice(0, 10); // 최근 10개만 유지
 
         return {
-            avatar: {
-                ...state.avatar,
-                exp: newExp,
-                level: newLevel,
-                stage: newStage
-            },
             expHistory: newHistory
         };
     }),
