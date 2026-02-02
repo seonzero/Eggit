@@ -1,0 +1,83 @@
+services:
+  # 1. MySQL (DB) - Internal Only
+  db:
+    image: mysql:8.0
+    container_name: my-db-prod
+    restart: always
+    env_file:
+      - .env.prod
+    volumes:
+      - db_data_prod:/var/lib/mysql
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 2. Redis - Internal Only
+  redis:
+    image: redis:alpine
+    container_name: my-redis-prod
+    restart: always
+
+  # 3. Backend (FastAPI)
+  backend:
+    build: ./backend
+    container_name: my-backend-prod
+    restart: always
+    # IMPORTANT: Overriding startup command to REMOVE destructive initialization (drop/seed)
+    command: >
+      sh -c " echo 'Waiting for DB...' && python -c \"import time; time.sleep(5)\" && echo '🚀 Running Migrations...' && alembic upgrade head && echo '✅ Starting Server...' && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    env_file:
+      - .env.prod
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  # 4. Celery Worker
+  celery_worker:
+    build: ./backend
+    container_name: my-celery-prod
+    restart: always
+    command: celery -A app.worker.celery_app worker --loglevel=info
+    env_file:
+      - .env.prod
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - backend
+      - redis
+
+  # 5. Frontend Build (Static Asset Generation)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    container_name: my-frontend-build-prod
+    volumes:
+      - frontend_dist:/dist
+
+  # 6. Nginx Reverse Proxy & Static File Server
+  nginx:
+    image: nginx:alpine
+    container_name: my-nginx-prod
+    restart: always
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - frontend_dist:/usr/share/nginx/html:ro
+      # SSL 인증서 (외부에서 생성 후 경로 연결)
+      # - /etc/letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      - frontend
+      - backend
+
+volumes:
+  db_data_prod:
+  frontend_dist:
