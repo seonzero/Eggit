@@ -11,8 +11,11 @@ import asyncio
 # 깃 로그인 과정
 class GitHubService:
     @staticmethod
-    async def get_token(code: str):
+    async def get_token(code: str, redirect_uri: str = None):
         """프론트에서 받은 code를 사용하여 GitHub Access Token을 요청"""
+        # [Fix] 전달받은 리다이렉트 주소가 없으면 기본값(로컬) 사용
+        target_redirect_uri = redirect_uri or "http://localhost:5173/auth/callback"
+        
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 "https://github.com/login/oauth/access_token",
@@ -21,7 +24,7 @@ class GitHubService:
                     "client_id": settings.GITHUB_CLIENT_ID,
                     "client_secret": settings.GITHUB_CLIENT_SECRET,
                     "code": code,
-                    "redirect_uri": f"{settings.FRONTEND_URL}/auth/callback"
+                    "redirect_uri": target_redirect_uri
                 },
             )
             
