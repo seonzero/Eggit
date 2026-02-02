@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../utils/apiClient';
 import { Panel } from './CommonUI';
-import { ArrowRight, Trash2, X, Sun, Home, Gift } from 'lucide-react'; 
+import { ArrowRight, Trash2, X, Sun, Home, Gift, ExternalLink, MessageCircle } from 'lucide-react'; 
 import NotificationPopup from './NotificationPopup';
 import useUserStore from '../store/useUserStore';
 import useDeploymentStore from '../store/useDeploymentStore'; 
@@ -10,7 +10,7 @@ import TitleLogo from '../assets/images/TitleLogo.png';
 import InsideBg from '../assets/images/inside.png';
 import OutsideBg from '../assets/images/outside.png';
 import GiftBoxModal from './GiftBoxModal';
-import { useGeneration } from '../contexts/GenerationContext'; // [추가] Context Hook Import
+import { useGeneration } from '../contexts/GenerationContext'; 
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/**/*.png', { eager: true });
@@ -32,9 +32,11 @@ const avatarQuotes = [
 const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
-    const { deployStatus, deployMessage, resetStatus } = useDeploymentStore();
+    
+    // Deployment Store (블로그 배포 상태)
+    const { deployStatus, deployMessage, blogUrl, resetStatus: resetDeploy } = useDeploymentStore();
 
-    // [New] AI Generation Context
+    // AI Generation Context (AI 포스팅 생성 상태)
     const { genStatus, genResult, resetGeneration } = useGeneration(); 
 
     const [avatarData, setAvatarData] = useState(null);
@@ -44,7 +46,11 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const [chatHeight, setChatHeight] = useState(140); 
     const [isDragging, setIsDragging] = useState(false);
     const chatPanelRef = useRef(null);
+    
+    // [State] 말풍선 통합 관리
     const [currentQuote, setCurrentQuote] = useState("");
+    const [bubbleAction, setBubbleAction] = useState(null); // { label, onClick, icon }
+
     const [needsTest, setNeedsTest] = useState(false);
     const [notification, setNotification] = useState({ show: false, message: '', type: 'info' });
     const [guestbookText, setGuestbookText] = useState("");
@@ -75,89 +81,131 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         checkGift();
     }, [isMe]);
 
-    // 2. Deployment Status & Chat Logs (기존 로직 유지)
-    useEffect(() => {
-        if (!deployStatus || deployStatus === 'idle') return;
-        
-        // AI 작업 중이 아닐 때만 배포 메시지 표시 (우선순위: AI > Deploy)
-        if (genStatus === 'idle') {
-            setCurrentQuote(deployMessage);
-        }
-
-        const newLog = {
-            id: `sys-${Date.now()}`,
-            type: deployStatus === 'success' ? 'complete' : 'greeting', 
-            text: `📢 ${deployMessage}`,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        };
-        setChatLogs(prev => [...prev.slice(-19), newLog]);
-        
-        if (deployStatus === 'success' || deployStatus === 'error') {
-            const timer = setTimeout(() => {
-                resetStatus();
-                // AI 작업 중이 아닐 때만 랜덤 대사 복귀
-                if (isMe && genStatus === 'idle') {
-                    const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
-                    setCurrentQuote(randomQuote);
-                } else if (!isMe) {
-                    setCurrentQuote("");
-                }
-            }, 5000); 
-            return () => clearTimeout(timer);
-        }
-    }, [deployStatus, deployMessage, resetStatus, isMe, genStatus]);
-
-    // 3. [New] AI Status Handling (말풍선 제어)
+    // 2. [Integrated Logic] 상태 변화에 따른 말풍선 및 로그 처리 (배포 + AI)
+    // 우선순위: 배포 > AI > 대기(랜덤대사)
     useEffect(() => {
         if (!isMe) return;
 
-        if (genStatus === 'processing') {
-            setCurrentQuote("AI가 열심히 글을 쓰는 중이에요... 🧠✍️");
-        } else if (genStatus === 'success') {
-            setCurrentQuote("글 작성이 완료되었어요! 클릭해서 확인해보세요! 🎉");
-        } else if (genStatus === 'failure') {
-            setCurrentQuote("앗, 글 작성 중에 오류가 발생했어요. 😢");
+        // (A) 배포 상태 처리
+        if (deployStatus && deployStatus !== 'idle') {
+            if (deployStatus === 'processing') {
+                setCurrentQuote(deployMessage || "블로그를 배포하고 있어요! 🚀");
+                setBubbleAction(null);
+            } else if (deployStatus === 'success') {
+                setCurrentQuote("배포가 완료되었습니다! 구경 가볼까요? 🎉");
+                setBubbleAction({
+                    label: "내 블로그 가기",
+                    icon: ExternalLink,
+                    onClick: () => {
+                        if (blogUrl) window.open(blogUrl, '_blank');
+                        resetDeploy(); // 상태 초기화 -> 말풍선 사라짐
+                        setBubbleAction(null);
+                    }
+                });
+            } else if (deployStatus === 'error') {
+                setCurrentQuote("배포 중 오류가 발생했어요. 다시 시도해주세요. 😢");
+                setBubbleAction({
+                    label: "확인",
+                    icon: X,
+                    onClick: () => {
+                        resetDeploy();
+                        setBubbleAction(null);
+                    }
+                });
+            }
+            // 시스템 로그 추가 (배포 관련만)
+            addSystemLog(deployStatus === 'success' ? 'complete' : 'greeting', `📢 ${deployMessage || "배포 상태 변경됨"}`);
+            return;
         }
-        // idle 상태일 때는 Random Quote Effect가 담당
-    }, [genStatus, isMe]);
 
-    // 4. Random quote (기존 로직 + AI 상태 체크 추가)
+        // (B) AI 생성 상태 처리
+        if (genStatus && genStatus !== 'idle') {
+            if (genStatus === 'processing') {
+                setCurrentQuote("AI가 열심히 글을 쓰는 중이에요... 🧠✍️");
+                setBubbleAction(null);
+            } else if (genStatus === 'success') {
+                setCurrentQuote("글 작성이 완료되었어요! 확인해보러 갈까요? ✨");
+                setBubbleAction({
+                    label: "결과 확인하기",
+                    icon: ArrowRight,
+                    onClick: () => {
+                        // 결과 데이터를 가지고 페이지 이동
+                        const targetTab = genResult?.task_type?.includes('tech') ? 'tech' : 'docs';
+                        navigate(`/blog/posting?tab=${targetTab}`, { state: { aiResult: genResult } });
+                        resetGeneration(); // 상태 초기화 -> 말풍선 사라짐
+                        setBubbleAction(null);
+                    }
+                });
+            } else if (genStatus === 'failure') {
+                setCurrentQuote("앗, 글 작성 중에 오류가 발생했어요. 😢");
+                setBubbleAction({
+                    label: "확인",
+                    icon: X,
+                    onClick: () => {
+                        resetGeneration();
+                        setBubbleAction(null);
+                    }
+                });
+            }
+            return;
+        }
+
+        // (C) 아무 작업도 없을 때 -> 초기화
+        setBubbleAction(null);
+
+    }, [deployStatus, deployMessage, blogUrl, genStatus, genResult, isMe]);
+
+
+    // 3. Random quote (Idle 상태일 때만 실행)
     useEffect(() => {
         if (!isMe) { setCurrentQuote(""); return; }
         
-        // 배포 중이거나 AI 작업 중이면 랜덤 대사 실행 안 함
-        if (deployStatus !== 'idle' || genStatus !== 'idle') return;
+        // 작업 중이거나 액션 버튼이 활성화된 상태면 랜덤 대사 금지
+        if (deployStatus !== 'idle' || genStatus !== 'idle' || bubbleAction) return;
 
+        // 초기 진입 시 실행
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
         setCurrentQuote(randomQuote);
-        
-        const newLog = { id: `quote-${Date.now()}`, type: 'quote', text: `🗨️ ${randomQuote}`, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
-        setChatLogs(prev => [...prev.slice(-19), newLog]);
-    }, [isMe, deployStatus, genStatus]); 
+        addSystemLog('quote', `🗨️ ${randomQuote}`);
+
+        // 주기적으로 대사 변경 (선택 사항 - 여기선 초기 1회만)
+    }, [isMe, deployStatus, genStatus, bubbleAction]); 
+
+
+    // [Helper] 로그 추가 함수 (중복 방지)
+    const addSystemLog = (type, text) => {
+        const newLog = { 
+            id: `sys-${Date.now()}-${Math.random()}`, 
+            type, 
+            text, 
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
+        };
+        setChatLogs(prev => {
+            if (prev.length > 0 && prev[prev.length - 1].text === text) return prev;
+            return [...prev.slice(-19), newLog];
+        });
+    };
 
     // 5. Avatar Load & Guestbook
     const loadAvatar = () => {
         const url = isMe ? '/avatar/me' : `/avatar/user/${targetUserId}`;
-
-        apiClient.get(url)
-            .then(res => {
-                setAvatarData(res.data);
-                const stage = res.data.growth_stage?.toUpperCase();
-                if (isMe && (stage === 'EGG' || res.data.level === 1)) {
-                    setNeedsTest(true);
-                } else {
-                    setNeedsTest(false);
-                }
-                setLoading(false);
-            })
-            .catch(err => {
-                console.error('Avatar API Error:', err);
-                if (isMe) {
-                    setAvatarData({ growth_stage: 'EGG', level: 1, exp: 0, max_exp: 10 });
-                    setNeedsTest(true);
-                }
-                setLoading(false);
-            });
+        apiClient.get(url).then(res => {
+            setAvatarData(res.data);
+            const stage = res.data.growth_stage?.toUpperCase();
+            if (isMe && (stage === 'EGG' || res.data.level === 1)) {
+                setNeedsTest(true);
+            } else {
+                setNeedsTest(false);
+            }
+            setLoading(false);
+        }).catch(err => {
+            console.error('Avatar API Error:', err);
+            if (isMe) {
+                setAvatarData({ growth_stage: 'EGG', level: 1, exp: 0, max_exp: 10 });
+                setNeedsTest(true);
+            }
+            setLoading(false);
+        });
     };
 
     const loadGuestbookLogs = async () => {
@@ -177,7 +225,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     useEffect(() => {
         loadAvatar();
         if (isMe) {
-            setChatLogs([{ id: 'greeting', type: 'greeting', text: '안녕! 오늘도 힘내서 코딩하자! 💪', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }]);
+            // 초기 인사말
+            addSystemLog('greeting', '안녕! 오늘도 힘내서 코딩하자! 💪');
         } else {
             loadGuestbookLogs();
         }
@@ -186,7 +235,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         return () => { window.removeEventListener('avatarUpdated', handleAvatarUpdate); };
     }, [isMe, targetUserId]);
 
-    // Helper functions
     const handleWriteGuestbook = async (e) => {
         e.preventDefault();
         const tid = targetUserId;
@@ -209,15 +257,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             showNotification("방명록이 삭제되었습니다.", "info");
             loadGuestbookLogs();
         } catch (err) { console.error("방명록 삭제 실패:", err); showNotification("삭제 실패했습니다.", "error"); }
-    };
-
-    // [New] AI 결과 확인 클릭 핸들러
-    const handleBubbleClick = () => {
-        if (genStatus === 'success') {
-            // 결과 데이터 전달하며 블로그 작성 페이지로 이동
-            navigate('/blog/post', { state: { aiResult: genResult } });
-            resetGeneration(); // 상태 초기화 (말풍선 복구)
-        }
     };
 
     const getAvatarSrc = (data) => {
@@ -281,37 +320,23 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             )}
 
             {/* Gift Layer */}
-            {isMe && giftStatus !== 'none' && (
+            {isMe && giftStatus === 'unopened' && !showGiftModal && (
                 <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 50 }}>
-                    {giftStatus === 'unopened' && !showGiftModal && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[2px] animate-fade-in pointer-events-auto">
-                            <div 
-                                className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform duration-300 group"
-                                onClick={() => setShowGiftModal(true)}
-                            >
-                                <div className="relative">
-                                    <Gift size={120} className="text-pink-500 drop-shadow-[0_0_30px_rgba(236,72,153,0.8)] animate-bounce" />
-                                    <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 rounded-full animate-ping"></div>
-                                </div>
-                                <div className="mt-6 bg-white/95 px-6 py-3 rounded-2xl shadow-2xl border-2 border-pink-300 animate-pulse group-hover:bg-white">
-                                    <p className="text-lg font-black text-gray-800">🎁 오늘의 선물이 도착했습니다!</p>
-                                    <p className="text-xs text-center text-gray-500 font-bold mt-1">클릭해서 열어보세요</p>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                    {giftStatus === 'opened' && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[2px] animate-fade-in pointer-events-auto">
                         <div 
-                            className="absolute bottom-20 right-8 pointer-events-auto cursor-pointer hover:scale-110 transition-transform group" 
+                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform duration-300 group"
                             onClick={() => setShowGiftModal(true)}
-                            title="오늘의 선물 다시 보기"
                         >
-                            <div className="relative p-2 bg-white/10 backdrop-blur-md rounded-full border border-white/20 hover:bg-white/20 transition-colors">
-                                <Gift size={32} className="text-pink-400 drop-shadow-md opacity-90 group-hover:opacity-100 group-hover:text-pink-500" />
-                                <div className="absolute top-0 right-0 w-2.5 h-2.5 bg-green-400 rounded-full border border-white"></div>
+                            <div className="relative">
+                                <Gift size={120} className="text-pink-500 drop-shadow-[0_0_30px_rgba(236,72,153,0.8)] animate-bounce" />
+                                <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 rounded-full animate-ping"></div>
+                            </div>
+                            <div className="mt-6 bg-white/95 px-6 py-3 rounded-2xl shadow-2xl border-2 border-pink-300 animate-pulse group-hover:bg-white">
+                                <p className="text-lg font-black text-gray-800">🎁 오늘의 선물이 도착했습니다!</p>
+                                <p className="text-xs text-center text-gray-500 font-bold mt-1">클릭해서 열어보세요</p>
                             </div>
                         </div>
-                    )}
+                    </div>
                 </div>
             )}
 
@@ -327,11 +352,24 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                         <img src={TitleLogo} alt="Eggit Logo" className="w-40 h-auto drop-shadow-md opacity-80" />
                     </div>
 
-                    {/* Toggle Button */}
-                    <div className="absolute top-4 right-4 z-20">
-                        <button onClick={() => setIsOutside(!isOutside)} className="w-12 h-12 bg-white/20 backdrop-blur-md border border-white/40 rounded-xl flex items-center justify-center cursor-pointer hover:bg-white/40 active:scale-95 transition-all text-white" title={isOutside ? "집 안으로" : "밖으로"}>
+                    {/* Right Top Toolbar (Toggle + Gift) */}
+                    <div className="absolute top-4 right-4 z-20 flex flex-col gap-2">
+                        <button 
+                            onClick={() => setIsOutside(!isOutside)} 
+                            className="w-12 h-12 bg-white/20 backdrop-blur-md border border-white/40 rounded-xl flex items-center justify-center cursor-pointer hover:bg-white/40 active:scale-95 transition-all text-white shadow-lg" 
+                            title={isOutside ? "집 안으로" : "밖으로"}
+                        >
                             {isOutside ? <Home size={24} /> : <Sun size={24} />}
                         </button>
+                        {isMe && giftStatus === 'opened' && (
+                             <button
+                                onClick={() => setShowGiftModal(true)}
+                                className="w-12 h-12 bg-white/20 backdrop-blur-md border border-white/40 rounded-xl flex items-center justify-center cursor-pointer hover:bg-white/40 active:scale-95 transition-all group shadow-lg"
+                                title="오늘의 선물 다시 보기"
+                            >
+                                <Gift size={24} className="text-pink-300 group-hover:text-pink-500 drop-shadow-md transition-colors" />
+                            </button>
+                        )}
                     </div>
                 </div>
                 
@@ -340,76 +378,79 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                     <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
 
                         {/* ======================================================= */}
-                        {/* [Modified] 말풍선 로직 (테스트 필요, AI 상태, 일반 대사 통합) */}
+                        {/* [Modified] 말풍선 (Bubble) Component */}
                         {/* ======================================================= */}
                         {(needsTest || currentQuote) && isMe && (
-                            <div
-                                onClick={needsTest ? () => navigate('/test', { state: { mode: 'egg', matchType: avatarData?.match_type } }) : handleBubbleClick}
-                                className={`absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50 transition-all duration-300
-                                    ${(needsTest || genStatus === 'success') ? "cursor-pointer hover:scale-105 active:scale-95" : ""}`}
-                            >
-                                <div className={`speech-bubble-tiled p-2 text-center animate-fade-in
-                                    ${genStatus === 'processing' ? 'border-purple-300 bg-purple-50 text-purple-800' : ''}
-                                    ${genStatus === 'success' ? 'border-green-400 bg-green-50 text-green-800 ring-2 ring-green-200' : ''}
-                                    ${genStatus === 'failure' ? 'border-red-300 bg-red-50 text-red-800' : ''}
+                            <div className="mb-4 relative animate-bounce-subtle">
+                                <div className={`
+                                    relative bg-white px-6 py-4 rounded-3xl shadow-xl border-2 max-w-xs text-center
+                                    ${bubbleAction ? 'border-indigo-400 ring-4 ring-indigo-100' : 'border-gray-200'}
+                                    ${(genStatus === 'failure' || deployStatus === 'error') ? 'border-red-400 bg-red-50' : ''}
                                 `}>
-                                    <p className="font-bold text-sm leading-relaxed" style={{ fontFamily: 'RoundedFixedsys', color: 'inherit' }}>
+                                    {/* 텍스트 */}
+                                    <p className="font-bold text-gray-800 text-sm whitespace-pre-wrap leading-relaxed" style={{ fontFamily: 'RoundedFixedsys', color: 'inherit' }}>
                                         {needsTest ? "알을 깨러 가볼까요? 🥚✨" : currentQuote}
                                     </p>
+
+                                    {/* 액션 버튼 (조건부 렌더링) */}
+                                    {bubbleAction && (
+                                        <button 
+                                            onClick={bubbleAction.onClick}
+                                            className="mt-3 w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-md active:scale-95"
+                                        >
+                                            {bubbleAction.label}
+                                            {bubbleAction.icon && <bubbleAction.icon size={12} strokeWidth={3} />}
+                                        </button>
+                                    )}
+
+                                    {/* 말풍선 꼬리 */}
+                                    <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-5 h-5 bg-white border-b-2 border-r-2 border-gray-200 rotate-45"></div>
                                 </div>
                             </div>
                         )}
 
-                        <div className={`relative w-60 h-60 flex items-center justify-center transition-transform duration-500 hover:scale-105 z-20 ${isOutside ? 'outside-avatar-shadow animate-float' : 'drop-shadow-2xl animate-float'}`}>
+                        {/* Avatar Image */}
+                        <div 
+                            className={`w-60 h-60 transition-transform duration-500 hover:scale-105 cursor-pointer ${isOutside ? 'outside-avatar-shadow animate-float' : 'drop-shadow-2xl animate-float'}`}
+                            onClick={needsTest ? () => navigate('/test', { state: { mode: 'egg', matchType: avatarData?.match_type } }) : null}
+                        >
                             {avatarSrc ? <img src={avatarSrc} alt="Avatar" className="h-full w-full object-contain" /> : <span className="text-7xl">🥚</span>}
                         </div>
-
                     </div>
                 </div>
 
-                {/* Chat panel (Z-Index: 10) */}
-                <div ref={chatPanelRef} className="absolute bottom-4 left-4 right-4" style={{ zIndex: 10, height: chatMinimized ? '48px' : `${chatHeight}px`, transition: isDragging ? 'none' : 'height 0.2s ease' }}>
+                {/* Chat Panel (Bottom) */}
+                <div ref={chatPanelRef} className="absolute bottom-4 left-4 right-4 z-20" style={{ height: chatMinimized ? '48px' : `${chatHeight}px`, transition: isDragging ? 'none' : 'height 0.2s ease' }}>
                     <div className="h-full bg-black/70 backdrop-blur-md rounded-2xl border-2 border-white/20 shadow-2xl flex flex-col overflow-hidden relative">
-                        <div onMouseDown={handleMouseDown} className="absolute top-0 left-0 right-0 h-4 cursor-ns-resize hover:bg-white/10 transition-colors z-30 group" title="드래그하여 크기 조절">
-                            <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-1 bg-white/30 rounded-full group-hover:bg-white/50"></div>
-                        </div>
-                        <button onClick={() => setChatMinimized(!chatMinimized)} className="absolute top-2 right-2 p-1.5 hover:bg-white/10 rounded-lg transition-colors z-20 bg-black/40 border border-white/10">
-                            <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                {chatMinimized ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /> : <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />}
-                            </svg>
+                        <div onMouseDown={handleMouseDown} className="absolute top-0 left-0 right-0 h-4 cursor-ns-resize z-30 group"><div className="absolute top-2 left-1/2 w-12 h-1 bg-white/30 rounded-full group-hover:bg-white/50"></div></div>
+                        <button onClick={() => setChatMinimized(!chatMinimized)} className="absolute top-2 right-2 p-1.5 hover:bg-white/10 rounded-lg text-white z-20">
+                            {chatMinimized ? <ArrowRight className="-rotate-90" size={16}/> : <ArrowRight className="rotate-90" size={16}/>}
                         </button>
+                        
                         <div className={`flex-1 overflow-y-auto px-5 py-4 space-y-2 no-scrollbar ${chatMinimized ? 'hidden' : ''}`}>
                             {chatLogs.map((log) => (
                                 <div key={log.id} className="flex items-center justify-between group/log animate-slide-in">
                                     <div className="flex items-start gap-2 min-w-0">
-                                        <span className={`text-[10px] font-black ${log.type === 'complete' ? 'text-green-400' : log.type === 'greeting' ? 'text-blue-400' : log.type === 'quote' ? 'text-yellow-300' : log.type === 'guestbook' ? 'text-pink-400' : 'text-orange-400'} flex-shrink-0`}>[{log.timestamp}]</span>
-                                        <span className={`text-sm font-bold leading-relaxed truncate ${log.type === 'quote' ? 'text-yellow-50' : 'text-white'}`}>{log.text}</span>
+                                        <span className={`text-[10px] font-black ${log.type === 'complete' ? 'text-green-400' : 'text-blue-400'} flex-shrink-0`}>[{log.timestamp}]</span>
+                                        <span className="text-sm font-bold text-white truncate">{log.text}</span>
                                     </div>
                                     {log.type === 'guestbook' && (isMe || log.authorId === currentUser?.id) && (
-                                        <button onClick={() => handleDeleteGuestbook(log.dbId)} className="opacity-0 group-hover/log:opacity-100 p-1 hover:bg-white/10 rounded transition-all text-red-400 flex-shrink-0" title="삭제"><Trash2 size={14} /></button>
+                                        <button onClick={() => handleDeleteGuestbook(log.dbId)} className="text-red-400 opacity-0 group-hover/log:opacity-100 hover:text-red-300"><Trash2 size={14}/></button>
                                     )}
                                 </div>
                             ))}
                         </div>
+                        
                         {!isMe && !chatMinimized && (
                             <form onSubmit={handleWriteGuestbook} className="px-5 py-3 bg-white/5 border-t border-white/10 flex gap-2">
-                                <input type="text" value={guestbookText} onChange={(e) => setGuestbookText(e.target.value)} placeholder="친구에게 방명록을 남겨보세요..." className="flex-1 bg-transparent border-none outline-none text-white text-sm font-bold placeholder:text-gray-500" />
-                                <button type="submit" className="text-blue-400 font-black text-xs uppercase hover:text-blue-300 transition-colors">Write</button>
+                                <input type="text" value={guestbookText} onChange={(e) => setGuestbookText(e.target.value)} placeholder="방명록 남기기..." className="flex-1 bg-transparent text-white text-sm font-bold outline-none" />
+                                <button type="submit" className="text-blue-400 font-black text-xs uppercase hover:text-blue-300">Write</button>
                             </form>
-                        )}
-                        {chatMinimized && chatLogs.length > 0 && (
-                            <div className="flex-1 px-5 py-2 flex items-center gap-3">
-                                {(() => {
-                                    const logs = [...chatLogs].reverse();
-                                    const displayLog = !isMe ? (logs.find(l => l.type === 'guestbook') || logs[0]) : logs[0];
-                                    return <><span className="text-[10px] text-blue-400 font-black">[{displayLog.timestamp}]</span><span className="text-sm text-white font-bold truncate pr-8">{displayLog.text}</span></>;
-                                })()}
-                            </div>
                         )}
                     </div>
                 </div>
             </div>
-        </Panel >
+        </Panel>
     );
 };
 

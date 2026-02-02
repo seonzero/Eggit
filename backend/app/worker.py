@@ -45,6 +45,8 @@ celery_app.conf.update(
     result_serializer="json",
     accept_content=["json"],
     result_expires=3600,  # 결과 1시간 유지
+    timezone='Asia/Seoul', 
+    enable_utc=False, # 서버 시간을 UTC로 강제 변환하지 않고 Local Time존중
 )
 
 
@@ -468,6 +470,6 @@ celery_app.conf.beat_schedule = {
     },
     "daily-gift-generation": {
         "task": "app.worker.task_schedule_daily_gifts",
-        "schedule": crontab(hour=8, minute=30), 
+        "schedule": crontab(hour=17, minute=30), 
     },
 }
