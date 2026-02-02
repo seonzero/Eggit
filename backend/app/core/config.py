@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     OPENAI_API_BASE: str = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
     OPENAI_MODEL_NAME: str = "gpt-4o-mini"
 
+    # Frontend URL for OAuth Redirects
+    FRONTEND_URL: str = "http://localhost:5173"
+
     class Config:
         env_file = ".env"
         extra = "ignore"  # <--- 이 줄을 추가하면 해결됩니다!
