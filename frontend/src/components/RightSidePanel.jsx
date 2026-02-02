@@ -46,10 +46,9 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         if (!token) return;
 
         try {
-            const [questsRes, dashboardRes, analyticsRes] = await Promise.all([
+            const [questsRes, dashboardRes] = await Promise.all([
                 apiClient.get('/quests/'),
-                apiClient.get('/dashboard/summary'),
-                apiClient.get(isMe ? '/analytics' : `/analytics?user_id=${targetUserId}`)
+                apiClient.get('/dashboard/summary')
             ]);
 
             if (Array.isArray(questsRes.data)) {
@@ -76,7 +75,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 totalVisitors: data.total_visitors || 0,
                 weeklyVisitors: data.weekly_visitors || 0,
                 techStack: data.tech_stack || [],
-                totalPosts: analyticsRes.data.weekly_posts || 0
+                totalPosts: data.weekly_post_count || 0
             });
 
             const savedBlog = localStorage.getItem('representative_blog_url');
