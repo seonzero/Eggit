@@ -92,95 +92,114 @@ const GiftBoxModal = ({ onClose }) => {
                 </div>
             )}
 
-            {/* 2. 선물 내용 (탭 UI로 분리) */}
+            {/* 2. 선물 내용 (Windows 모달 스타일) */}
             {step === 'opened' && giftContent && (
-                <div className="bg-white w-[90%] max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-scale-up">
+                <div className="w-[92%] max-w-3xl bg-white border-[3px] border-[#2D3748] overflow-hidden flex flex-col max-h-[90vh] animate-scale-in">
 
-                    {/* Header */}
-                    <div className="bg-gradient-to-r from-indigo-500 to-purple-600 p-6 flex justify-between items-center text-white">
-                        <h2 className="text-2xl font-black flex items-center gap-2">
-                            <Gift className="animate-wiggle" /> 오늘의 선물
-                        </h2>
-                        <button onClick={onClose} className="p-2 hover:bg-white/20 rounded-full transition-colors">
-                            <X size={24} />
-                        </button>
+                    {/* Retro Title Bar */}
+                    <div className="bg-[#B3E5FC] border-b-[3px] border-[#2D3748] px-5 py-3 flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                            <Gift size={20} className="text-[#2D3748]" />
+                            <span className="text-base font-black text-[#2D3748]" style={{ fontFamily: 'RoundedFixedsys' }}>
+                                gift_box.exe
+                            </span>
+                        </div>
+                        <div className="flex gap-2">
+                            <button className="w-7 h-7 bg-white border-[2px] border-[#2D3748] flex items-center justify-center text-xs font-bold cursor-default shadow-[1px_1px_0_0_#2D3748]">-</button>
+                            <button className="w-7 h-7 bg-white border-[2px] border-[#2D3748] flex items-center justify-center text-xs font-bold cursor-default shadow-[1px_1px_0_0_#2D3748]">□</button>
+                            <button
+                                onClick={onClose}
+                                className="w-7 h-7 bg-[#FFB3B3] border-[2px] border-[#2D3748] flex items-center justify-center text-sm font-bold hover:bg-[#ff8a8a] transition-colors shadow-[1px_1px_0_0_#2D3748]"
+                            >
+                                ×
+                            </button>
+                        </div>
                     </div>
 
-                    {/* Tabs */}
-                    <div className="flex border-b border-gray-200">
+                    {/* Tabs (Retro Style) */}
+                    <div className="flex bg-[#F7FAFC] border-b-[3px] border-[#2D3748]">
                         <button
                             onClick={() => setActiveTab('quiz')}
-                            className={`flex-1 py-4 font-bold text-sm flex items-center justify-center gap-2 transition-colors
-                                ${activeTab === 'quiz' ? 'text-indigo-600 border-b-4 border-indigo-600 bg-indigo-50' : 'text-gray-400 hover:text-gray-600'}`}
+                            className={`flex-1 py-3.5 font-black text-base flex items-center justify-center gap-3 transition-all
+                                ${activeTab === 'quiz'
+                                    ? 'bg-white text-[#2D3748] border-r-[3px] border-[#2D3748]'
+                                    : 'bg-[#EDF2F7] text-[#718096] border-r-[3px] border-[#2D3748] hover:bg-[#E2E8F0]'}`}
+                            style={{ fontFamily: 'RoundedFixedsys' }}
                         >
                             <HelpCircle size={18} /> 일일 퀴즈
                         </button>
                         <button
                             onClick={() => setActiveTab('blog')}
-                            className={`flex-1 py-4 font-bold text-sm flex items-center justify-center gap-2 transition-colors
-                                ${activeTab === 'blog' ? 'text-green-600 border-b-4 border-green-600 bg-green-50' : 'text-gray-400 hover:text-gray-600'}`}
+                            className={`flex-1 py-3.5 font-black text-base flex items-center justify-center gap-3 transition-all
+                                ${activeTab === 'blog'
+                                    ? 'bg-white text-[#2D3748]'
+                                    : 'bg-[#EDF2F7] text-[#718096] hover:bg-[#E2E8F0]'}`}
+                            style={{ fontFamily: 'RoundedFixedsys' }}
                         >
-                            <BookOpen size={18} /> 블로그 주제 추천
+                            <BookOpen size={18} /> 추천 주제
                         </button>
                     </div>
 
                     {/* Content Area */}
-                    <div className="p-6 overflow-y-auto custom-scrollbar flex-1 bg-gray-50">
+                    <div className="p-7 md:p-9 overflow-y-auto custom-scrollbar flex-1 bg-white">
 
                         {/* --- QUIZ TAB --- */}
                         {activeTab === 'quiz' && (
-                            <div className="space-y-6">
-                                <div className="bg-white p-6 rounded-2xl shadow-sm border border-indigo-100">
-                                    <span className="inline-block px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-black mb-3">
-                                        Today's Quiz
-                                    </span>
-                                    <h3 className="text-lg font-bold text-gray-800 leading-relaxed mb-6">
-                                        Q. {giftContent.quiz_item?.question || "퀴즈 데이터를 불러오지 못했습니다."}
-                                    </h3>
-
-                                    <div className="space-y-3">
-                                        {giftContent.quiz_item?.options?.map((opt, idx) => (
-                                            <button
-                                                key={idx}
-                                                onClick={() => {
-                                                    if (quizResult !== 'correct' && quizResult !== 'already_solved') {
-                                                        setSelectedOption(idx);
-                                                        setQuizResult(null); // 선택 바꾸면 결과 초기화
-                                                    }
-                                                }}
-                                                disabled={quizResult === 'correct' || quizResult === 'already_solved'}
-                                                className={`w-full p-4 rounded-xl text-left text-sm font-medium transition-all border-2
-                                                    ${selectedOption === idx
-                                                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700 shadow-md'
-                                                        : 'border-gray-200 bg-white text-gray-600 hover:border-indigo-300'
-                                                    }
-                                                    ${(quizResult === 'correct' || quizResult === 'already_solved') && selectedOption !== idx ? 'opacity-50' : ''}
-                                                `}
-                                            >
-                                                <span className="mr-2 font-bold">{String.fromCharCode(65 + idx)}.</span> {opt}
-                                            </button>
-                                        ))}
+                            <div className="space-y-8">
+                                <div className="space-y-4">
+                                    <div className="flex items-center gap-2">
+                                        <span className="px-3 py-1 bg-[#FEEBC8] border-2 border-[#2D3748] text-[#744210] text-[10px] font-black uppercase" style={{ fontFamily: 'RoundedFixedsys' }}>
+                                            TODAY_QUIZ.DAT
+                                        </span>
                                     </div>
+                                    <h3 className="text-2xl md:text-2xl font-black text-[#2D3748] leading-snug break-keep" style={{ fontFamily: 'RoundedFixedsys' }}>
+                                        Q. {giftContent.quiz_item?.question || "주제를 불러오는 중..."}
+                                    </h3>
                                 </div>
 
-                                {/* 결과 및 제출 버튼 */}
-                                <div
-                                    className="flex flex-col items-center gap-4"
-                                    ref={resultRef}
-                                    tabIndex={-1}
-                                >
+                                <div className="grid gap-3">
+                                    {giftContent.quiz_item?.options?.map((opt, idx) => (
+                                        <button
+                                            key={idx}
+                                            onClick={() => {
+                                                if (quizResult !== 'correct' && quizResult !== 'already_solved') {
+                                                    setSelectedOption(idx);
+                                                    setQuizResult(null);
+                                                }
+                                            }}
+                                            disabled={quizResult === 'correct' || quizResult === 'already_solved'}
+                                            className={`group w-full p-3.5 px-5 border-[3px] border-[#2D3748] flex items-center gap-5 transition-all
+                                                ${selectedOption === idx
+                                                    ? 'bg-[#E0F2FE] shadow-[3px_3px_0_0_#2D3748] translate-x-[-3px] translate-y-[-3px]'
+                                                    : 'bg-white hover:bg-[#F7FAFC] shadow-[5px_5px_0_0_#CBD5E1]'
+                                                }
+                                                ${(quizResult === 'correct' || quizResult === 'already_solved') && selectedOption !== idx ? 'opacity-50' : ''}
+                                            `}
+                                        >
+                                            <span className={`w-9 h-9 border-2 border-[#2D3748] flex items-center justify-center shrink-0 font-black text-base
+                                                ${selectedOption === idx ? 'bg-[#93C5FD]' : 'bg-[#EDF2F7] group-hover:bg-[#E2E8F0]'}`}
+                                                style={{ fontFamily: 'RoundedFixedsys' }}>
+                                                {String.fromCharCode(65 + idx)}
+                                            </span>
+                                            <span className="flex-1 text-left font-bold text-[#4A5568] text-lg break-keep" style={{ fontFamily: 'Umdot' }}>{opt}</span>
+                                        </button>
+                                    ))}
+                                </div>
+
+                                {/* 결과창 (Windows 스타일) */}
+                                <div className="flex flex-col items-center gap-6" ref={resultRef}>
                                     {quizResult === 'correct' || quizResult === 'already_solved' ? (
-                                        <div className="w-full bg-green-100 border border-green-400 text-green-800 px-4 py-3 rounded-xl flex items-start gap-3 animate-fade-in">
-                                            <CheckCircle className="flex-shrink-0 mt-0.5" />
+                                        <div className="w-full bg-[#C6F6D5] border-[3px] border-[#2D3748] p-5 flex items-start gap-4 animate-fade-in shadow-[6px_6px_0_0_#9AE6B4]">
+                                            <CheckCircle className="flex-shrink-0 text-[#2F855A]" size={24} />
                                             <div>
-                                                <p className="font-bold">정답입니다! 🎉</p>
-                                                <p className="text-sm mt-1">{explanation}</p>
+                                                <p className="font-black text-[#22543D] text-lg mb-0.5" style={{ fontFamily: 'RoundedFixedsys' }}>SUCCESS! 🎉</p>
+                                                <p className="text-[#276749] font-bold text-base" style={{ fontFamily: 'Umdot' }}>{explanation}</p>
                                             </div>
                                         </div>
                                     ) : quizResult === 'incorrect' ? (
-                                        <div className="w-full bg-red-100 border border-red-400 text-red-800 px-4 py-3 rounded-xl flex items-center gap-3 animate-shake">
-                                            <AlertCircle />
-                                            <span className="font-bold">오답입니다. 다시 시도해보세요!</span>
+                                        <div className="w-full bg-[#FED7D7] border-[3px] border-[#2D3748] p-5 flex items-center gap-4 animate-evolution-shake shadow-[6px_6px_0_0_#FEB2B2]">
+                                            <AlertCircle className="text-[#C53030]" size={24} />
+                                            <span className="font-black text-[#822727] text-lg" style={{ fontFamily: 'Umdot' }}>오답입니다. 다시 시도해보세요!</span>
                                         </div>
                                     ) : null}
 
@@ -188,13 +207,14 @@ const GiftBoxModal = ({ onClose }) => {
                                         <button
                                             onClick={handleSubmitQuiz}
                                             disabled={selectedOption === null}
-                                            className={`w-full py-4 rounded-xl font-black text-white shadow-lg transition-all
+                                            className={`w-full py-4.5 border-[3px] border-[#2D3748] font-black text-xl transition-all
                                                 ${selectedOption !== null
-                                                    ? 'bg-gradient-to-r from-indigo-500 to-purple-600 hover:scale-[1.02] active:scale-95'
-                                                    : 'bg-gray-300 cursor-not-allowed'}
+                                                    ? 'bg-[#4A5568] text-white hover:bg-[#2D3748] shadow-[8px_8px_0_0_#CBD5E1] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none'
+                                                    : 'bg-[#EDF2F7] text-[#A0AEC0] cursor-not-allowed'}
                                             `}
+                                            style={{ fontFamily: 'RoundedFixedsys' }}
                                         >
-                                            정답 제출하기
+                                            SUBMIT_ANSWER
                                         </button>
                                     )}
                                 </div>
@@ -203,33 +223,36 @@ const GiftBoxModal = ({ onClose }) => {
 
                         {/* --- BLOG TAB --- */}
                         {activeTab === 'blog' && (
-                            <div className="space-y-6 animate-fade-in">
-                                <div className="bg-white p-6 rounded-2xl shadow-sm border border-green-100">
-                                    <span className="inline-block px-3 py-1 bg-green-100 text-green-700 rounded-full text-xs font-black mb-3">
-                                        Recommended Topic
-                                    </span>
-                                    <h3 className="text-xl font-bold text-gray-800 mb-4">
-                                        {giftContent.blog_item?.title || "추천 주제가 없습니다."}
-                                    </h3>
-                                    <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
-                                        <p className="text-gray-600 text-sm leading-relaxed whitespace-pre-wrap">
-                                            {giftContent.blog_item?.outline || "내용을 불러오는데 실패했습니다."}
-                                        </p>
+                            <div className="space-y-8 animate-fade-in">
+                                <div className="space-y-6">
+                                    <div className="flex items-center gap-2">
+                                        <span className="px-4 py-1.5 bg-[#C6F6D5] border-2 border-[#2D3748] text-[#22543D] text-[10px] font-black uppercase" style={{ fontFamily: 'RoundedFixedsys' }}>
+                                            TOPIC_RECOMMEND.TXT
+                                        </span>
+                                    </div>
+                                    <div className="space-y-5">
+                                        <h3 className="text-2xl font-black text-[#2D3748]" style={{ fontFamily: 'RoundedFixedsys' }}>
+                                            {giftContent.blog_item?.title || "추천 주제가 없습니다."}
+                                        </h3>
+                                        <div className="bg-[#F7FAFC] p-7 border-[3px] border-[#2D3748] shadow-inner">
+                                            <p className="text-[#4A5568] font-bold text-lg leading-relaxed whitespace-pre-wrap" style={{ fontFamily: 'Umdot' }}>
+                                                {giftContent.blog_item?.outline || "내용을 불러오는데 실패했습니다."}
+                                            </p>
+                                        </div>
                                     </div>
                                 </div>
 
-                                <div className="bg-blue-50 p-5 rounded-2xl flex items-center gap-4 border border-blue-100">
-                                    <div className="bg-white p-3 rounded-full shadow-sm">
-                                        <BookOpen size={24} className="text-blue-500" />
+                                <div className="bg-[#EBF8FF] p-7 border-[3px] border-[#2D3748] flex items-center gap-6 shadow-[6px_6px_0_0_#BEE3F8]">
+                                    <div className="bg-white p-3 border-2 border-[#2D3748] shadow-[3px_3px_0_0_#2D3748]">
+                                        <BookOpen size={26} className="text-[#3182CE]" />
                                     </div>
-                                    <div className="flex-1">
-                                        <p className="text-sm font-bold text-blue-900">이 주제로 글을 써볼까요?</p>
-                                        <p className="text-xs text-blue-700">작성 후 '블로그 글 작성' 퀘스트도 완료해보세요!</p>
+                                    <div>
+                                        <p className="text-lg font-black text-[#2A4365]" style={{ fontFamily: 'RoundedFixedsys' }}>이 주제로 기록해볼까요?</p>
+                                        <p className="text-base font-bold text-[#2B6CB0]" style={{ fontFamily: 'Umdot' }}>작성 후 퀘스트 보상도 잊지 마세요!</p>
                                     </div>
                                 </div>
                             </div>
                         )}
-
                     </div>
                 </div>
             )}

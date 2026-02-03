@@ -44,23 +44,23 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     // [Gift State]
     const [giftStatus, setGiftStatus] = useState('none'); // 'none' | 'unopened' | 'opened'
     const [showGiftModal, setShowGiftModal] = useState(false);
-
-    // 1. 선물 데이터 체크
-    useEffect(() => {
+    // 0. 선물 데이터 체크 함수 추출
+    const checkGift = async () => {
         if (!isMe) return;
-
-        const checkGift = async () => {
-            try {
-                const res = await apiClient.get('/gift/today');
-                if (res.data.has_gift) {
-                    setGiftStatus(res.data.is_opened ? 'opened' : 'unopened');
-                } else {
-                    setGiftStatus('none');
-                }
-            } catch (err) {
-                console.error("Gift Check Failed:", err);
+        try {
+            const res = await apiClient.get('/gift/today');
+            if (res.data.has_gift) {
+                setGiftStatus(res.data.is_opened ? 'opened' : 'unopened');
+            } else {
+                setGiftStatus('none');
             }
-        };
+        } catch (err) {
+            console.error("Gift Check Failed:", err);
+        }
+    };
+
+    // 1. 초기 선물 체크
+    useEffect(() => {
         checkGift();
     }, [isMe]);
 
@@ -135,9 +135,20 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         } else {
             loadGuestbookLogs();
         }
-        const handleAvatarUpdate = () => { loadAvatar(); loadGuestbookLogs(); };
-        window.addEventListener('avatarUpdated', handleAvatarUpdate);
-        return () => { window.removeEventListener('avatarUpdated', handleAvatarUpdate); };
+
+        const handleRefresh = () => {
+            loadAvatar();
+            if (!isMe) loadGuestbookLogs();
+            checkGift(); // 퀘스트 완료 시 선물 상자가 생길 수 있으므로 체크
+        };
+
+        window.addEventListener('avatarUpdated', handleRefresh);
+        window.addEventListener('questUpdated', handleRefresh);
+
+        return () => {
+            window.removeEventListener('avatarUpdated', handleRefresh);
+            window.removeEventListener('questUpdated', handleRefresh);
+        };
     }, [isMe, targetUserId]);
 
     // Random quote
@@ -159,6 +170,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             notify("방명록을 남겼습니다! ✨", "success");
             setGuestbookText("");
             loadGuestbookLogs();
+            // 퀘스트 갱신 이벤트 발생
+            window.dispatchEvent(new Event('questUpdated'));
         } catch (err) {
             console.error("방명록 작성 실패:", err);
             notify(`작성 실패: ${err.response?.data?.detail || "오류 발생"}`, "error");

@@ -71,14 +71,15 @@ const useNotificationStore = create((set) => ({
         resultCode: 'VBS',
         childImage: '',
         adultImage: '',
+        isMaster: false,
         animStage: 'strange' // 'strange', 'evolving', 'result'
     },
 
     /**
      * Trigger the full-screen evolution animation
      */
-    showEvolution: (resultCode, childImage, adultImage) => set({
-        evolution: { show: true, resultCode, childImage, adultImage, animStage: 'strange' }
+    showEvolution: (resultCode, childImage, adultImage, isMaster = false) => set({
+        evolution: { show: true, resultCode, childImage, adultImage, isMaster, animStage: 'strange' }
     }),
 
     /**
@@ -92,7 +93,7 @@ const useNotificationStore = create((set) => ({
      * Hide the evolution overlay
      */
     hideEvolution: () => set((state) => ({
-        evolution: { show: false, resultCode: 'VBS', childImage: '', adultImage: '', animStage: 'strange' }
+        evolution: { show: false, resultCode: 'VBS', childImage: '', adultImage: '', isMaster: false, animStage: 'strange' }
     }))
 }));
 

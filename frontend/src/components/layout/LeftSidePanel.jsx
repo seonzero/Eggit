@@ -20,6 +20,7 @@ const animalNames = {
 };
 
 const getAnimalNameWithPrefix = (matchType, growthStage) => {
+    if (growthStage === "MASTER") return "마스터";
     const baseName = animalNames[matchType] || "동물";
     if (growthStage === "ADULT") return `멋진 ${baseName}`;
     if (growthStage === "CHILD") return `귀여운 ${baseName}`;
@@ -67,13 +68,22 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
             .then(res => {
                 const newData = res.data;
                 const newStage = newData.growth_stage ? newData.growth_stage.toUpperCase() : 'EGG';
-                const isEvolution = isMe && prevStageRef.current && prevStageRef.current !== newStage && newStage === 'ADULT';
+                const isEvolution = isMe && prevStageRef.current && prevStageRef.current !== newStage && (newStage === 'ADULT' || newStage === 'MASTER');
 
                 if (isEvolution) {
                     const code = newData.match_type || 'LAG';
-                    const childImg = avatarImages[`../../assets/images/child/${code}.png`]?.default;
-                    const adultImg = avatarImages[`../../assets/images/adult/${code}.png`]?.default;
-                    showEvolution(code, childImg, adultImg);
+                    const isMaster = newStage === 'MASTER';
+
+                    // Master일 경우 adult 이미지를 이전 단계 이미지로, 마스터 이미지를 adultImage로 설정하여 애니메이션 처리
+                    const childImg = isMaster
+                        ? avatarImages[`../../assets/images/adult/${code}.png`]?.default
+                        : avatarImages[`../../assets/images/child/${code}.png`]?.default;
+
+                    const adultImg = isMaster
+                        ? avatarImages[`../../assets/images/master/master.png`]?.default
+                        : avatarImages[`../../assets/images/adult/${code}.png`]?.default;
+
+                    showEvolution(code, childImg, adultImg, isMaster);
                 } else if (isMe && prevLevelRef.current !== null && newData.level > prevLevelRef.current) {
                     setShowLevelUp(true);
                     setTimeout(() => setShowLevelUp(false), 2000);
@@ -120,13 +130,22 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
         <div className="flex flex-col h-full space-y-4 overflow-hidden relative">
             {/* Level Up Overlay */}
             {showLevelUp && (
-                <div className="level-up-overlay" onClick={() => setShowLevelUp(false)}>
+                <div className={`level-up-overlay ${avatarData?.level === 30 ? 'bg-black/90' : 'bg-black/50'}`} onClick={() => setShowLevelUp(false)}>
                     <div className="level-up-content relative">
-                        {[...Array(12)].map((_, i) => (
-                            <div key={i} className="level-up-star" style={{ '--dx': `${(Math.random() - 0.5) * 400}px`, '--dy': `${(Math.random() - 0.5) * 400}px`, animationDelay: `${Math.random() * 0.5}s` }}></div>
+                        {[...Array(avatarData?.level === 30 ? 30 : 12)].map((_, i) => (
+                            <div key={i} className={`level-up-star ${avatarData?.level === 30 ? 'bg-yellow-400' : 'bg-white'}`} style={{ '--dx': `${(Math.random() - 0.5) * (avatarData?.level === 30 ? 600 : 400)}px`, '--dy': `${(Math.random() - 0.5) * (avatarData?.level === 30 ? 600 : 400)}px`, animationDelay: `${Math.random() * 0.5}s` }}></div>
                         ))}
-                        <h1 className="text-7xl font-black text-yellow-400 drop-shadow-[0_0_20px_rgba(251,191,36,0.8)] mb-4" style={{ fontFamily: 'RoundedFixedsys' }}>LEVEL UP!</h1>
-                        <p className="text-3xl font-bold text-white uppercase tracking-widest py-2 px-8 " style={{ fontFamily: 'RoundedFixedsys' }}>Lv.{avatarData?.level}</p>
+                        <h1 className={`text-7xl font-black mb-4 ${avatarData?.level === 30 ? 'text-transparent bg-clip-text bg-gradient-to-r from-yellow-200 via-yellow-400 to-amber-500 drop-shadow-[0_0_30px_rgba(251,191,36,0.9)] scale-110' : 'text-yellow-400 drop-shadow-[0_0_20px_rgba(251,191,36,0.8)]'}`} style={{ fontFamily: 'RoundedFixedsys' }}>
+                            {avatarData?.level === 30 ? "MASTER LEVEL UP!" : "LEVEL UP!"}
+                        </h1>
+                        <p className={`text-3xl font-bold uppercase tracking-widest py-2 px-8 rounded-full ${avatarData?.level === 30 ? 'bg-yellow-400 text-gray-900 border-4 border-yellow-200 shadow-xl scale-125' : 'text-white'}`} style={{ fontFamily: 'RoundedFixedsys' }}>
+                            Lv.{avatarData?.level}
+                        </p>
+                        {avatarData?.level === 30 && (
+                            <div className="mt-8 animate-bounce">
+                                <span className="text-xl text-yellow-200 font-bold drop-shadow-md">마스터의 자격이 증명되었습니다! ✨</span>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

@@ -185,12 +185,12 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 particle.style.cssText = `
                     left: ${startX}px;
                     top: ${startY}px;
-                    --tx: ${targetX - startX + (Math.random() - 0.5) * 100}px;
-                    --ty: ${targetY - startY + (Math.random() - 0.5) * 50}px;
+                    --tx: ${targetX - startX + (Math.random() - 0.5) * 60}px;
+                    --ty: ${targetY - startY + (Math.random() - 0.5) * 30}px;
                 `;
                 document.body.appendChild(particle);
-                setTimeout(() => particle.remove(), 3000);
-            }, i * 50);
+                setTimeout(() => particle.remove(), 2200);
+            }, i * 60);
         }
     };
 

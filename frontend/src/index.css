@@ -164,6 +164,34 @@ body {
   animation: shake 0.4s ease-in-out;
 }
 
+@keyframes evolution-shake {
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  10%,
+  30%,
+  50%,
+  70%,
+  90% {
+    transform: translateX(-15px) rotate(-3deg);
+  }
+
+  20%,
+  40%,
+  60%,
+  80% {
+    transform: translateX(15px) rotate(3deg);
+  }
+}
+
+.animate-evolution-shake {
+  animation: evolution-shake 0.4s ease-in-out infinite;
+  /* 진화 중에는 계속 흔들리도록 무한 반복 */
+}
+
 
 /* --- Transition/UI Animations --- */
 @keyframes fade-in {
@@ -203,15 +231,18 @@ body {
     transform: translate(0, 0) scale(0.3) rotate(0deg);
   }
 
-  30% {
+  15% {
     opacity: 1;
-    transform: translate(0, -30px) rotate(45deg) scale(1.2);
-    /* 중간에 훨씬 크게 */
+    /* 빠르게 불투명해짐 */
   }
 
-  85% {
+  30% {
+    transform: translate(0, -30px) rotate(45deg) scale(1.2);
+  }
+
+  90% {
     opacity: 1;
-    /* 끝까지 유지 */
+    /* 거의 끝까지 선명하게 유지 */
   }
 
   100% {
@@ -243,14 +274,16 @@ body {
   justify-content: center;
   animation: particle-fly 2.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
+  /* 파티클 밑에 검은 그림자 효과 - 범위 크게 */
+  filter: drop-shadow(0 20px 30px rgba(0, 0, 0, 0.5));
 }
 
 .particle-inner {
   display: block;
   font-size: 18px;
-  color: white;
-  filter: brightness(2) saturate(0) contrast(2);
-  text-shadow: 0 0 10px #FFFFFF, 0 0 5px rgba(255, 255, 255, 0.8);
+  color: #FFFFFF;
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 1));
+  text-shadow: 0 0 15px #FFFFFF, 0 0 8px #FFFFFF;
   animation: particle-twinkle 0.4s ease-in-out infinite;
 }
 
@@ -367,6 +400,33 @@ body {
 
 .animate-intense-shake {
   animation: intense-shake 0.15s ease-in-out infinite;
+}
+
+@keyframes evolution-intense-shake {
+
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+
+  10%,
+  30%,
+  50%,
+  70%,
+  90% {
+    transform: translate(-15px, -15px) rotate(-12deg);
+  }
+
+  20%,
+  40%,
+  60%,
+  80% {
+    transform: translate(15px, 15px) rotate(12deg);
+  }
+}
+
+.animate-evolution-intense-shake {
+  animation: evolution-intense-shake 0.15s ease-in-out infinite;
 }
 
 @keyframes flash {
@@ -557,6 +617,51 @@ body {
 }
 
 /* --- Helpers --- */
+/* --- Custom Scrollbar (Modern/Mobile Style) --- */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 10px;
+  transition: background 0.2s;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(160, 174, 192, 0.5);
+  /* #A0AEC0 with opacity */
+  border-radius: 10px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(113, 128, 150, 0.7);
+  /* #718096 with opacity */
+}
+
+/* For Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.1) transparent;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
