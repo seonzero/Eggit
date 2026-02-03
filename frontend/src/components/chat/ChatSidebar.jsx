@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, Search, MessageSquare, ArrowLeft, Home, ExternalLink, Send } from 'lucide-react';
-import apiClient from '../utils/apiClient';
-import useMessageStore from '../store/useMessageStore';
-import useNotificationStore from '../store/useNotificationStore';
+import apiClient from '../../utils/apiClient';
+import useMessageStore from '../../store/useMessageStore';
+import useNotificationStore from '../../store/useNotificationStore';
 
 const ChatSidebar = ({ isOpen, onClose }) => {
     const navigate = useNavigate();

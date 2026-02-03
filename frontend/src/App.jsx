@@ -1,16 +1,16 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import MainPage from './pages/MainPage';
-import DeveloperTest from './pages/DeveloperTest/DeveloperTest';
-import LoginPage from './pages/LoginPage';
-import AuthCallback from './pages/AuthCallBack';
-import BlogCreationPage from './pages/BlogCreationPage';
-import BlogPostingPage from './pages/BlogPostingPage';
-import ProtectedRoute from './components/ProtectedRoute';
-import AiDebugConsole from './pages/AiDebugConsole';
-import ZoomGuardian from './components/ZoomGuardian';
-import NotificationPopup from './components/NotificationPopup';
-import GuestbookModal from './components/GuestbookModal';
-import EvolutionOverlay from './components/EvolutionOverlay';
+import DeveloperTest from './pages/test/DeveloperTest/DeveloperTest';
+import LoginPage from './pages/auth/LoginPage';
+import AuthCallback from './pages/auth/AuthCallBack';
+import BlogCreationPage from './pages/blog/BlogCreationPage';
+import BlogPostingPage from './pages/blog/BlogPostingPage';
+import ProtectedRoute from './components/common/ProtectedRoute';
+import AiDebugConsole from './pages/debug/AiDebugConsole';
+import ZoomGuardian from './components/common/ZoomGuardian';
+import NotificationPopup from './components/common/NotificationPopup';
+import GuestbookModal from './components/modals/GuestbookModal';
+import EvolutionOverlay from './components/common/EvolutionOverlay';
 import useNotificationStore from './store/useNotificationStore';
 
 /**

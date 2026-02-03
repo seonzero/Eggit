@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import apiClient from '../utils/apiClient';
+import apiClient from '../../utils/apiClient';
 import { X, Gift, BookOpen, HelpCircle, CheckCircle, AlertCircle } from 'lucide-react';
 
 const GiftBoxModal = ({ onClose }) => {

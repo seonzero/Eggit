@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Send, User, Clock, Trash2, X, Home, ExternalLink } from 'lucide-react';
-import apiClient from '../utils/apiClient';
-import useUserStore from '../store/useUserStore';
-import useGuestbookStore from '../store/useGuestbookStore';
-import useNotificationStore from '../store/useNotificationStore';
+import apiClient from '../../utils/apiClient';
+import useUserStore from '../../store/useUserStore';
+import useGuestbookStore from '../../store/useGuestbookStore';
+import useNotificationStore from '../../store/useNotificationStore';
 
 /**
  * GuestbookModal Component

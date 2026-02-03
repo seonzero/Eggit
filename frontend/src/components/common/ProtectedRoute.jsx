@@ -1,7 +1,7 @@
 import { Navigate } from 'react-router-dom';
-import usePresenceWebSocket from '../hooks/usePresenceWebSocket';
+import usePresenceWebSocket from '../../hooks/usePresenceWebSocket';
 import MessageNotificationStack from './MessageNotificationStack';
-import useAuthStore from '../store/useAuthStore';
+import useAuthStore from '../../store/useAuthStore';
 
 /**
  * 전역 인증 가드 컴포넌트

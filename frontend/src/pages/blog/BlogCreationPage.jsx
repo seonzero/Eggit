@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BlogCreationSettings from '../components/blog/BlogCreationSettings';
 import BlogPreview from '../components/blog/BlogPreview';
-import FloatingBackButton from '../components/FloatingBackButton';
+import FloatingBackButton from '../components/common/FloatingBackButton';
 import ConfirmModal from '../components/common/ConfirmModal';
 import useRepoStore from '../store/useRepoStore';
 import useNotificationStore from '../store/useNotificationStore';

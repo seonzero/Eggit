@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
-import useNotificationStore from '../store/useNotificationStore';
-import { animalNames } from '../pages/DeveloperTest/developerTestData';
+import useNotificationStore from '../../store/useNotificationStore';
+import { animalNames } from '../../pages/DeveloperTest/developerTestData';
 
 const EvolutionOverlay = () => {
     const { evolution, hideEvolution, setEvolutionStage } = useNotificationStore();

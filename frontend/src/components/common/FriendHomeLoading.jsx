@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 // Dynamically import all avatar images
-const avatarImages = import.meta.glob('../assets/images/child/*.png', { eager: true });
+const avatarImages = import.meta.glob('../../assets/images/child/*.png', { eager: true });
 const avatarPaths = Object.values(avatarImages).map(mod => mod.default);
 
 /**

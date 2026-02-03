@@ -4,10 +4,10 @@ import apiClient from '../utils/apiClient';
 import useUserStore from '../store/useUserStore';
 import useAuthStore from '../store/useAuthStore';
 
-import LeftSidePanel from '../components/LeftSidePanel';
-import MainCenterPanel from '../components/MainCenterPanel';
-import RightSidePanel from '../components/RightSidePanel';
-import FriendHomeLoading from '../components/FriendHomeLoading';
+import LeftSidePanel from '../components/layout/LeftSidePanel';
+import MainCenterPanel from '../components/layout/MainCenterPanel';
+import RightSidePanel from '../components/layout/RightSidePanel';
+import FriendHomeLoading from '../components/common/FriendHomeLoading';
 
 /**
  * MainPage

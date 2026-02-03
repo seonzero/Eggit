@@ -7,7 +7,7 @@ export default function FloatingBackButton() {
     return (
         <button
             onClick={() => navigate('/')}
-            className="fixed top-6 right-6 z-50 w-12 h-12 bg-white rounded-full shadow-lg hover:shadow-xl transition-all duration-200 flex items-center justify-center text-gray-700 hover:text-blue-600 hover:scale-110 border border-gray-200"
+            className="fixed top-6 left-64 z-50 w-12 h-12 bg-white rounded-full shadow-lg hover:shadow-xl transition-all duration-200 flex items-center justify-center text-gray-700 hover:text-blue-600 hover:scale-110 border border-gray-200"
             title="메인으로 돌아가기"
         >
             <ArrowLeft size={20} />

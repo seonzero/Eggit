@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import useMessageStore from '../store/useMessageStore';
+import useMessageStore from '../../store/useMessageStore';
 
 /**
  * 전역 메시지 알림 스태킹 컴포넌트
