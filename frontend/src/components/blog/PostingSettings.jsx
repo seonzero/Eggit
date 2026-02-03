@@ -8,13 +8,15 @@ import {
 import { useState, useEffect, useMemo } from "react";
 
 // ============================================================================
-// [Sub-Component] Source Tree Selector (Docs 모드용)
+// [Sub-Component] Source Tree Selector (Docs 모드용 - 기능 복원됨)
+// AI가 추천한 파일 목록을 트리 구조로 보여주고 체크박스로 선택하는 핵심 컴포넌트
 // ============================================================================
 const SourceTreeSelector = ({ sourceFiles, selectedFiles, onToggle }) => {
     const tree = useMemo(() => {
         if (!sourceFiles) return {};
         const root = {};
         sourceFiles.forEach(file => {
+            // 파일 경로 문자열을 '/' 기준으로 쪼개서 트리 객체 생성
             const parts = file.path.split('/');
             let current = root;
             parts.forEach((part, idx) => {
@@ -52,7 +54,7 @@ const SourceTreeSelector = ({ sourceFiles, selectedFiles, onToggle }) => {
                                 <span className={`text-[11px] truncate ${node.recommended ? 'font-bold text-purple-700' : 'text-gray-600'}`}>
                                     {node.name}
                                 </span>
-                                {node.recommended && (
+                                {node.recommended && ( //  AI 추천 배지
                                     <span className="text-[8px] bg-purple-600 text-white px-1.5 rounded-full flex items-center gap-0.5 ml-auto flex-shrink-0 shadow-sm">
                                         <Check size={8} strokeWidth={4}/> AI Pick
                                     </span>
@@ -83,7 +85,7 @@ const SourceTreeSelector = ({ sourceFiles, selectedFiles, onToggle }) => {
 };
 
 // ============================================================================
-// [Utility] Tree Builder
+// [Utility] Tree Builder (게시글 목록용)
 // ============================================================================
 const buildTreeWithDraft = (posts, draftInfo = null) => {
     if (!posts) return { home: null, folders: [], files: [] };
@@ -179,7 +181,7 @@ const buildTreeWithDraft = (posts, draftInfo = null) => {
 };
 
 // ============================================================================
-// [Shared] Docs Tree Node Component
+// [Shared] Docs Tree Node Component (기존 포스트 목록 표시용)
 // ============================================================================
 const DocsTreeNode = ({ node, isReordering, onSelect, onMove, activePath, level = 0 }) => {
     const [isOpen, setIsOpen] = useState(false);
@@ -266,7 +268,7 @@ const TabLoadingOverlay = ({ message, onCancel }) => (
 
 
 // ============================================================================
-// [Docs Settings] (기존 유지)
+// [Docs Settings] (기능 복원 완료)
 // ============================================================================
 const DocsSettings = ({ 
     data, setData, 
@@ -302,6 +304,7 @@ const DocsSettings = ({
     useEffect(() => {
         if (docsSourceFiles && docsSourceFiles.length > 0) {
             setPanelState('scan');
+            // 초기 선택값이 없으면 추천 파일 자동 선택
             if (!data.selectedRefs || data.selectedRefs.length === 0) {
                 const aiPicks = docsSourceFiles.filter(f => f.recommended).map(f => f.path);
                 setData(prev => ({ ...prev, selectedRefs: aiPicks }));
@@ -333,18 +336,20 @@ const DocsSettings = ({
         });
     };
 
+    // [복원] 소스 파일 선택 핸들러
     const handleSourceToggle = (path) => {
         const prevRefs = data.selectedRefs || [];
         let nextRefs;
         if (prevRefs.includes(path)) {
             nextRefs = prevRefs.filter(p => p !== path);
         } else {
-            if (prevRefs.length >= 5) return alert("최대 5개까지 선택 가능합니다.");
+            if (prevRefs.length >= 10) return alert("최대 10개까지 선택 가능합니다.");
             nextRefs = [...prevRefs, path];
         }
         setData(prev => ({ ...prev, selectedRefs: nextRefs }));
     };
 
+    // [복원] 생성 요청 핸들러 (선택된 파일 목록 전송)
     const handleGenerate = () => {
         if (!data.selectedRefs || data.selectedRefs.length === 0) return alert("참고할 파일을 최소 1개 이상 선택해주세요.");
         onGenerate({ 
@@ -414,11 +419,14 @@ const DocsSettings = ({
                                         <span className="text-xs font-bold text-purple-700">추천 소스</span>
                                         <X size={14} className="cursor-pointer" onClick={()=>setPanelState('idle')}/>
                                     </div>
+                                    
+                                    {/* [복원] 소스 트리 선택기 UI 연결 */}
                                     <SourceTreeSelector 
                                         sourceFiles={docsSourceFiles} 
                                         selectedFiles={data.selectedRefs || []} 
                                         onToggle={handleSourceToggle} 
                                     />
+                                    
                                     <textarea 
                                         value={data.userPrompt} 
                                         onChange={(e)=>setData(prev => ({ ...prev, userPrompt: e.target.value }))} 
@@ -466,7 +474,7 @@ const DocsSettings = ({
 };
 
 // ============================================================================
-// [Tech Settings] Tech 모드 전용 설정 패널 (수정됨)
+// [Tech Settings] Tech 모드 전용 설정 패널
 // ============================================================================
 const TechSettings = ({ 
     data, setData, 
@@ -477,7 +485,6 @@ const TechSettings = ({
     const [imageInfo, setImageInfo] = useState({ path: "", alt: "" });
     const [options, setOptions] = useState({ math: false, mermaid: false, pin: false });
 
-    // [카테고리 트리 생성]
     const categoryTree = useMemo(() => {
         const tree = {}; 
         if (categories && Array.isArray(categories)) {
@@ -496,12 +503,9 @@ const TechSettings = ({
         return tree;
     }, [categories]);
 
-    // [로컬 상태] 입력 필드 값
     const [mainInput, setMainInput] = useState("");
     const [subInput, setSubInput] = useState("");
 
-    // [Effect] 부모 데이터 로드 시 로컬 상태 초기화
-    // 단, 입력 중 간섭을 막기 위해 data.category가 변경되었을 때만 실행 (e.g. 포스트 로드)
     useEffect(() => {
         const currentCombined = mainInput + (subInput ? `/${subInput}` : "");
         if (data.category && data.category !== currentCombined) {
@@ -509,18 +513,14 @@ const TechSettings = ({
              setMainInput(parts[0] || "");
              setSubInput(parts[1] || "");
         } else if (!data.category && !mainInput) {
-            // 초기 진입 시 비워둠 (General 강제 X)
             setMainInput("");
             setSubInput("");
         }
     }, [data.category]);
 
-    // [Handlers]
     const handleMainChange = (e) => {
         const val = e.target.value;
         setMainInput(val);
-        // 메인이 바뀌면 서브는 유지할지 초기화할지 결정해야 함. 
-        // 보통 상위 카테고리가 바뀌면 하위는 의미가 없어지므로 초기화가 맞음.
         setSubInput(""); 
         setData(prev => ({ ...prev, category: val }));
     };
@@ -531,7 +531,6 @@ const TechSettings = ({
         const full = mainInput ? (val ? `${mainInput}/${val}` : mainInput) : val;
         setData(prev => ({ ...prev, category: full }));
     };
-
 
     const showLoading = isProcessing && (currentTaskType === 'tech_blog');
 
@@ -605,7 +604,6 @@ const TechSettings = ({
                                 className="w-full p-2.5 border rounded-lg text-sm font-medium outline-none focus:border-teal-500 transition-colors"
                             />
                             
-                            {/* [Fix] Category UI: 상위/하위 분리 및 입력 지원 */}
                             <div className="flex gap-2">
                                 {/* Main Category */}
                                 <div className="flex-1 relative group">
@@ -709,7 +707,6 @@ const TechSettings = ({
     );
 };
 
-// ... (Main Switcher는 그대로 유지)
 export default function PostingSettings(props) {
     const { activeTab, setActiveTab, isProcessing, currentTaskType, docsSourceFiles } = props;
 

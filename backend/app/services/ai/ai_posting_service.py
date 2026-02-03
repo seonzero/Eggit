@@ -80,8 +80,8 @@ class AiPostingService:
             feature_summary = str(feature_summary)
 
         # 토큰 제한 방지 (Safety Truncation)
-        MAX_CHANGES_LENGTH = 8000
-        MAX_SUMMARY_LENGTH = 3000
+        MAX_CHANGES_LENGTH = 10000
+        MAX_SUMMARY_LENGTH = 5000
         
         if len(detailed_changes) > MAX_CHANGES_LENGTH:
             detailed_changes = detailed_changes[:MAX_CHANGES_LENGTH] + "\n\n...(Truncated)"

@@ -15,11 +15,6 @@ import { useGeneration } from '../contexts/GenerationContext';
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/**/*.png', { eager: true });
 
-const animalNames = {
-    "LAG": "토끼", "LAS": "햄스터", "LBG": "고양이", "LBS": "다람쥐",
-    "VAG": "강아지", "VAS": "여우", "VBG": "펭귄", "VBS": "라쿤"
-};
-
 const avatarQuotes = [
     "오늘도 열심히 코딩해볼까? 💻",
     "새로운 커밋이 필요해! 🐣",
@@ -67,8 +62,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         const checkGift = async () => {
             try {
                 const res = await apiClient.get('/gift/today');
-                console.log("🎁 [Frontend] Gift Check Response:", res.data);
-
                 if (res.data.has_gift) {
                     setGiftStatus(res.data.is_opened ? 'opened' : 'unopened');
                 } else {
@@ -86,10 +79,10 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     useEffect(() => {
         if (!isMe) return;
 
-        // (A) 배포 상태 처리
+        // (A) 배포 상태 처리 (Store 연동)
         if (deployStatus && deployStatus !== 'idle') {
             if (deployStatus === 'processing') {
-                setCurrentQuote(deployMessage || "블로그를 배포하고 있어요! 🚀");
+                setCurrentQuote(deployMessage || "블로그를 배포하고 있어요! 잠시만 기다려주세요 🚀");
                 setBubbleAction(null);
             } else if (deployStatus === 'success') {
                 setCurrentQuote("배포가 완료되었습니다! 구경 가볼까요? 🎉");
@@ -114,7 +107,9 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 });
             }
             // 시스템 로그 추가 (배포 관련만)
-            addSystemLog(deployStatus === 'success' ? 'complete' : 'greeting', `📢 ${deployMessage || "배포 상태 변경됨"}`);
+            if (deployMessage) {
+                 addSystemLog(deployStatus === 'success' ? 'complete' : 'info', `📢 ${deployMessage}`);
+            }
             return;
         }
 
@@ -129,10 +124,9 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                     label: "결과 확인하기",
                     icon: ArrowRight,
                     onClick: () => {
-                        // 결과 데이터를 가지고 페이지 이동
                         const targetTab = genResult?.task_type?.includes('tech') ? 'tech' : 'docs';
-                        navigate(`/blog/posting?tab=${targetTab}`, { state: { aiResult: genResult } });
-                        resetGeneration(); // 상태 초기화 -> 말풍선 사라짐
+                        navigate(`/blog/post?tab=${targetTab}`, { state: { aiResult: genResult } });
+                        resetGeneration(); 
                         setBubbleAction(null);
                     }
                 });
@@ -150,10 +144,10 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             return;
         }
 
-        // (C) 아무 작업도 없을 때 -> 초기화
+        // (C) 아무 작업도 없을 때 -> 초기화 (랜덤 대사 대기)
         setBubbleAction(null);
 
-    }, [deployStatus, deployMessage, blogUrl, genStatus, genResult, isMe]);
+    }, [deployStatus, deployMessage, blogUrl, genStatus, genResult, isMe, navigate, resetDeploy, resetGeneration]);
 
 
     // 3. Random quote (Idle 상태일 때만 실행)
@@ -166,9 +160,9 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         // 초기 진입 시 실행
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
         setCurrentQuote(randomQuote);
-        addSystemLog('quote', `🗨️ ${randomQuote}`);
+        
+        // (선택) 주기적으로 대사 변경 로직 추가 가능
 
-        // 주기적으로 대사 변경 (선택 사항 - 여기선 초기 1회만)
     }, [isMe, deployStatus, genStatus, bubbleAction]); 
 
 
@@ -225,8 +219,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     useEffect(() => {
         loadAvatar();
         if (isMe) {
-            // 초기 인사말
-            addSystemLog('greeting', '안녕! 오늘도 힘내서 코딩하자! 💪');
+            // 초기 인사말 (한 번만)
+            if (chatLogs.length === 0) addSystemLog('greeting', '안녕! 오늘도 힘내서 코딩하자! 💪');
         } else {
             loadGuestbookLogs();
         }

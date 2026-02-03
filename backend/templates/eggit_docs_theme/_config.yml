@@ -15,3 +15,8 @@ aux_links:
   Template Repository: https://github.com/__GITHUB_USERNAME__/__REPO_NAME__
 
 color_scheme: eggit_custom
+
+
+mermaid:
+  # Version of mermaid library
+  version: "9.1.3"
