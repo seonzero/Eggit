@@ -3,7 +3,6 @@ from sqlalchemy import func
 from datetime import datetime, timedelta
 from app.models import UserDashboard, BlogPost, User
 from app.utils.github_client import fetch_github_stats
-from app.utils.datetime_utils import now_utc, days_ago_kst
 
 def get_combined_dashboard(db: Session, user: User) -> dict:
     """
@@ -21,7 +20,7 @@ def get_combined_dashboard(db: Session, user: User) -> dict:
     should_update = False
     if not dashboard.last_github_updated_at:
         should_update = True
-    elif now_utc() - dashboard.last_github_updated_at > timedelta(hours=1):
+    elif datetime.now() - dashboard.last_github_updated_at > timedelta(hours=1):
         should_update = True
 
     if should_update and user.github_access_token:
@@ -37,16 +36,16 @@ def get_combined_dashboard(db: Session, user: User) -> dict:
                 "calendar": gh_data["calendar"]
             }
             dashboard.tech_stack = gh_data["top_languages"]
-            dashboard.last_github_updated_at = now_utc()
+            dashboard.last_github_updated_at = datetime.now()
             db.commit()
             db.refresh(dashboard)
 
     # 3. 블로그 데이터 집계 (Real-time)
-    # 이번주 포스팅 수 (KST 기준 7일 전부터)
-    seven_days_ago = days_ago_kst(7)
+    # 이번주 포스팅 수
+    one_week_ago = datetime.now() - timedelta(days=7)
     weekly_count = db.query(BlogPost).filter(
         BlogPost.user_id == user.id,
-        BlogPost.created_at >= seven_days_ago
+        BlogPost.created_at >= one_week_ago
     ).count()
 
     # 4. 최종 데이터 구조 반환
