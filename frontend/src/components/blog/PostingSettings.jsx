@@ -54,7 +54,7 @@ const SourceTreeSelector = ({ sourceFiles, selectedFiles, onToggle }) => {
                                 <span className={`text-[11px] truncate ${node.recommended ? 'font-bold text-purple-700' : 'text-gray-600'}`}>
                                     {node.name}
                                 </span>
-                                {node.recommended && ( //  AI 추천 배지
+                                {node.recommended && ( // AI 추천 배지
                                     <span className="text-[8px] bg-purple-600 text-white px-1.5 rounded-full flex items-center gap-0.5 ml-auto flex-shrink-0 shadow-sm">
                                         <Check size={8} strokeWidth={4}/> AI Pick
                                     </span>
@@ -246,7 +246,6 @@ const DocsTreeNode = ({ node, isReordering, onSelect, onMove, activePath, level 
     );
 };
 
-
 // ============================================================================
 // [Loading Overlay]
 // ============================================================================
@@ -266,9 +265,8 @@ const TabLoadingOverlay = ({ message, onCancel }) => (
     </div>
 );
 
-
 // ============================================================================
-// [Docs Settings] (기능 복원 완료)
+// [Docs Settings]
 // ============================================================================
 const DocsSettings = ({ 
     data, setData, 
@@ -304,8 +302,8 @@ const DocsSettings = ({
     useEffect(() => {
         if (docsSourceFiles && docsSourceFiles.length > 0) {
             setPanelState('scan');
-            // 초기 선택값이 없으면 추천 파일 자동 선택
             if (!data.selectedRefs || data.selectedRefs.length === 0) {
+                // 추천 파일 자동 선택 (recommended 속성 기반)
                 const aiPicks = docsSourceFiles.filter(f => f.recommended).map(f => f.path);
                 setData(prev => ({ ...prev, selectedRefs: aiPicks }));
             }
@@ -325,18 +323,22 @@ const DocsSettings = ({
         }
     };
 
+    // [FIX] 스캔 요청 시에도 Context 제공
     const handleScan = () => {
         if (!data.postTitle) return alert("문서 제목을 입력해주세요.");
         if (!data.selectedBlog) return alert("블로그를 선택해주세요.");
-
+        
+        // 부모 컴포넌트의 handleGenerateRequest(onGenerate)를 호출
+        // payload에 필요한 정보들을 담아 보냄
         onGenerate({
             type: 'docs_recommend',
             doc_title: data.postTitle,
-            doc_context: data.userPrompt || "" 
+            doc_path: data.activeDocPath 
+            // doc_context는 부모에서 합쳐서 보내거나 여기서 보내야 함.
+            // 여기서는 onGenerate 호출 시 부모(Page)가 doc_context를 합칠 수 있도록 설계됨.
         });
     };
 
-    // [복원] 소스 파일 선택 핸들러
     const handleSourceToggle = (path) => {
         const prevRefs = data.selectedRefs || [];
         let nextRefs;
@@ -349,7 +351,6 @@ const DocsSettings = ({
         setData(prev => ({ ...prev, selectedRefs: nextRefs }));
     };
 
-    // [복원] 생성 요청 핸들러 (선택된 파일 목록 전송)
     const handleGenerate = () => {
         if (!data.selectedRefs || data.selectedRefs.length === 0) return alert("참고할 파일을 최소 1개 이상 선택해주세요.");
         onGenerate({ 
@@ -419,14 +420,11 @@ const DocsSettings = ({
                                         <span className="text-xs font-bold text-purple-700">추천 소스</span>
                                         <X size={14} className="cursor-pointer" onClick={()=>setPanelState('idle')}/>
                                     </div>
-                                    
-                                    {/* [복원] 소스 트리 선택기 UI 연결 */}
                                     <SourceTreeSelector 
                                         sourceFiles={docsSourceFiles} 
                                         selectedFiles={data.selectedRefs || []} 
                                         onToggle={handleSourceToggle} 
                                     />
-                                    
                                     <textarea 
                                         value={data.userPrompt} 
                                         onChange={(e)=>setData(prev => ({ ...prev, userPrompt: e.target.value }))} 
@@ -485,6 +483,7 @@ const TechSettings = ({
     const [imageInfo, setImageInfo] = useState({ path: "", alt: "" });
     const [options, setOptions] = useState({ math: false, mermaid: false, pin: false });
 
+    // [카테고리 트리 생성]
     const categoryTree = useMemo(() => {
         const tree = {}; 
         if (categories && Array.isArray(categories)) {
@@ -503,9 +502,11 @@ const TechSettings = ({
         return tree;
     }, [categories]);
 
+    // [로컬 상태] 입력 필드 값
     const [mainInput, setMainInput] = useState("");
     const [subInput, setSubInput] = useState("");
 
+    // [Effect] 부모 데이터 로드 시 로컬 상태 초기화
     useEffect(() => {
         const currentCombined = mainInput + (subInput ? `/${subInput}` : "");
         if (data.category && data.category !== currentCombined) {
@@ -518,6 +519,7 @@ const TechSettings = ({
         }
     }, [data.category]);
 
+    // [Handlers]
     const handleMainChange = (e) => {
         const val = e.target.value;
         setMainInput(val);
@@ -531,6 +533,7 @@ const TechSettings = ({
         const full = mainInput ? (val ? `${mainInput}/${val}` : mainInput) : val;
         setData(prev => ({ ...prev, category: full }));
     };
+
 
     const showLoading = isProcessing && (currentTaskType === 'tech_blog');
 
@@ -604,6 +607,7 @@ const TechSettings = ({
                                 className="w-full p-2.5 border rounded-lg text-sm font-medium outline-none focus:border-teal-500 transition-colors"
                             />
                             
+                            {/* [Fix] Category UI: 상위/하위 분리 및 입력 지원 */}
                             <div className="flex gap-2">
                                 {/* Main Category */}
                                 <div className="flex-1 relative group">
@@ -707,6 +711,9 @@ const TechSettings = ({
     );
 };
 
+// ============================================================================
+// [Main] PostingSettings
+// ============================================================================
 export default function PostingSettings(props) {
     const { activeTab, setActiveTab, isProcessing, currentTaskType, docsSourceFiles } = props;
 

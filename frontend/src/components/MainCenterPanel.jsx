@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../utils/apiClient';
 import { Panel } from './CommonUI';
-import { ArrowRight, Trash2, X, Sun, Home, Gift, ExternalLink, MessageCircle } from 'lucide-react'; 
+import { ArrowRight, Trash2, X, Sun, Home, Gift, ExternalLink } from 'lucide-react'; 
 import NotificationPopup from './NotificationPopup';
 import useUserStore from '../store/useUserStore';
 import useDeploymentStore from '../store/useDeploymentStore'; 
@@ -28,11 +28,15 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
     
-    // Deployment Store (블로그 배포 상태)
+    // [Store] Deployment (블로그 배포 상태)
     const { deployStatus, deployMessage, blogUrl, resetStatus: resetDeploy } = useDeploymentStore();
 
-    // AI Generation Context (AI 포스팅 생성 상태)
-    const { genStatus, genResult, resetGeneration } = useGeneration(); 
+    // [Context] AI Generation (tasks 구독)
+    const { tasks, removeTask, resetGeneration } = useGeneration(); 
+
+    // [Derived State] 현재 활성화된 AI 작업 상태 확인 (렌더링용)
+    const activeTaskEntry = Object.entries(tasks || {}).find(([_, t]) => t.status !== 'idle');
+    const aiStatus = activeTaskEntry ? activeTaskEntry[1].status : 'idle';
 
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -75,11 +79,10 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     }, [isMe]);
 
     // 2. [Integrated Logic] 상태 변화에 따른 말풍선 및 로그 처리 (배포 + AI)
-    // 우선순위: 배포 > AI > 대기(랜덤대사)
     useEffect(() => {
         if (!isMe) return;
 
-        // (A) 배포 상태 처리 (Store 연동)
+        // (A) 배포 상태 처리
         if (deployStatus && deployStatus !== 'idle') {
             if (deployStatus === 'processing') {
                 setCurrentQuote(deployMessage || "블로그를 배포하고 있어요! 잠시만 기다려주세요 🚀");
@@ -91,7 +94,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                     icon: ExternalLink,
                     onClick: () => {
                         if (blogUrl) window.open(blogUrl, '_blank');
-                        resetDeploy(); // 상태 초기화 -> 말풍선 사라짐
+                        resetDeploy(); 
                         setBubbleAction(null);
                     }
                 });
@@ -106,67 +109,80 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                     }
                 });
             }
-            // 시스템 로그 추가 (배포 관련만)
             if (deployMessage) {
                  addSystemLog(deployStatus === 'success' ? 'complete' : 'info', `📢 ${deployMessage}`);
             }
             return;
         }
 
-        // (B) AI 생성 상태 처리
-        if (genStatus && genStatus !== 'idle') {
-            if (genStatus === 'processing') {
+        // (B) AI 생성 상태 처리 (tasks 기반)
+        if (activeTaskEntry) {
+            const [taskId, task] = activeTaskEntry;
+
+            if (task.status === 'processing') {
                 setCurrentQuote("AI가 열심히 글을 쓰는 중이에요... 🧠✍️");
                 setBubbleAction(null);
-            } else if (genStatus === 'success') {
+            } else if (task.status === 'success') {
                 setCurrentQuote("글 작성이 완료되었어요! 확인해보러 갈까요? ✨");
                 setBubbleAction({
                     label: "결과 확인하기",
                     icon: ArrowRight,
                     onClick: () => {
-                        const targetTab = genResult?.task_type?.includes('tech') ? 'tech' : 'docs';
-                        navigate(`/blog/post?tab=${targetTab}`, { state: { aiResult: genResult } });
-                        resetGeneration(); 
+                        const targetTab = task.type?.includes('tech') ? 'tech' : 'docs';
+                        
+                        // [CRITICAL] 상태 복원을 위한 데이터 전달
+                        navigate(`/blog/post?tab=${targetTab}`, { 
+                            state: { 
+                                restoreId: taskId,
+                                aiResult: task.result,
+                                taskType: task.type,
+                                blogRepo: task.blog_repo,   // 블로그 정보
+                                sourceRepo: task.source_repo // 소스 정보
+                            } 
+                        });
+                        
+                        removeTask(taskId); 
+                        resetGeneration();
                         setBubbleAction(null);
                     }
                 });
-            } else if (genStatus === 'failure') {
+                addSystemLog('complete', '✅ AI 글 작성이 완료되었습니다.');
+            } else if (task.status === 'failure') {
                 setCurrentQuote("앗, 글 작성 중에 오류가 발생했어요. 😢");
                 setBubbleAction({
                     label: "확인",
                     icon: X,
                     onClick: () => {
+                        removeTask(taskId);
                         resetGeneration();
                         setBubbleAction(null);
                     }
                 });
+                addSystemLog('error', '❌ AI 글 작성 실패.');
             }
             return;
         }
 
-        // (C) 아무 작업도 없을 때 -> 초기화 (랜덤 대사 대기)
+        // (C) Idle
         setBubbleAction(null);
 
-    }, [deployStatus, deployMessage, blogUrl, genStatus, genResult, isMe, navigate, resetDeploy, resetGeneration]);
+    }, [deployStatus, deployMessage, blogUrl, tasks, isMe, navigate, resetDeploy, removeTask, resetGeneration]);
 
 
-    // 3. Random quote (Idle 상태일 때만 실행)
+    // 3. Random quote
     useEffect(() => {
         if (!isMe) { setCurrentQuote(""); return; }
         
-        // 작업 중이거나 액션 버튼이 활성화된 상태면 랜덤 대사 금지
-        if (deployStatus !== 'idle' || genStatus !== 'idle' || bubbleAction) return;
+        const hasActiveTask = Object.values(tasks || {}).some(t => t.status !== 'idle');
+        if (deployStatus !== 'idle' || hasActiveTask || bubbleAction) return;
 
-        // 초기 진입 시 실행
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
         setCurrentQuote(randomQuote);
         
-        // (선택) 주기적으로 대사 변경 로직 추가 가능
-
-    }, [isMe, deployStatus, genStatus, bubbleAction]); 
+    }, [isMe, deployStatus, tasks, bubbleAction]); 
 
 
-    // [Helper] 로그 추가 함수 (중복 방지)
+    // [Helper] 로그 추가 함수
     const addSystemLog = (type, text) => {
         const newLog = { 
             id: `sys-${Date.now()}-${Math.random()}`, 
@@ -219,7 +235,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     useEffect(() => {
         loadAvatar();
         if (isMe) {
-            // 초기 인사말 (한 번만)
             if (chatLogs.length === 0) addSystemLog('greeting', '안녕! 오늘도 힘내서 코딩하자! 💪');
         } else {
             loadGuestbookLogs();
@@ -303,7 +318,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         <Panel className="h-full relative">
             <NotificationPopup show={notification.show} message={notification.message} type={notification.type} onClose={() => setNotification({ show: false, message: '', type: 'info' })} />
             
-            {/* Gift Modal (최상위 레벨) */}
             {showGiftModal && (
                 <GiftBoxModal 
                     onClose={() => {
@@ -313,7 +327,6 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 />
             )}
 
-            {/* Gift Layer */}
             {isMe && giftStatus === 'unopened' && !showGiftModal && (
                 <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 50 }}>
                     <div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[2px] animate-fade-in pointer-events-auto">
@@ -369,17 +382,17 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 
                 {/* Avatar area (Z-Index: 5) */}
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 5, paddingTop: '25%', paddingBottom: '5%' }}>
-                    <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
+                    <div className="relative pointer-events-auto flex flex-col items-center justify-center">
 
                         {/* ======================================================= */}
                         {/* [Modified] 말풍선 (Bubble) Component */}
                         {/* ======================================================= */}
                         {(needsTest || currentQuote) && isMe && (
-                            <div className="mb-4 relative animate-bounce-subtle">
+                            <div className="absolute bottom-[105%] left-1/2 -translate-x-1/2 w-64 animate-bounce-subtle z-20">
                                 <div className={`
-                                    relative bg-white px-6 py-4 rounded-3xl shadow-xl border-2 max-w-xs text-center
+                                    relative bg-white px-6 py-4 rounded-3xl shadow-xl border-2 text-center
                                     ${bubbleAction ? 'border-indigo-400 ring-4 ring-indigo-100' : 'border-gray-200'}
-                                    ${(genStatus === 'failure' || deployStatus === 'error') ? 'border-red-400 bg-red-50' : ''}
+                                    ${(aiStatus === 'failure' || deployStatus === 'error') ? 'border-red-400 bg-red-50' : ''}
                                 `}>
                                     {/* 텍스트 */}
                                     <p className="font-bold text-gray-800 text-sm whitespace-pre-wrap leading-relaxed" style={{ fontFamily: 'RoundedFixedsys', color: 'inherit' }}>
