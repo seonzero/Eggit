@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import apiClient from '../utils/apiClient';
 import { X, Gift, BookOpen, HelpCircle, CheckCircle, AlertCircle } from 'lucide-react';
 
@@ -6,11 +6,22 @@ const GiftBoxModal = ({ onClose }) => {
     const [step, setStep] = useState('closed'); // closed -> opening -> opened
     const [giftContent, setGiftContent] = useState(null);
     const [activeTab, setActiveTab] = useState('quiz'); // quiz | blog
-    
+
     // 퀴즈 상태
     const [selectedOption, setSelectedOption] = useState(null);
     const [quizResult, setQuizResult] = useState(null); // null, 'correct', 'incorrect'
     const [explanation, setExplanation] = useState("");
+
+    const resultRef = useRef(null);
+
+    useEffect(() => {
+        if (quizResult && resultRef.current) {
+            resultRef.current.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center'
+            });
+        }
+    }, [quizResult]);
 
     // 1. 선물 데이터 로드 및 열기 (자동 오픈)
     useEffect(() => {
@@ -20,25 +31,24 @@ const GiftBoxModal = ({ onClose }) => {
                 const checkRes = await apiClient.get('/gift/today');
                 if (checkRes.data.has_gift) {
                     const giftId = checkRes.data.gift_id;
-                    
+
                     // 선물 열기 API 호출
                     const openRes = await apiClient.post(`/gift/${giftId}/open`);
                     setGiftContent(openRes.data); // blog_item, quiz_item 포함
-                    
+
                     // 이미 푼 퀴즈인지 확인
                     if (checkRes.data.is_solved) {
                         setQuizResult('already_solved');
                         setExplanation("이미 정답을 맞추셨습니다!");
                     }
-                    
-                    // 애니메이션 효과 후 내용 보여주기
-                    setTimeout(() => setStep('opened'), 1500); 
+
+                    setStep('opened');
                 }
             } catch (err) {
                 console.error("선물 열기 실패:", err);
             }
         };
-        
+
         setStep('opening');
         fetchAndOpenGift();
     }, []);
@@ -73,7 +83,7 @@ const GiftBoxModal = ({ onClose }) => {
 
     return (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
-            
+
             {/* 1. 선물 상자 오픈 애니메이션 */}
             {step === 'opening' && (
                 <div className="flex flex-col items-center animate-bounce">
@@ -85,7 +95,7 @@ const GiftBoxModal = ({ onClose }) => {
             {/* 2. 선물 내용 (탭 UI로 분리) */}
             {step === 'opened' && giftContent && (
                 <div className="bg-white w-[90%] max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-scale-up">
-                    
+
                     {/* Header */}
                     <div className="bg-gradient-to-r from-indigo-500 to-purple-600 p-6 flex justify-between items-center text-white">
                         <h2 className="text-2xl font-black flex items-center gap-2">
@@ -98,14 +108,14 @@ const GiftBoxModal = ({ onClose }) => {
 
                     {/* Tabs */}
                     <div className="flex border-b border-gray-200">
-                        <button 
+                        <button
                             onClick={() => setActiveTab('quiz')}
                             className={`flex-1 py-4 font-bold text-sm flex items-center justify-center gap-2 transition-colors
                                 ${activeTab === 'quiz' ? 'text-indigo-600 border-b-4 border-indigo-600 bg-indigo-50' : 'text-gray-400 hover:text-gray-600'}`}
                         >
                             <HelpCircle size={18} /> 일일 퀴즈
                         </button>
-                        <button 
+                        <button
                             onClick={() => setActiveTab('blog')}
                             className={`flex-1 py-4 font-bold text-sm flex items-center justify-center gap-2 transition-colors
                                 ${activeTab === 'blog' ? 'text-green-600 border-b-4 border-green-600 bg-green-50' : 'text-gray-400 hover:text-gray-600'}`}
@@ -116,7 +126,7 @@ const GiftBoxModal = ({ onClose }) => {
 
                     {/* Content Area */}
                     <div className="p-6 overflow-y-auto custom-scrollbar flex-1 bg-gray-50">
-                        
+
                         {/* --- QUIZ TAB --- */}
                         {activeTab === 'quiz' && (
                             <div className="space-y-6">
@@ -140,8 +150,8 @@ const GiftBoxModal = ({ onClose }) => {
                                                 }}
                                                 disabled={quizResult === 'correct' || quizResult === 'already_solved'}
                                                 className={`w-full p-4 rounded-xl text-left text-sm font-medium transition-all border-2
-                                                    ${selectedOption === idx 
-                                                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700 shadow-md' 
+                                                    ${selectedOption === idx
+                                                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700 shadow-md'
                                                         : 'border-gray-200 bg-white text-gray-600 hover:border-indigo-300'
                                                     }
                                                     ${(quizResult === 'correct' || quizResult === 'already_solved') && selectedOption !== idx ? 'opacity-50' : ''}
@@ -154,7 +164,11 @@ const GiftBoxModal = ({ onClose }) => {
                                 </div>
 
                                 {/* 결과 및 제출 버튼 */}
-                                <div className="flex flex-col items-center gap-4">
+                                <div
+                                    className="flex flex-col items-center gap-4"
+                                    ref={resultRef}
+                                    tabIndex={-1}
+                                >
                                     {quizResult === 'correct' || quizResult === 'already_solved' ? (
                                         <div className="w-full bg-green-100 border border-green-400 text-green-800 px-4 py-3 rounded-xl flex items-start gap-3 animate-fade-in">
                                             <CheckCircle className="flex-shrink-0 mt-0.5" />
@@ -175,8 +189,8 @@ const GiftBoxModal = ({ onClose }) => {
                                             onClick={handleSubmitQuiz}
                                             disabled={selectedOption === null}
                                             className={`w-full py-4 rounded-xl font-black text-white shadow-lg transition-all
-                                                ${selectedOption !== null 
-                                                    ? 'bg-gradient-to-r from-indigo-500 to-purple-600 hover:scale-[1.02] active:scale-95' 
+                                                ${selectedOption !== null
+                                                    ? 'bg-gradient-to-r from-indigo-500 to-purple-600 hover:scale-[1.02] active:scale-95'
                                                     : 'bg-gray-300 cursor-not-allowed'}
                                             `}
                                         >

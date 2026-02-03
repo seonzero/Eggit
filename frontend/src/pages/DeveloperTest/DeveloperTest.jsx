@@ -34,9 +34,18 @@ const DeveloperTest = () => {
         }
     }, [currentUser, setUser]);
 
-    // 2. Initialize questions (Shuffle)
+    // 2. Initialize questions and choices (Shuffle)
     useEffect(() => {
-        const shuffled = [...rawQuestions].sort(() => Math.random() - 0.5);
+        const shuffled = [...rawQuestions]
+            .sort(() => Math.random() - 0.5)
+            .map(q => {
+                // Shuffle choices within each question
+                const choices = [
+                    { text: q.a, value: q.type[0] },
+                    { text: q.b, value: q.type[1] }
+                ].sort(() => Math.random() - 0.5);
+                return { ...q, shuffledChoices: choices };
+            });
         setQuestions(shuffled);
     }, []);
 

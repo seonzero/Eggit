@@ -252,39 +252,47 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
             {/* Gift Layer */}
             {isMe && giftStatus !== 'none' && (
-                <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 50 }}>
+                <div className="fixed inset-0 pointer-events-none" style={{ zIndex: 100 }}>
+
+                    {/* 1. 미개봉 상태: 화면 중앙의 커다란 버튼 */}
                     {giftStatus === 'unopened' && !showGiftModal && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[2px] animate-fade-in pointer-events-auto">
-                            <div
-                                className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform duration-300 group"
+                        <div className="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[2px] animate-fade-in pointer-events-auto">
+                            <button
+                                className="flex flex-col items-center cursor-pointer group outline-none border-none bg-transparent"
                                 onClick={() => setShowGiftModal(true)}
                             >
-                                <div className="relative">
+                                <div className="relative mb-6 transform transition-transform duration-300 group-hover:scale-110">
                                     <Gift size={120} className="text-pink-500 drop-shadow-[0_0_30px_rgba(236,72,153,0.8)] animate-bounce" />
-                                    <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 rounded-full animate-ping"></div>
+                                    <div className="absolute -top-2 -right-2 w-3 h-3 bg-red-500 rounded-full border-1 border-white animate-ping"></div>
                                 </div>
-                                <div className="mt-6 bg-white/95 px-6 py-3 rounded-2xl shadow-2xl border-2 border-pink-300 animate-pulse group-hover:bg-white">
-                                    <p className="text-lg font-black text-gray-800">🎁 오늘의 선물이 도착했습니다!</p>
-                                    <p className="text-xs text-center text-gray-500 font-bold mt-1">클릭해서 열어보세요</p>
-                                </div>
-                            </div>
-                        </div>
-                    )}
 
-                    {giftStatus === 'opened' && (
-                        <div
-                            className="absolute bottom-24 right-8 pointer-events-auto cursor-pointer hover:scale-110 transition-transform group"
-                            onClick={() => setShowGiftModal(true)}
-                            title="오늘의 선물 다시 보기"
-                        >
-                            <div className="relative p-2 bg-white/10 backdrop-blur-md rounded-full border border-white/20 hover:bg-white/20 transition-colors shadow-lg">
-                                <Gift size={32} className="text-pink-400 drop-shadow-md opacity-90 group-hover:opacity-100 group-hover:text-pink-500" />
-                                <div className="absolute top-0 right-0 w-2.5 h-2.5 bg-green-400 rounded-full border border-white"></div>
-                            </div>
+                                {/* 네모난 토글 버튼 스타일 적용 */}
+                                <div className="bg-white/80 backdrop-blur-xl px-8 py-4 rounded-2xl border-2 border-white shadow-[0_8px_32px_rgba(0,0,0,0.5)] transition-all duration-300 group-hover:bg-white/100 group-hover:scale-105 active:scale-95">
+                                    <p className="text-lg font-black text-gray-800">🎁 오늘의 선물이 도착했습니다!</p>
+                                    <p className="text-xs text-center text-gray-600 font-bold mt-1 opacity-80">클릭해서 열어보세요</p>
+                                </div>
+                            </button>
                         </div>
                     )}
                 </div>
             )}
+
+            {/* 2. 이미 오픈한 상태: 중앙 패널(relative 부모) 안에 위치하도록 absolute를 유지합니다. */}
+            {isMe && giftStatus === 'opened' && (
+                <div className="absolute top-4 right-20 z-20 pointer-events-auto">
+                    <button
+                        onClick={() => setShowGiftModal(true)}
+                        className="w-14 h-14 bg-white/50 backdrop-blur-xl border-2 border-white rounded-2xl flex items-center justify-center cursor-pointer hover:bg-white/60 hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.15)] group"
+                        title="오늘의 선물 다시 보기"
+                    >
+                        <div className="relative">
+                            <Gift size={28} className="text-pink-500 group-hover:text-pink-600 transition-colors" />
+                            <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></div>
+                        </div>
+                    </button>
+                </div>
+            )}
+
 
             <div className="flex flex-col h-full relative" style={{ zIndex: 0 }}>
                 {/* Nest Area */}
@@ -404,9 +412,9 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                                 <div key={log.id} className="flex items-center justify-between group/log animate-slide-in">
                                     <div className="flex items-start gap-2 min-w-0">
                                         <span className={`text-[10px] font-black ${log.type === 'complete' ? 'text-green-400' :
-                                                log.type === 'greeting' ? 'text-blue-400' :
-                                                    log.type === 'quote' ? 'text-yellow-300' :
-                                                        log.type === 'guestbook' ? 'text-pink-400' : 'text-orange-400'
+                                            log.type === 'greeting' ? 'text-blue-400' :
+                                                log.type === 'quote' ? 'text-yellow-300' :
+                                                    log.type === 'guestbook' ? 'text-pink-400' : 'text-orange-400'
                                             } flex-shrink-0`}>[{log.timestamp}]</span>
                                         <span className={`text-sm font-bold leading-relaxed truncate ${log.type === 'quote' ? 'text-yellow-50' : 'text-white'}`}>
                                             {log.text}

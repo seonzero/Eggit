@@ -86,22 +86,17 @@ export const QuestionView = ({ step, questions, onAnswer }) => {
                         </div>
 
                         <div className="grid gap-4">
-                            <button
-                                onClick={() => onAnswer(currentQ.type[0])}
-                                className="w-full p-5 bg-white border-[3px] border-[#2D3748] hover:bg-[#FEEBC8] text-[#2D3748] font-black text-lg shadow-[4px_4px_0_0_#CBD5E1] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all text-left flex items-center gap-4"
-                                style={{ fontFamily: 'RoundedFixedsys' }}
-                            >
-                                <span className="w-8 h-8 bg-[#B3E5FC] border-2 border-[#2D3748] flex items-center justify-center shrink-0 text-sm">1</span>
-                                <span className="flex-1" style={{ fontFamily: 'Mulmaru' }}>{currentQ.a}</span>
-                            </button>
-                            <button
-                                onClick={() => onAnswer(currentQ.type[1])}
-                                className="w-full p-5 bg-white border-[3px] border-[#2D3748] hover:bg-[#FEEBC8] text-[#2D3748] font-black text-lg shadow-[4px_4px_0_0_#CBD5E1] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all text-left flex items-center gap-4"
-                                style={{ fontFamily: 'RoundedFixedsys' }}
-                            >
-                                <span className="w-8 h-8 bg-[#B3E5FC] border-2 border-[#2D3748] flex items-center justify-center shrink-0 text-sm">2</span>
-                                <span className="flex-1" style={{ fontFamily: 'Mulmaru' }}>{currentQ.b}</span>
-                            </button>
+                            {currentQ.shuffledChoices?.map((choice, idx) => (
+                                <button
+                                    key={idx}
+                                    onClick={() => onAnswer(choice.value)}
+                                    className="w-full p-5 bg-white border-[3px] border-[#2D3748] hover:bg-[#FEEBC8] text-[#2D3748] font-black text-lg shadow-[4px_4px_0_0_#CBD5E1] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all text-left flex items-center gap-4"
+                                    style={{ fontFamily: 'RoundedFixedsys' }}
+                                >
+                                    <span className="w-8 h-8 bg-[#B3E5FC] border-2 border-[#2D3748] flex items-center justify-center shrink-0 text-sm">{idx + 1}</span>
+                                    <span className="flex-1" style={{ fontFamily: 'Mulmaru' }}>{choice.text}</span>
+                                </button>
+                            ))}
                         </div>
                     </div>
                 </Window>
