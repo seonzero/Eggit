@@ -6,7 +6,8 @@ import useAuthStore from '../store/useAuthStore';
  * 모든 요청에 자동으로 Authorization 헤더 추가
  */
 const apiClient = axios.create({
-    baseURL: import.meta.env.VITE_API_URL,
+    // Prefer environment variable, fallback to relative path for production robustness
+    baseURL: import.meta.env.VITE_API_URL || '/api/v1',
     withCredentials: true,  // 🍪 쿠키 자동 전송
 });
 
