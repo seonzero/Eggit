@@ -1,63 +1,81 @@
 from sqlalchemy.orm import Session
 from app.models.quest import Quest, UserQuest, QuestStatus, QuestTitle
 from app.services import avatar_service
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any
+from app.utils.datetime_utils import now_utc, get_monday_of_week_kst
 
 # ------------------------------------------------------------------
-# [Helper] 주간 계산
+# [Core] 주간 출석 체크 (월-일 중 5일 출석)
 # ------------------------------------------------------------------
-def get_monday_of_week(dt: datetime) -> datetime:
-    """주어진 날짜가 포함된 주의 월요일 00:00:00 (UTC) 반환"""
-    monday = dt - timedelta(days=dt.weekday())
-    return monday.replace(hour=0, minute=0, second=0, microsecond=0)
-
-# ------------------------------------------------------------------
-# [Core] 위클리 스트릭 확인 (연속 3일 출석)
-# ------------------------------------------------------------------
-def check_weekly_streak_achievements(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
-    streak_quest = db.query(Quest).filter(
-        Quest.title == QuestTitle.THREE_DAY_STREAK,
+def check_weekly_attendance(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
+    """주간 출석 체크 (월-일 중 5일 출석)"""
+    attendance_quest = db.query(Quest).filter(
+        Quest.title == QuestTitle.WEEKLY_ATTENDANCE,
         Quest.is_active == True
     ).first()
     
-    if not streak_quest:
+    if not attendance_quest:
         return None
 
-    now = datetime.now(timezone.utc)
-    today = now.date()
-    monday = get_monday_of_week(now)
+    now = now_utc()
+    monday = get_monday_of_week_kst(now)
     
-    daily_quest = db.query(Quest).filter(Quest.title == QuestTitle.DAILY_CHECKIN).first()
-    if not daily_quest:
-        return None
-        
-    # 완료했거나(COMPLETED) 이미 받았거나(CLAIMED) 모두 출석으로 인정
-    checkins = db.query(UserQuest).filter(
-        UserQuest.user_id == user_id,
-        UserQuest.quest_id == daily_quest.id,
-        UserQuest.status.in_([QuestStatus.COMPLETED, QuestStatus.CLAIMED]),
-        UserQuest.completed_at >= monday
+    # ✨ Daily CheckinLog 테이블에서 이번 주 출석 횟수 조회
+    from app.models.checkin import DailyCheckinLog
+    
+    checkins = db.query(DailyCheckinLog).filter(
+        DailyCheckinLog.user_id == user_id,
+        DailyCheckinLog.checkin_date >= monday.date()
     ).all()
     
-    checkin_dates = {c.completed_at.date() for c in checkins if c.completed_at}
+    checkin_count = len(checkins)
     
-    # 연속 3일(오늘, 어제, 그저께) 달성 여부 확인
-    is_streak_achieved = all((today - timedelta(days=i)) in checkin_dates for i in range(3))
+    user_quest = db.query(UserQuest).filter(
+        UserQuest.user_id == user_id,
+        UserQuest.quest_id == attendance_quest.id
+    ).first()
     
-    # 월요일 리셋 규칙 적용
-    if is_streak_achieved and (today - timedelta(days=2)) < monday.date():
-        is_streak_achieved = False
-
-    if is_streak_achieved:
-        return complete_quest_by_title(db, user_id, QuestTitle.THREE_DAY_STREAK)
-            
+    if user_quest:
+        if user_quest.status == QuestStatus.CLAIMED and user_quest.completed_at and user_quest.completed_at >= monday:
+            return None
+        
+        is_new_week = user_quest.completed_at and user_quest.completed_at < monday
+        user_quest.weekly_checkin_count = checkin_count
+        
+        if is_new_week or (checkin_count >= 5 and user_quest.status != QuestStatus.COMPLETED):
+            user_quest.status = QuestStatus.COMPLETED if checkin_count >= 5 else QuestStatus.IN_PROGRESS
+            if checkin_count >= 5:
+                user_quest.completed_at = now
+    else:
+        user_quest = UserQuest(
+            user_id=user_id,
+            quest_id=attendance_quest.id,
+            status=QuestStatus.COMPLETED if checkin_count >= 5 else QuestStatus.IN_PROGRESS,
+            weekly_checkin_count=checkin_count,
+            completed_at=now if checkin_count >= 5 else None
+        )
+        db.add(user_quest)
+    
+    db.commit()
+    
+    if checkin_count >= 5:
+        return {
+            "quest_title": attendance_quest.title,
+            "status": QuestStatus.COMPLETED,
+            "checkin_count": checkin_count
+        }
     return None
 
 # ------------------------------------------------------------------
-# [Core] 자동 출석 체크 (로그인 시 호출) - [CRITICAL FIX]
+# [Core] 자동 출석 체크 (로그인 시 호출)
 # ------------------------------------------------------------------
 def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
+    """
+    자동 출석 체크 (로그인 시 호출)
+    - DailyCheckinLog 테이블에 출석 기록 저장
+    - UserQuest는 상태 관리용으로만 사용
+    """
     daily_quest = db.query(Quest).filter(
         Quest.title == QuestTitle.DAILY_CHECKIN,
         Quest.is_active == True
@@ -66,7 +84,7 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
     if not daily_quest:
         return None
     
-    now = datetime.now(timezone.utc)
+    now = now_utc()
     today = now.date()
     
     # 1. 중복 출석 확인 (오늘 이미 달성했거나 보상을 받았는지)
@@ -89,61 +107,62 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
     avatar = crud_avatar.get_avatar_by_user_id(db, user_id)
     if not avatar:
         return None
-
-    # 2. 상태별 분기 처리
-    if existing_quest:
-        last_completed_date = existing_quest.completed_at.date() if existing_quest.completed_at else None
-        
-        # A. 이미 보상을 받은 경우 (CLAIMED)
-        if existing_quest.status == QuestStatus.CLAIMED:
-            if last_completed_date == today:
-                # 오늘 이미 다 받음 -> 아무것도 하지 않음 (상태 유지)
-                return {
-                    "already_completed": True,
-                    "exp_gained": 0,
-                    "message": "오늘 이미 출석했습니다."
-                }
-            else:
-                # 날짜가 지났음 -> 다시 COMPLETED로 리셋 (새로운 출석)
-                existing_quest.status = QuestStatus.COMPLETED
-                existing_quest.completed_at = now
-        
-        # B. 완료는 했지만 아직 안 받은 경우 (COMPLETED)
-        elif existing_quest.status == QuestStatus.COMPLETED:
-            if last_completed_date != today:
-                # 날짜만 갱신 (혹은 그대로 둬도 됨)
-                existing_quest.completed_at = now
     
-    # 3. 아예 기록이 없는 경우 -> 신규 생성
-    else:
-        new_user_quest = UserQuest(
+    # ✨ DailyCheckinLog 테이블에 출석 기록
+    from app.models.checkin import DailyCheckinLog
+    from sqlalchemy.exc import IntegrityError
+    
+    try:
+        # 오늘 출석 기록 시도
+        checkin_log = DailyCheckinLog(
             user_id=user_id,
-            quest_id=daily_quest.id,
-            status=QuestStatus.COMPLETED,
-            completed_at=now
+            checkin_date=today
         )
-        db.add(new_user_quest)
-    
-    db.commit()
-    
-    # 4. 연쇄 퀘스트 확인
-    streak_reward = check_weekly_streak_achievements(db, user_id)
-    
-    message = "출석 퀘스트 달성! '보상 받기' 버튼을 눌러 경험치를 수령하세요."
-    if streak_reward and not streak_reward.get("already_completed"):
-        message += f" | {streak_reward['quest_title']}도 달성되었습니다!"
- 
-    return {
-        "already_completed": False,
-        "exp_gained": 0,
-        "streak_reward": streak_reward,
-        "current_level": avatar.level,
-        "current_exp": avatar.exp,
-        "message": message
-    }
-
+        db.add(checkin_log)
+        db.flush()  # DB에 반영하여 UniqueConstraint 체크
+        
+        # 출석 성공! UserQuest 상태를 COMPLETED로 설정
+        user_quest = db.query(UserQuest).filter(
+            UserQuest.user_id == user_id,
+            UserQuest.quest_id == daily_quest.id
+        ).first()
+        
+        if user_quest:
+            # 기존 레코드가 있으면 업데이트
+            user_quest.status = QuestStatus.COMPLETED
+            user_quest.completed_at = now
+        else:
+            # 없으면 새로 생성
+            user_quest = UserQuest(
+                user_id=user_id,
+                quest_id=daily_quest.id,
+                status=QuestStatus.COMPLETED,
+                completed_at=now
+            )
+            db.add(user_quest)
+        
+        db.commit()
+        
+        message = "출석 퀘스트 달성! '보상 받기' 버튼을 눌러 경험치를 수령하세요."
+        
+        return {
+            "already_completed": False,
+            "exp_gained": 0,
+            "current_level": avatar.level,
+            "current_exp": avatar.exp,
+            "message": message
+        }
+        
+    except IntegrityError:
+        # 이미 오늘 출석함 (UniqueConstraint 위반)
+        db.rollback()
+        return {
+            "already_completed": True,
+            "exp_gained": 0,
+            "message": "오늘 이미 출석했습니다."
+        }
 # ------------------------------------------------------------------
-# [Core] 퀘스트 달성 처리 (Complete) - [FIXED]
+# [Core] 퀘스트 달성 처리 (Complete)
 # ------------------------------------------------------------------
 def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) -> Optional[Dict[str, Any]]:
     quest = db.query(Quest).filter(
@@ -153,10 +172,10 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
     
     if not quest:
         return None
+        
+    today = now_utc().date()
+
     
-    today = datetime.now(timezone.utc).date()
-    
-    # 상태 조건 없이 조회
     existing_quest = db.query(UserQuest).filter(
         UserQuest.user_id == user_id,
         UserQuest.quest_id == quest.id,
@@ -165,24 +184,20 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
     
     if existing_quest:
         last_completed = existing_quest.completed_at.date() if existing_quest.completed_at else None
-        
-        freq_str = str(quest.frequency.value if hasattr(quest.frequency, 'value') else quest.frequency)
-        if "." in freq_str: freq_str = freq_str.split(".")[-1]
+        freq_str = str(quest.frequency.name if hasattr(quest.frequency, 'name') else quest.frequency)
 
         # [DAILY]
         if "DAILY" in freq_str:
             if existing_quest.status == QuestStatus.CLAIMED:
                 if last_completed == today:
-                    # 이미 완료 및 수령함 -> 변경 없음
                     return {"already_completed": True, "message": "오늘 이미 완료한 퀘스트입니다."}
                 else:
-                    # 날짜 지남 -> 리셋
                     existing_quest.status = QuestStatus.COMPLETED
-                    existing_quest.completed_at = datetime.now(timezone.utc)
+                    existing_quest.completed_at = now_utc()
+
             else:
-                # COMPLETED, NOT_STARTED 등 -> 날짜 갱신
                 existing_quest.status = QuestStatus.COMPLETED
-                existing_quest.completed_at = datetime.now(timezone.utc)
+                existing_quest.completed_at = now_utc()
         
         # [WEEKLY]
         elif "WEEKLY" in freq_str and last_completed:
@@ -194,16 +209,16 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
                     return {"already_completed": True, "message": "이번 주에 이미 완료한 퀘스트입니다."}
                 else:
                     existing_quest.status = QuestStatus.COMPLETED
-                    existing_quest.completed_at = datetime.now(timezone.utc)
+                    existing_quest.completed_at = now_utc()
             else:
                 existing_quest.status = QuestStatus.COMPLETED
-                existing_quest.completed_at = datetime.now(timezone.utc)
+                existing_quest.completed_at = now_utc()
 
         # [ONE TIME 등 기타]
         else:
              if existing_quest.status != QuestStatus.CLAIMED:
                  existing_quest.status = QuestStatus.COMPLETED
-                 existing_quest.completed_at = datetime.now(timezone.utc)
+                 existing_quest.completed_at = now_utc()
 
     # 보상 지급을 하지 않고 상태만 COMPLETED로 변경 (이미 CLAIMED 면 변경 안 함)
     if existing_quest:
@@ -215,7 +230,7 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
             user_id=user_id,
             quest_id=quest.id,
             status=QuestStatus.COMPLETED,
-            completed_at=datetime.now(timezone.utc)
+            completed_at=now_utc()
         )
         db.add(new_uq)
     
@@ -229,8 +244,6 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
 # [Core] 퀘스트 보상 수령 (Claim)
 # ------------------------------------------------------------------
 def claim_quest_reward(db: Session, user_id: int, quest_id: int) -> Dict[str, Any]:
-    print(f"🕵️ [Claim] User {user_id} -> Quest {quest_id}")
-
     user_quest = db.query(UserQuest).filter(
         UserQuest.user_id == user_id,
         UserQuest.quest_id == quest_id
@@ -239,13 +252,10 @@ def claim_quest_reward(db: Session, user_id: int, quest_id: int) -> Dict[str, An
     if not user_quest:
         return {"success": False, "message": "퀘스트 기록이 없습니다."}
 
-    status_str = str(user_quest.status.value if hasattr(user_quest.status, 'value') else user_quest.status)
-    if "." in status_str: status_str = status_str.split(".")[-1]
-
-    if status_str == "CLAIMED":
+    if user_quest.status == QuestStatus.CLAIMED:
         return {"success": False, "message": "이미 보상을 수령했습니다."}
     
-    if status_str != "COMPLETED":
+    if user_quest.status != QuestStatus.COMPLETED:
         return {"success": False, "message": "아직 퀘스트 조건을 달성하지 못했습니다."}
 
     from app.crud import crud_avatar
@@ -261,6 +271,10 @@ def claim_quest_reward(db: Session, user_id: int, quest_id: int) -> Dict[str, An
         
         user_quest.status = QuestStatus.CLAIMED
         db.commit()
+
+        if quest.title == QuestTitle.DAILY_CHECKIN:
+            check_weekly_attendance(db, user_id)
+            
         db.refresh(avatar)
 
         return {
@@ -289,8 +303,8 @@ def check_guestbook_quest_achievements(db: Session, user_id: int) -> Optional[Di
     if not quest:
         return None
 
-    now = datetime.now(timezone.utc)
-    monday = get_monday_of_week(now)
+    now = now_utc()
+    monday = get_monday_of_week_kst(now)
 
     # 이번 주에 이미 완료(COMPLETED) 또는 수령(CLAIMED)했는지 확인
     already_done = db.query(UserQuest).filter(

@@ -23,7 +23,7 @@ def init_default_quests():
             {
                 "title": QuestTitle.DAILY_QUIZ,  # [New] 데일리 퀴즈
                 "description": "AI가 출제한 오늘의 퀴즈를 맞추고 지식을 넓히세요.",
-                "exp_reward": 20,                
+                "exp_reward": 30,                
                 "frequency": QuestFrequency.DAILY 
             },
             {
@@ -45,8 +45,8 @@ def init_default_quests():
                 "frequency": QuestFrequency.DAILY
             },
             {
-                "title": QuestTitle.THREE_DAY_STREAK,
-                "description": "3일 연속으로 출석체크를 완료하세요.",
+                "title": QuestTitle.WEEKLY_ATTENDANCE,
+                "description": "이번 주에 5일 이상 출석하세요.",
                 "exp_reward": 100,
                 "frequency": QuestFrequency.WEEKLY
             },
