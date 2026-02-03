@@ -4,10 +4,10 @@ import apiClient from '../utils/apiClient';
 import useUserStore from '../store/useUserStore';
 import useAuthStore from '../store/useAuthStore';
 
-import LeftSidePanel from '../components/LeftSidePanel';
-import MainCenterPanel from '../components/MainCenterPanel';
-import RightSidePanel from '../components/RightSidePanel';
-import FriendHomeLoading from '../components/FriendHomeLoading';
+import LeftSidePanel from '../components/layout/LeftSidePanel';
+import MainCenterPanel from '../components/layout/MainCenterPanel';
+import RightSidePanel from '../components/layout/RightSidePanel';
+import FriendHomeLoading from '../components/common/FriendHomeLoading';
 
 /**
  * MainPage
@@ -118,7 +118,7 @@ const MainPage = () => {
                     </div>
 
                     {/* Right Panel (25% ≈ 3/12) */}
-                    <div className="col-span-3 h-full overflow-hidden relative z-10">
+                    <div className="col-span-3 h-full overflow-hidden relative z-50">
                         <RightSidePanel isMe={isMe} targetUserId={targetUserId} />
                     </div>
 

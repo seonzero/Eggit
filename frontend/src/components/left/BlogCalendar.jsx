@@ -1,12 +1,12 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, BookOpen, FileText, ExternalLink, RefreshCw, X } from 'lucide-react';
-import apiClient from '../utils/apiClient';
+import apiClient from '../../utils/apiClient';
 
 const BlogCalendar = () => {
     const [currentDate, setCurrentDate] = useState(new Date());
     const [events, setEvents] = useState([]);
     const [loading, setLoading] = useState(false);
-    
+
     // [State] 팝오버가 열린 날짜 ("YYYY-MM-DD" 문자열)
     const [openDate, setOpenDate] = useState(null);
     const calendarRef = useRef(null);
@@ -36,7 +36,7 @@ const BlogCalendar = () => {
         fetchEvents();
         const handleRefresh = () => fetchEvents();
         window.addEventListener('calendarUpdate', handleRefresh);
-        
+
         const handleClickOutside = (event) => {
             if (calendarRef.current && !calendarRef.current.contains(event.target)) {
                 setOpenDate(null);
@@ -56,7 +56,7 @@ const BlogCalendar = () => {
         const month = date.getMonth();
         const firstDay = new Date(year, month, 1);
         const lastDay = new Date(year, month + 1, 0);
-        
+
         return {
             year,
             month,
@@ -96,16 +96,16 @@ const BlogCalendar = () => {
             // [Logic] 현재 날짜가 주(Week)의 어디쯤 있는지 계산 (0:일요일 ~ 6:토요일)
             // 빈 칸 개수(startingDayOfWeek)를 더한 뒤 7로 나눈 나머지를 구함
             const dayIndex = (startingDayOfWeek + day - 1) % 7;
-            
+
             // [Style] 팝오버 위치 결정 클래스
             let popoverClass = "left-1/2 -translate-x-1/2 origin-bottom"; // 기본: 중앙 정렬
             let tailClass = "left-1/2 -translate-x-1/2"; // 기본: 꼬리 중앙
 
-            if (dayIndex === 0 || dayIndex === 1) { 
+            if (dayIndex === 0 || dayIndex === 1) {
                 // 일, 월요일 (왼쪽 끝): 팝오버를 오른쪽으로 붙임
                 popoverClass = "left-0 origin-bottom-left";
                 tailClass = "left-4"; // 꼬리도 왼쪽으로 이동
-            } else if (dayIndex === 5 || dayIndex === 6) { 
+            } else if (dayIndex === 5 || dayIndex === 6) {
                 // 금, 토요일 (오른쪽 끝): 팝오버를 왼쪽으로 붙임
                 popoverClass = "right-0 origin-bottom-right";
                 tailClass = "right-4"; // 꼬리도 오른쪽으로 이동
@@ -141,9 +141,8 @@ const BlogCalendar = () => {
                             {dailyEvents.slice(0, 4).map((evt, idx) => (
                                 <div
                                     key={`dot-${evt.id}-${idx}`}
-                                    className={`w-1 h-1 rounded-full ${
-                                        evt.type === 'chirpy' ? 'bg-indigo-500' : 'bg-emerald-500'
-                                    }`}
+                                    className={`w-1 h-1 rounded-full ${evt.type === 'chirpy' ? 'bg-indigo-500' : 'bg-emerald-500'
+                                        }`}
                                 />
                             ))}
                             {dailyEvents.length > 4 && <div className="w-1 h-1 rounded-full bg-gray-300" />}
@@ -152,7 +151,7 @@ const BlogCalendar = () => {
 
                     {/* 🚀 [Modal/Popover] 동적 위치 적용 */}
                     {isOpen && (
-                        <div 
+                        <div
                             className={`absolute bottom-full mb-2 w-48 bg-white border border-gray-200 rounded-xl shadow-xl z-50 animate-scale-in ${popoverClass}`}
                             onClick={(e) => e.stopPropagation()}
                         >
@@ -180,9 +179,8 @@ const BlogCalendar = () => {
                                             ) : (
                                                 <FileText size={10} className="text-emerald-500" />
                                             )}
-                                            <span className={`text-[8px] font-black px-1 rounded ${
-                                                evt.type === 'chirpy' ? 'bg-indigo-100 text-indigo-600' : 'bg-emerald-100 text-emerald-600'
-                                            }`}>
+                                            <span className={`text-[8px] font-black px-1 rounded ${evt.type === 'chirpy' ? 'bg-indigo-100 text-indigo-600' : 'bg-emerald-100 text-emerald-600'
+                                                }`}>
                                                 {evt.type === 'chirpy' ? 'BLOG' : 'DOCS'}
                                             </span>
                                         </div>

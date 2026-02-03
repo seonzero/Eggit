@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import PostingSettings from "../components/blog/PostingSettings";
-import MarkdownEditor from "../components/blog/MarkdownEditor";
-import AIAssistant from "../components/blog/AIAssistant";
-import FloatingBackButton from "../components/FloatingBackButton";
+import PostingSettings from "../../components/blog/PostingSettings";
+import MarkdownEditor from "../../components/blog/MarkdownEditor";
+import AIAssistant from "../../components/blog/AIAssistant";
+import FloatingBackButton from "../../components/common/FloatingBackButton";
 
 // ============================================================================
 // [Helper] YAML Front Matter Parser (Dependency-free)
@@ -89,36 +89,36 @@ export default function BlogPostingPage() {
     const [isLoading, setIsLoading] = useState(false);
 
     // [Data Lists]
-    const [blogList, setBlogList] = useState([]);       
-    const [sourceRepos, setSourceRepos] = useState([]); 
-    
+    const [blogList, setBlogList] = useState([]);
+    const [sourceRepos, setSourceRepos] = useState([]);
+
     // [Structure Data]
-    const [categories, setCategories] = useState([]);   
-    const [allPosts, setAllPosts] = useState([]);       
+    const [categories, setCategories] = useState([]);
+    const [allPosts, setAllPosts] = useState([]);
 
     // [Selections]
     const [selectedBlog, setSelectedBlog] = useState(null);
     const [selectedCategory, setSelectedCategory] = useState("");
-    
+
     // [Editor State]
     const [postTitle, setPostTitle] = useState("");
     const [markdownContent, setMarkdownContent] = useState("");
-    
+
     // [Metadata]
     const [tags, setTags] = useState("");
     const [description, setDescription] = useState("");
     const [imageInfo, setImageInfo] = useState({ path: "", alt: "" });
-    const [options, setOptions] = useState({ math: false, mermaid: false, pin: false, nav_order: "" }); 
-    
+    const [options, setOptions] = useState({ math: false, mermaid: false, pin: false, nav_order: "" });
+
     // [Internal]
     const [originalFileInfo, setOriginalFileInfo] = useState({ path: null, sha: null });
 
     // [AI & Settings]
-    const [targetRepo, setTargetRepo] = useState(""); 
+    const [targetRepo, setTargetRepo] = useState("");
     const [period, setPeriod] = useState(3);
     const [templateType, setTemplateType] = useState("tech_blog");
-    const [userPrompt, setUserPrompt] = useState(""); 
-    const [aiRecommendations, setAiRecommendations] = useState(null); 
+    const [userPrompt, setUserPrompt] = useState("");
+    const [aiRecommendations, setAiRecommendations] = useState(null);
 
     // [Image Queue]
     const pendingFiles = useRef(new Map());
@@ -148,8 +148,8 @@ export default function BlogPostingPage() {
     useEffect(() => {
         setCategories([]);
         setAllPosts([]);
-        setSelectedCategory(""); 
-        
+        setSelectedCategory("");
+
         if (!selectedBlog) return;
 
         const fetchStructure = async () => {
@@ -215,14 +215,14 @@ export default function BlogPostingPage() {
         setIsLoading(true);
         try {
             const res = await axios.get(`${API_URL}/blog/blogs/post`, {
-                params: { 
-                    repo: selectedBlog.repo_name, 
-                    path: post.path, 
-                    branch: selectedBlog.default_branch 
+                params: {
+                    repo: selectedBlog.repo_name,
+                    path: post.path,
+                    branch: selectedBlog.default_branch
                 },
                 headers: { Authorization: `Bearer ${token}` }
             });
-            
+
             // [Fix] Front Matter 파싱 및 분리
             const rawFileContent = res.data.content;
             const { metadata, body } = parseFrontMatter(rawFileContent);
@@ -230,10 +230,10 @@ export default function BlogPostingPage() {
             // 1. 에디터에는 본문만 표시
             setMarkdownContent(body);
             setOriginalFileInfo({ path: post.path, sha: res.data.sha });
-            
+
             // 2. UI 세팅 패널에 메타데이터 매핑
             setPostTitle(metadata.title || post.title || "");
-            
+
             // Tags (Array -> Comma String)
             if (Array.isArray(metadata.tags)) {
                 setTags(metadata.tags.join(', '));
@@ -299,12 +299,12 @@ export default function BlogPostingPage() {
         const token = localStorage.getItem('access_token');
         setIsLoading(true);
         try {
-            let apiUrl = `${API_URL}/blog/generate`; 
+            let apiUrl = `${API_URL}/blog/generate`;
             let payload = {};
 
             if (customPayload && customPayload.type === 'docs_copilot') {
                 apiUrl = `${API_URL}/blog/docs/generate-content`;
-                payload = customPayload; 
+                payload = customPayload;
             } else {
                 if (!targetRepo || !selectedBlog) {
                     setIsLoading(false);
@@ -354,18 +354,18 @@ export default function BlogPostingPage() {
         const formData = new FormData();
         formData.append("file", file);
         formData.append("repo_name", selectedBlog.repo_name);
-        
+
         const res = await axios.post(`${API_URL}/blog/upload/image`, formData, {
             headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" }
         });
-        return res.data; 
+        return res.data;
     };
 
     // 4-4. 업로드
     const handleUpload = async () => {
         if (!postTitle || !markdownContent) return alert("제목과 내용을 입력해주세요.");
         if (!selectedBlog) return alert("블로그를 선택해주세요.");
-        
+
         const token = localStorage.getItem('access_token');
         if (!window.confirm("블로그에 업로드하시겠습니까?")) return;
 
@@ -382,12 +382,12 @@ export default function BlogPostingPage() {
                 if (!isUsedInContent && !isUsedInHeader) return;
 
                 const uploadedData = await uploadImageToGithub(file);
-                
+
                 if (isUsedInContent) finalContent = finalContent.replaceAll(blobUrl, uploadedData.path);
-                if (isUsedInHeader) finalImageInfo = { 
-                    path: uploadedData.path, 
-                    lqip: uploadedData.lqip, 
-                    alt: finalImageInfo.alt || uploadedData.alt 
+                if (isUsedInHeader) finalImageInfo = {
+                    path: uploadedData.path,
+                    lqip: uploadedData.lqip,
+                    alt: finalImageInfo.alt || uploadedData.alt
                 };
             });
 
@@ -409,15 +409,15 @@ export default function BlogPostingPage() {
                 blog_repo: selectedBlog.repo_name,
                 branch: selectedBlog.default_branch,
                 theme_type: selectedBlog.theme_type,
-                
+
                 title: postTitle,
-                category: selectedCategory, 
+                category: selectedCategory,
                 markdown_content: finalContent, // [중요] 여기엔 Front Matter가 없는 순수 본문만 들어감
-                
+
                 tags: tagList,
                 description: description || null,
                 image: finalImageInfo.path ? finalImageInfo : null,
-                options: finalOptions, 
+                options: finalOptions,
 
                 file_path: mode === 'update' ? originalFileInfo.path : null,
                 original_sha: mode === 'update' ? originalFileInfo.sha : null
@@ -453,7 +453,7 @@ export default function BlogPostingPage() {
                     isLoading={isLoading}
                     blogList={blogList}
                     categories={categories}
-                    posts={allPosts} 
+                    posts={allPosts}
                     sourceRepos={sourceRepos}
                     selectedBlog={selectedBlog} setSelectedBlog={setSelectedBlog}
                     selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory}
@@ -474,7 +474,7 @@ export default function BlogPostingPage() {
 
                 {/* 2. Markdown Editor (Center) */}
                 <MarkdownEditor
-                    category={selectedCategory} setCategory={setSelectedCategory} 
+                    category={selectedCategory} setCategory={setSelectedCategory}
                     postTitle={postTitle} setPostTitle={setPostTitle}
                     markdownContent={markdownContent} setMarkdownContent={setMarkdownContent}
                     onUpload={handleUpload}

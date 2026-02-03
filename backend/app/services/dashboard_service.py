@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from datetime import datetime, timedelta
-from app.models import UserDashboard, BlogPost, User
+from app.models import UserDashboard, BlogPost, User, BlogVisitLog
 from app.utils.github_client import fetch_github_stats
 
 def get_combined_dashboard(db: Session, user: User) -> dict:
@@ -40,19 +40,34 @@ def get_combined_dashboard(db: Session, user: User) -> dict:
             db.commit()
             db.refresh(dashboard)
 
-    # 3. 블로그 데이터 집계 (Real-time)
-    # 이번주 포스팅 수
+    # 3. 방문자 데이터 집계 (Real-time)
+    today = datetime.now().date()
+    monday = (datetime.now() - timedelta(days=datetime.now().weekday())).date()
+
+    today_count = db.query(BlogVisitLog).filter(
+        BlogVisitLog.owner_id == user.id,
+        BlogVisitLog.visit_date == today
+    ).count()
+
+    weekly_visitor_count = db.query(BlogVisitLog).filter(
+        BlogVisitLog.owner_id == user.id,
+        BlogVisitLog.visit_date >= monday
+    ).count()
+
+    # 4. 블로그 포스팅 데이터 집계
     one_week_ago = datetime.now() - timedelta(days=7)
-    weekly_count = db.query(BlogPost).filter(
+    weekly_post_count = db.query(BlogPost).filter(
         BlogPost.user_id == user.id,
         BlogPost.created_at >= one_week_ago
     ).count()
 
-    # 4. 최종 데이터 구조 반환
+    # 5. 최종 데이터 구조 반환
     return {
         "username": user.username,
-        "total_visitors": dashboard.total_visitors, # 트래킹으로 누적된 값
-        "weekly_post_count": weekly_count,
+        "total_visitors": dashboard.total_visitors,
+        "today_visitors": today_count,
+        "weekly_visitors": weekly_visitor_count,
+        "weekly_post_count": weekly_post_count,
         "tech_stack": dashboard.tech_stack,
         "github_stats": dashboard.github_stats,
         "last_updated": dashboard.last_github_updated_at
