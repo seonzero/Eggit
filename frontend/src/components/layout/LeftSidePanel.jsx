@@ -161,24 +161,6 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                     hasLoaded={hasLoaded}
                 />
 
-                {/* DEBUG: Only for Me */}
-                {isMe && (
-                    <div className="mb-4">
-                        <button
-                            onClick={async () => {
-                                try {
-                                    await apiClient.post(`/avatar/gain-exp?amount=100`);
-                                    window.dispatchEvent(new Event('avatarUpdated'));
-                                } catch (e) {
-                                    console.error("EXP gain failed", e);
-                                }
-                            }}
-                            className="w-full py-1.5 bg-red-50 hover:bg-red-100 text-red-400 border border-dashed border-red-200 rounded text-[10px] font-bold uppercase tracking-widest transition-all"
-                        >
-                            DEBUG: EXP +100
-                        </button>
-                    </div>
-                )}
 
                 <BlogActionsSection
                     isMe={isMe}

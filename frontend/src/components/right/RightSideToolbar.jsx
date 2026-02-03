@@ -1,5 +1,5 @@
-import React from 'react';
-import { Bell, Settings, Send, X, Globe, LogOut, ArrowRight, UserX } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Bell, Settings, Send, X, Globe, LogOut, ArrowRight, UserX, ClipboardList } from 'lucide-react';
 import ChatSidebar from '../chat/ChatSidebar';
 
 const RightSideToolbar = ({
@@ -14,11 +14,25 @@ const RightSideToolbar = ({
     handleDeleteAccount,
     sidebarRef
 }) => {
+    const [iframeLoading, setIframeLoading] = useState(true);
+    const [showFallback, setShowFallback] = useState(false);
+
     const buttons = [
-        { id: 'alarm', icon: <Bell size={24} />, color: 'text-yellow-500', activeBg: 'bg-yellow-500', label: '알림' },
+        { id: 'alarm', icon: <ClipboardList size={24} />, color: 'text-orange-500', activeBg: 'bg-orange-500', label: '설문조사', showBadge: true },
         ...(isMe ? [{ id: 'settings', icon: <Settings size={24} />, color: 'text-gray-400', activeBg: 'bg-indigo-600', label: '설정' }] : []),
         { id: 'chat', icon: <Send size={24} />, color: 'text-blue-500', activeBg: 'bg-blue-500', label: '채팅' },
     ];
+
+    // Reset loading state when tab changes
+    useEffect(() => {
+        if (activeTab === 'alarm') {
+            setIframeLoading(true);
+            setShowFallback(false);
+            // If it doesn't load in 4 seconds, show the fallback button
+            const timer = setTimeout(() => setShowFallback(true), 4000);
+            return () => clearTimeout(timer);
+        }
+    }, [activeTab]);
 
     return (
         <div
@@ -41,6 +55,9 @@ const RightSideToolbar = ({
                                     {totalUnread > 9 ? '9+' : totalUnread}
                                 </div>
                             )}
+                            {btn.showBadge && activeTab !== btn.id && (
+                                <div className="absolute -top-2 -right-2 w-3 h-3 bg-red-500 rounded-full border-2 border-white animate-pulse shadow-lg"></div>
+                            )}
                         </div>
                         {!activeTab && (
                             <div className="absolute right-full mr-3 px-2 py-1 bg-gray-900 text-white text-[10px] font-black rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
@@ -54,13 +71,52 @@ const RightSideToolbar = ({
             <div className="w-96 h-full bg-white border-l-4 border-gray-300 shadow-2xl flex flex-col overflow-hidden">
                 {activeTab === 'alarm' && (
                     <div className="flex flex-col h-full animate-fade-in font-sans">
-                        <div className="px-6 py-5 border-b-2 border-gray-100 flex justify-between items-center bg-gray-50 flex-shrink-0">
-                            <h3 className="text-xl font-black text-gray-800 flex items-center gap-3"><Bell className="text-yellow-500" /> 알림 센터</h3>
-                            <button onClick={() => toggleTab(null)} className="p-2 hover:bg-white rounded-xl transition-all"><X size={24} /></button>
+                        <div className="px-6 py-5 border-b-2 border-gray-100 flex justify-between items-center bg-gradient-to-r from-orange-50 to-red-50 flex-shrink-0">
+                            <h3 className="text-xl font-black text-gray-800 flex items-center gap-3">
+                                <ClipboardList className="text-orange-500" />
+                                설문조사 📋
+                            </h3>
+                            <button onClick={() => toggleTab(null)} className="p-2 hover:bg-white rounded-xl transition-all">
+                                <X size={24} />
+                            </button>
                         </div>
-                        <div className="flex-1 p-6 flex flex-col items-center justify-center text-center opacity-30">
-                            <div className="text-5xl mb-4">🔔</div>
-                            <p className="text-xs font-black uppercase tracking-widest leading-loose">새로운 알림이<br />없습니다</p>
+
+                        <div className="flex-1 flex flex-col bg-white overflow-hidden relative">
+                            {/* Iframe Loading Spinner */}
+                            {iframeLoading && (
+                                <div className="absolute inset-0 flex flex-col items-center justify-center bg-white z-10">
+                                    <div className="w-10 h-10 border-4 border-gray-100 border-t-orange-500 rounded-full animate-spin mb-4"></div>
+                                    <p className="text-xs font-bold text-gray-400">설문조사를 불러오는 중...</p>
+                                </div>
+                            )}
+
+                            {/* Fallback CTA - Only shows if it takes too long AND it's still loading (didn't work) */}
+                            {showFallback && iframeLoading && (
+                                <div className="absolute top-0 inset-x-0 p-4 bg-orange-50 border-b border-orange-100 z-20 animate-fade-in flex flex-col items-center shadow-md">
+                                    <p className="text-xs font-bold text-orange-800 mb-2">화면이 보이지 않나요?</p>
+                                    <a
+                                        href="https://forms.gle/bA8XGtreYmBK7xii7"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex items-center gap-2 px-6 py-2 bg-orange-500 text-white rounded-xl font-black text-xs hover:bg-orange-600 transition-all shadow-md active:scale-95"
+                                    >
+                                        새 창에서 참여하기 <ArrowRight size={14} />
+                                    </a>
+                                </div>
+                            )}
+
+                            <iframe
+                                src="https://docs.google.com/forms/d/1JJTgsEaG8D8tqJvpgK5JPF-Sdfdh7810QN_TOgME5aU/viewform?embedded=true"
+                                width="100%"
+                                height="100%"
+                                frameBorder="0"
+                                marginHeight="0"
+                                marginWidth="0"
+                                className="w-full h-full"
+                                onLoad={() => setIframeLoading(false)}
+                            >
+                                로드 중...
+                            </iframe>
                         </div>
                     </div>
                 )}
