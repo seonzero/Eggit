@@ -197,7 +197,7 @@ const GiftBoxModal = ({ onClose }) => {
                                             </div>
                                         </div>
                                     ) : quizResult === 'incorrect' ? (
-                                        <div className="w-full bg-[#FED7D7] border-[3px] border-[#2D3748] p-5 flex items-center gap-4 animate-evolution-shake shadow-[6px_6px_0_0_#FEB2B2]">
+                                        <div className="w-full bg-[#FED7D7] border-[3px] border-[#2D3748] p-5 flex items-center gap-4 animate-shake shadow-[6px_6px_0_0_#FEB2B2]">
                                             <AlertCircle className="text-[#C53030]" size={24} />
                                             <span className="font-black text-[#822727] text-lg" style={{ fontFamily: 'Umdot' }}>오답입니다. 다시 시도해보세요!</span>
                                         </div>
