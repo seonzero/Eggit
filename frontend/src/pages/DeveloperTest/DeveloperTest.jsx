@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import apiClient from '../../../utils/apiClient';
-import useUserStore from '../../../store/useUserStore';
-import useNotificationStore from '../../../store/useNotificationStore';
+import apiClient from '../../utils/apiClient';
+import useUserStore from '../../store/useUserStore';
+import useNotificationStore from '../../store/useNotificationStore';
 
 // Data and Sub-components
 import { questions as rawQuestions, resultData } from './developerTestData';
 import { StartView, QuestionView, ResultView, EggView, HatchedView } from './components/DeveloperTestSteps';
 
 // Dynamically import child images
-const childImages = import.meta.glob('../../../assets/images/child/*.png', { eager: true });
+const childImages = import.meta.glob('../../assets/images/child/*.png', { eager: true });
 
 const DeveloperTest = () => {
     const navigate = useNavigate();
@@ -143,7 +143,7 @@ const DeveloperTest = () => {
     }
 
     if (animState === 'hatched') {
-        const childImageSrc = childImages[`../../../assets/images/child/${resultCode.toUpperCase()}.png`]?.default;
+        const childImageSrc = childImages[`../../assets/images/child/${resultCode.toUpperCase()}.png`]?.default;
         return <HatchedView currentUser={currentUser} resultCode={resultCode} childImageSrc={childImageSrc} />;
     }
 

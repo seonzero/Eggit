@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import apiClient from '../utils/apiClient';
-import useAuthStore from '../store/useAuthStore';
-import useNotificationStore from '../store/useNotificationStore';
+import apiClient from '../../utils/apiClient';
+import useAuthStore from '../../store/useAuthStore';
+import useNotificationStore from '../../store/useNotificationStore';
 
 // Dynamically import all avatar images
-const avatarImages = import.meta.glob('../assets/images/child/*.png', { eager: true });
+const avatarImages = import.meta.glob('../../assets/images/child/*.png', { eager: true });
 const avatarPaths = Object.values(avatarImages).map(mod => mod.default);
 
 export default function AuthCallback() {

@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import PostingSettings from "../components/blog/PostingSettings";
-import MarkdownEditor from "../components/blog/MarkdownEditor";
-import AIAssistant from "../components/blog/AIAssistant";
-import FloatingBackButton from "../components/common/FloatingBackButton";
+import PostingSettings from "../../components/blog/PostingSettings";
+import MarkdownEditor from "../../components/blog/MarkdownEditor";
+import AIAssistant from "../../components/blog/AIAssistant";
+import FloatingBackButton from "../../components/common/FloatingBackButton";
 
 // ============================================================================
 // [Helper] YAML Front Matter Parser (Dependency-free)

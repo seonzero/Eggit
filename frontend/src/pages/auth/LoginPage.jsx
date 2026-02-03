@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Github } from 'lucide-react';
-import TitleLogo from '../assets/images/TitleLogo.png';
-import LoginBg from '../assets/images/LoginBg.jpg';
+import TitleLogo from '../../assets/images/TitleLogo.png';
+import LoginBg from '../../assets/images/LoginBg.jpg';
 
 const LoginPage = () => {
     const CLIENT_ID = import.meta.env.VITE_GITHUB_CLIENT_ID;
@@ -9,7 +9,7 @@ const LoginPage = () => {
     const REDIRECT_URI = `${window.location.origin}/auth/callback`;
 
     // [핵심 수정] 권한 설정 복구 (레포지토리 관리 + 유저 정보 + 액션 워크플로우)
-    const SCOPE = "public_repo,user,workflow"; 
+    const SCOPE = "public_repo,user,workflow";
 
     const fullText = "당신의 개발, 알차게 부화시키세요! Eggit";
     const [displayText, setDisplayText] = useState("");
@@ -31,7 +31,7 @@ const LoginPage = () => {
             alert("GitHub Client ID가 설정되지 않았습니다. .env 파일을 확인해주세요.");
             return;
         }
-        
+
         // [FIX] scope 파라미터가 포함된 URL로 이동
         window.location.href = `https://github.com/login/oauth/authorize?client_id=${CLIENT_ID}&redirect_uri=${REDIRECT_URI}&scope=${SCOPE}`;
     };

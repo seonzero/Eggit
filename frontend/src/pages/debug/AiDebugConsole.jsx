@@ -5,8 +5,8 @@ import {
   Clock, RefreshCw, User, Globe, Calendar, FileText, Layers,
   ScanFace
 } from 'lucide-react';
-import useRepoStore from '../store/useRepoStore';
-import useNotificationStore from '../store/useNotificationStore';
+import useRepoStore from '../../store/useRepoStore';
+import useNotificationStore from '../../store/useNotificationStore';
 
 const AiDebugConsole = () => {
   // --- State ---

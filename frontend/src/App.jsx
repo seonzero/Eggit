@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import MainPage from './pages/MainPage';
-import DeveloperTest from './pages/test/DeveloperTest/DeveloperTest';
+import DeveloperTest from './pages/DeveloperTest/DeveloperTest';
 import LoginPage from './pages/auth/LoginPage';
 import AuthCallback from './pages/auth/AuthCallBack';
 import BlogCreationPage from './pages/blog/BlogCreationPage';
