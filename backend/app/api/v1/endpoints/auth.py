@@ -22,10 +22,11 @@ async def login_github(
     response: Response, 
     code: str, 
     background_tasks: BackgroundTasks,
+    redirect_uri: str = None, # [Add] 프론트에서 전달받은 리다이렉트 주소
     db: Session = Depends(deps.get_db)
 ):
     # 1. GitHub Token & Info
-    tokens = await GitHubService.get_token(code)
+    tokens = await GitHubService.get_token(code, redirect_uri)
     github_info = await GitHubService.get_user_info(tokens["access_token"])
     
     # 2. User Create/Update
