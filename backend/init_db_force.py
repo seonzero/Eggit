@@ -41,7 +41,7 @@ def init_default_quests():
             {
                 "title": QuestTitle.VISIT_FRIEND_HOME,
                 "description": "친구의 홈피를 방문하여 소통해보세요.",
-                "exp_reward": 20,
+                "exp_reward": 30,
                 "frequency": QuestFrequency.DAILY
             },
             {
@@ -53,7 +53,7 @@ def init_default_quests():
             {
                 "title": QuestTitle.GUESTBOOK_THREE_TIMES,
                 "description": "이번 주에 친구 방명록을 3개 이상 남기세요.",
-                "exp_reward": 50,
+                "exp_reward": 70,
                 "frequency": QuestFrequency.WEEKLY
             }
         ]

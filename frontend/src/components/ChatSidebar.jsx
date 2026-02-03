@@ -2,11 +2,12 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, Search, MessageSquare, ArrowLeft, Home, ExternalLink, Send } from 'lucide-react';
 import apiClient from '../utils/apiClient';
-import NotificationPopup from './NotificationPopup';
 import useMessageStore from '../store/useMessageStore';
+import useNotificationStore from '../store/useNotificationStore';
 
 const ChatSidebar = ({ isOpen, onClose }) => {
     const navigate = useNavigate();
+    const { notify, confirm } = useNotificationStore();
     const [activeChat, setActiveChat] = useState(null);
     const [friendsList, setFriendsList] = useState([]);
     const [pendingRequests, setPendingRequests] = useState([]);
@@ -16,13 +17,6 @@ const ChatSidebar = ({ isOpen, onClose }) => {
     const [editMode, setEditMode] = useState(false);
     const [ws, setWs] = useState(null);
     const [presenceWs, setPresenceWs] = useState(null);
-    const [notification, setNotification] = useState({
-        show: false,
-        message: '',
-        type: 'info',
-        actionLabel: null,
-        onAction: null
-    });
     const [hoveredFriend, setHoveredFriend] = useState(null);
     const messagesEndRef = useRef(null);
     const modalRef = useRef(null);
@@ -186,13 +180,11 @@ const ChatSidebar = ({ isOpen, onClose }) => {
     };
 
     const handleAcceptRequest = (friendshipId) => {
-        const token = localStorage.getItem('access_token');
-        axios.put(`${import.meta.env.VITE_API_URL}/friends/${friendshipId}/accept`, {}, {
-            headers: { Authorization: `Bearer ${token}` }
-        }).then(() => {
-            setNotification({ show: true, message: '친구 요청을 수락했습니다! 🎉', type: 'success' });
-            loadFriendData();
-        }).catch(err => console.error(err));
+        apiClient.put(`/friends/${friendshipId}/accept`)
+            .then(() => {
+                notify('친구 요청을 수락했습니다! 🎉', 'success');
+                loadFriendData();
+            }).catch(err => console.error(err));
     };
 
     const handleRejectRequest = (friendshipId) => {
@@ -202,42 +194,23 @@ const ChatSidebar = ({ isOpen, onClose }) => {
     };
 
     const handleDeleteFriend = (friend) => {
-        setNotification({
-            show: true,
-            message: `정말 ${friend.username}님을 친구 목록에서 삭제하시겠습니까?`,
-            type: 'delete',
-            actionLabel: '삭제하기',
-            onAction: () => {
-                apiClient.delete(`/friends/${friend.user_id}`)
-                    .then(() => {
-                        showNotification(`${friend.username}님을 삭제했습니다.`, 'delete');
-                        loadFriendData();
-                        if (activeChat && activeChat.user_id === friend.user_id) {
-                            setActiveChat(null);
-                        }
-                    }).catch(err => {
-                        console.error(err);
-                        showNotification('삭제 실패!', 'error');
-                    });
+        confirm(`정말 ${friend.username}님을 친구 목록에서 삭제하시겠습니까?`, async () => {
+            try {
+                await apiClient.delete(`/friends/${friend.user_id}`);
+                notify(`${friend.username}님을 삭제했습니다.`, 'info');
+                loadFriendData();
+                if (activeChat && activeChat.user_id === friend.user_id) {
+                    setActiveChat(null);
+                }
+            } catch (err) {
+                console.error(err);
+                notify('삭제 실패!', 'error');
             }
-        });
-    };
-
-    const showNotification = (message, type = 'info') => {
-        setNotification({ show: true, message, type, actionLabel: null, onAction: null });
+        }, '삭제하기', 'delete');
     };
 
     return (
         <>
-            <NotificationPopup
-                show={notification.show}
-                message={notification.message}
-                type={notification.type}
-                actionLabel={notification.actionLabel}
-                onAction={notification.onAction}
-                onClose={() => setNotification({ ...notification, show: false })}
-                duration={notification.actionLabel ? 10000 : 4000} // Confirmation stays longer
-            />
             <div className="flex flex-col h-full bg-white animate-fade-in font-sans">
                 {/* Header */}
                 <div className="px-6 py-5 border-b-2 border-gray-100 flex justify-between items-center bg-gray-50 flex-shrink-0">
@@ -292,8 +265,8 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                     const username = e.target.username.value.trim();
                                     if (username) {
                                         apiClient.post('/friends/request', { target_username: username })
-                                            .then(() => { showNotification('친구 요청을 보냈습니다!', 'friend'); e.target.reset(); loadFriendData(); })
-                                            .catch(err => showNotification('친구 요청 실패! 사용자를 찾을 수 없습니다.', 'error'));
+                                            .then(() => { notify('친구 요청을 보냈습니다!', 'success'); e.target.reset(); loadFriendData(); })
+                                            .catch(err => notify('친구 요청 실패! 사용자를 찾을 수 없습니다.', 'error'));
                                     }
                                 }} className="space-y-2 animate-slide-up">
                                     <input name="username" placeholder="Search username..." className="w-full px-4 py-3 bg-gray-50 border-2 border-gray-100 rounded-xl text-sm font-black outline-none focus:border-blue-500 transition-all font-sans" />
@@ -413,7 +386,7 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                                 <button
                                                     onClick={() => {
                                                         apiClient.put(`/friends/${req.friendship_id}/accept`)
-                                                            .then(() => { showNotification('친구 요청을 수락했습니다! 🎉', 'success'); loadFriendData(); })
+                                                            .then(() => { notify('친구 요청을 수락했습니다! 🎉', 'success'); loadFriendData(); })
                                                             .catch(err => console.error(err));
                                                     }}
                                                     className="px-3 py-1.5 bg-green-500 text-white text-[9px] font-black rounded-full uppercase tracking-widest hover:bg-green-600"
@@ -423,7 +396,7 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                                 <button
                                                     onClick={() => {
                                                         apiClient.delete(`/friends/${req.friendship_id}/reject`)
-                                                            .then(() => { showNotification('친구 요청을 거절했습니다.', 'info'); loadFriendData(); })
+                                                            .then(() => { notify('친구 요청을 거절했습니다.', 'info'); loadFriendData(); })
                                                             .catch(err => console.error(err));
                                                     }}
                                                     className="px-3 py-1.5 bg-red-500 text-white text-[9px] font-black rounded-full uppercase tracking-widest hover:bg-red-600"
@@ -448,9 +421,8 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                                             </div>
                                             <button
                                                 onClick={() => {
-                                                    const token = localStorage.getItem('access_token');
-                                                    axios.delete(`${import.meta.env.VITE_API_URL}/friends/${req.friendship_id}/cancel`, { headers: { Authorization: `Bearer ${token}` } })
-                                                        .then(() => { showNotification('친구 요청을 취소했습니다.', 'info'); loadFriendData(); })
+                                                    apiClient.delete(`/friends/${req.friendship_id}/cancel`)
+                                                        .then(() => { notify('친구 요청을 취소했습니다.', 'info'); loadFriendData(); })
                                                         .catch(err => console.error(err));
                                                 }}
                                                 className="px-3 py-1.5 bg-gray-500 text-white text-[9px] font-black rounded-full uppercase tracking-widest hover:bg-gray-600"

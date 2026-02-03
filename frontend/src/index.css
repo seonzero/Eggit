@@ -7,8 +7,49 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Umdot';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2601-4@1.1/Umdot12.woff2') format('woff2');
+  font-weight: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Mulmaru';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2601-4@1.1/Mulmaru.woff2') format('woff2');
+  font-weight: normal;
+  font-display: swap;
+}
+
 :root {
-  font-family: 'Noto Sans KR', system-ui, sans-serif;
+  font-family: 'Umdot', 'Mulmaru', 'Noto Sans KR', system-ui, sans-serif;
+}
+
+/* 1. Set the foundation on the root elements */
+html,
+body {
+  font-family: 'Umdot', 'Mulmaru', 'Noto Sans KR', system-ui, sans-serif;
+}
+
+/* 2. Force form elements and headers to inherit the font-family */
+button,
+input,
+textarea,
+select,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: inherit;
+}
+
+/* 3. Use universal inheritance to catch all other tags (div, span, etc.) */
+/* IMPORTANT: We do NOT use !important here so that inline styles in 
+   DeveloperTest.jsx can still override this naturally. */
+* {
+  font-family: inherit;
 }
 
 body {
@@ -137,6 +178,22 @@ body {
 
 .animate-fade-in {
   animation: fade-in 0.3s ease-out;
+}
+
+@keyframes scale-in {
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.scale-in {
+  animation: scale-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
 }
 
 /* Particle animation for EXP rewards */
@@ -285,30 +342,127 @@ body {
 
 
 
+@keyframes intense-shake {
+
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+
+  10%,
+  30%,
+  50%,
+  70%,
+  90% {
+    transform: translate(-10px, -10px) rotate(-10deg);
+  }
+
+  20%,
+  40%,
+  60%,
+  80% {
+    transform: translate(10px, 10px) rotate(10deg);
+  }
+}
+
+.animate-intense-shake {
+  animation: intense-shake 0.15s ease-in-out infinite;
+}
+
+@keyframes flash {
+  0% {
+    background-color: rgba(255, 255, 255, 0);
+  }
+
+  50% {
+    background-color: rgba(255, 255, 255, 1);
+  }
+
+  100% {
+    background-color: rgba(255, 255, 255, 0);
+  }
+}
+
+.animate-flash {
+  animation: flash 0.5s ease-out forwards;
+}
+
+@keyframes sparkle {
+
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.5) rotate(0deg);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.5) rotate(180deg);
+  }
+}
+
+.animate-sparkle {
+  animation: sparkle 1s ease-in-out infinite;
+}
+
+.animate-sparkle-once {
+  animation: sparkle 1s ease-in-out forwards;
+}
+
+@keyframes result-pop {
+  0% {
+    transform: scale(0.5) translateY(100px);
+    opacity: 0;
+  }
+
+  70% {
+    transform: scale(1.05) translateY(-10px);
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-result-pop {
+  animation: result-pop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
 /* Tile-based border styling (Adjusted for 320x320) */
 .panel-border {
   border-style: solid;
   border-width: 32px;
-  border-image-source: url('/src/assets/images/Tile.png');
+  border-image-source: url('./assets/images/Tile.png');
   border-image-slice: 80 fill;
   border-image-width: 32px;
   border-image-repeat: round;
   box-shadow: none;
-  /* 그림자 완전 제거 */
   background-clip: padding-box;
   background-color: transparent !important;
 }
 
 .panel-border-alt {
   border-style: solid;
-  border-width: 32px;
-  border-image-source: url('/src/assets/images/Tile2.png');
-  border-image-slice: 80 fill;
-  border-image-width: 32px;
-  border-image-repeat: round;
-  box-shadow: none;
+  border-width: 120px 48px 48px 48px;
+  border-image-source: url('./assets/images/Tile2.png');
+  border-image-slice: 120 48 48 48 fill;
+  border-image-width: 120px 48px 48px 48px;
+  border-image-repeat: repeat;
   background-clip: padding-box;
-  background-color: transparent !important;
+  background-color: #EBF2FF !important;
+}
+
+.panel-border-guestbook {
+  border-style: solid;
+  border-width: 20px;
+  border-image-source: url('./assets/images/Tile3.png');
+  border-image-slice: 33.33% fill;
+  border-image-width: 20px;
+  border-image-repeat: repeat;
+  background-clip: padding-box;
+  background-color: white !important;
 }
 
 

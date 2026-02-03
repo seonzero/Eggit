@@ -3,43 +3,18 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import apiClient from '../utils/apiClient';
 import useAuthStore from '../store/useAuthStore';
+import useNotificationStore from '../store/useNotificationStore';
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/child/*.png', { eager: true });
 const avatarPaths = Object.values(avatarImages).map(mod => mod.default);
-
-// 간단한 토스트 알림 함수
-function showToast(message) {
-    const toast = document.createElement('div');
-    toast.textContent = message;
-    toast.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
-        padding: 16px 24px;
-        border-radius: 12px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-        z-index: 9999;
-        font-weight: 600;
-        animation: slideIn 0.3s ease-out;
-    `;
-
-    document.body.appendChild(toast);
-
-    // 3초 후 자동 제거
-    setTimeout(() => {
-        toast.style.animation = 'slideOut 0.3s ease-out';
-        setTimeout(() => toast.remove(), 300);
-    }, 3000);
-}
 
 export default function AuthCallback() {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const processedRef = useRef(false);
     const [currentCharIdx, setCurrentCharIdx] = useState(0);
+    const { notify } = useNotificationStore();
 
     // Rotate characters
     useEffect(() => {
@@ -83,8 +58,8 @@ export default function AuthCallback() {
                         const message = `${questResult.message} (Lv.${questResult.current_level})`;
 
 
-                        // 간단한 토스트 알림 (3초 후 자동 사라짐)
-                        showToast(message);
+                        // 글로벌 토스트 알림
+                        notify(message, "success");
 
 
                         console.log("✅ 출석 퀘스트 달성 (보상 수령 대기):", questResult);
@@ -104,11 +79,11 @@ export default function AuthCallback() {
             })
                 .catch((err) => {
                     console.error("로그인 에러:", err);
-                    alert("로그인에 실패했습니다. 서버 상태를 확인해주세요.");
+                    notify("로그인에 실패했습니다. 서버 상태를 확인해주세요.", "error");
                     navigate("/login", { replace: true });
                 });
         }
-    }, [searchParams, navigate]);
+    }, [searchParams, navigate, notify]);
 
     return (
         <div className="h-screen w-full flex flex-col items-center justify-center bg-gray-50 overflow-hidden">

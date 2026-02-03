@@ -9,3 +9,4 @@ from .calendar import Calendar
 from .guestbook import Guestbook
 from .visit import UserVisit
 from .gift import DailyGift
+from .checkin import DailyCheckinLog

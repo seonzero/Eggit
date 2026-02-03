@@ -1,28 +1,28 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom'; // [New] Navigate
+import { useNavigate } from 'react-router-dom';
 import BlogCreationSettings from '../components/blog/BlogCreationSettings';
 import BlogPreview from '../components/blog/BlogPreview';
 import FloatingBackButton from '../components/FloatingBackButton';
 import ConfirmModal from '../components/common/ConfirmModal';
 import useRepoStore from '../store/useRepoStore';
-import useDeploymentStore from '../store/useDeploymentStore'; // [New] Store Import
+import useNotificationStore from '../store/useNotificationStore';
+import useDeploymentStore from '../store/useDeploymentStore';
 
 export default function BlogCreationPage() {
-    const navigate = useNavigate(); // [New]
+    const navigate = useNavigate();
     const { fetchRepos } = useRepoStore();
-    
-    // [New] Deployment Store Actions
+    const { notify } = useNotificationStore();
     const { startDeploy, failDeploy } = useDeploymentStore();
 
     // 1. 기본 상태
     const [repositoryName, setRepositoryName] = useState('');
-    const [blogTemplate, setBlogTemplate] = useState('tech'); 
+    const [blogTemplate, setBlogTemplate] = useState('tech');
     const [blogTitle, setBlogTitle] = useState('');
     const [blogDescription, setBlogDescription] = useState('');
     const [blogTagline, setBlogTagline] = useState('');
     const [email, setEmail] = useState('');
     const [nickname, setNickname] = useState('');
-    const [avatarUrl, setAvatarUrl] = useState(''); 
+    const [avatarUrl, setAvatarUrl] = useState('');
     const [isLoading, setIsLoading] = useState(false);
 
     // [New] 모달 상태 관리
@@ -44,8 +44,7 @@ export default function BlogCreationPage() {
         card_bg: "#ffffff"
     });
 
-    // TODO: Auth Context 연결 필요
-    const username = "my-username"; 
+    const username = "my-username";
 
     // Theme Preset Logic
     useEffect(() => {
@@ -71,14 +70,13 @@ export default function BlogCreationPage() {
         }
     }, [blogTemplate, fetchRepos]);
 
-    // [Modified] 배포 요청 함수
     const handleDeploy = async (isForce = false) => {
         if (!blogTitle.trim()) {
-            alert("블로그 제목을 입력해주세요.");
+            notify("블로그 제목을 입력해주세요.", "error");
             return;
         }
         if (blogTemplate === 'docs' && !repositoryName) {
-            alert("연동할 레포지토리를 선택해주세요.");
+            notify("연동할 레포지토리를 선택해주세요.", "error");
             return;
         }
 
@@ -106,7 +104,7 @@ export default function BlogCreationPage() {
                     theme_settings: customTheme,
                     github_username: username,
                     is_force: isForce,
-                    avatar_url: avatarUrl.trim() || null 
+                    avatar_url: avatarUrl.trim() || null
                 };
             } else {
                 urlPath = '/blog/docs';
@@ -134,7 +132,7 @@ export default function BlogCreationPage() {
 
             if (!response.ok) {
                 const errorData = await response.json();
-                
+
                 if (response.status === 409) {
                     setModalConfig({
                         isOpen: true,
@@ -149,21 +147,20 @@ export default function BlogCreationPage() {
             }
 
             const data = await response.json();
-            
-            // [Modified] alert 대신 Store Action 호출 및 페이지 이동
-            // 1. 배포 시작 알림 및 폴링 시작
-            startDeploy(data.task_id); 
-            
-            // 2. 메인 페이지로 이동 (아바타가 진행상황 중계)
-            navigate('/'); 
+
+            // 배포 성공 알림 및 전역 상태 갱신
+            notify("🎉 블로그 생성이 시작되었습니다! 메인 화면에서 진행 상황을 확인하세요.", "success");
+            startDeploy(data.task_id);
+
+            // 메인 페이지로 이동 (아바타가 진행상황 중계)
+            navigate('/');
 
         } catch (error) {
             console.error("❌ Deployment Error:", error);
-            // [Modified] 에러 상태 전파
+            notify(`배포 요청 실패: ${error.message}`, "error");
             failDeploy(error.message);
-            alert(`배포 요청 실패: ${error.message}`); // 사용자 확인용 alert는 유지해도 무방 (선택)
         } finally {
-            if (!modalConfig.isOpen) { 
+            if (!modalConfig.isOpen) {
                 setIsLoading(false);
             }
         }
@@ -172,8 +169,8 @@ export default function BlogCreationPage() {
     return (
         <>
             <FloatingBackButton />
-            
-            <ConfirmModal 
+
+            <ConfirmModal
                 isOpen={modalConfig.isOpen}
                 title={modalConfig.title}
                 message={modalConfig.message}
@@ -183,7 +180,7 @@ export default function BlogCreationPage() {
                 }}
                 onConfirm={modalConfig.onConfirm}
                 confirmText="Overwrite (Force)"
-                isProcessing={isLoading} 
+                isProcessing={isLoading}
             />
 
             <div className="h-screen bg-gray-50 flex overflow-hidden">
@@ -218,7 +215,7 @@ export default function BlogCreationPage() {
                     isLoading={isLoading}
                     blogTemplate={blogTemplate}
                     nickname={nickname || username}
-                    avatarUrl={avatarUrl} 
+                    avatarUrl={avatarUrl}
                 />
             </div>
         </>

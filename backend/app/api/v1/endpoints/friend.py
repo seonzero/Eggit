@@ -7,6 +7,7 @@ from app.api import deps
 from app.models.user import User
 from app.models.friend import Friendship, FriendStatus
 from app.schemas.friend import FriendRequestCreate, FriendResponse, FriendInfo, PendingRequestInfo, SentRequestInfo
+from app.utils.friendship_utils import get_accepted_friendships, get_accepted_friendship
 
 router = APIRouter()
 
@@ -115,14 +116,8 @@ def get_friend_list(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_user),
 ):
-    # ACCEPTED 상태인 친구 관계 조회 (내가 요청한 것 + 내가 받은 것)
-    friendships = db.query(Friendship).filter(
-        Friendship.status == FriendStatus.ACCEPTED,
-        or_(
-            Friendship.requester_id == current_user.id,
-            Friendship.addressee_id == current_user.id
-        )
-    ).all()
+    # ACCEPTED 상태인 친구 관계 조회 - friendship_utils 사용
+    friendships = get_accepted_friendships(db, current_user.id)
     
     # ConnectionManager를 사용하여 온라인 상태 확인
     from app.core.socket_manager import manager
@@ -179,14 +174,8 @@ def delete_friend(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_user),
 ):
-    # 1. 친구 관계 조회 (양방향 확인)
-    friendship = db.query(Friendship).filter(
-        Friendship.status == FriendStatus.ACCEPTED,
-        or_(
-            (Friendship.requester_id == current_user.id) & (Friendship.addressee_id == friend_user_id),
-            (Friendship.requester_id == friend_user_id) & (Friendship.addressee_id == current_user.id)
-        )
-    ).first()
+    # 1. 친구 관계 조회 - friendship_utils.py
+    friendship = get_accepted_friendship(db, current_user.id, friend_user_id)
     
     if not friendship:
         raise HTTPException(status_code=404, detail="친구 관계를 찾을 수 없습니다.")

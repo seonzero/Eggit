@@ -2,17 +2,21 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Bell, Settings, Layers, PenTool, BarChart2, BookOpen,
-    X, LogOut, ArrowRight, UserX, Send, Globe
+    X, LogOut, ArrowRight, UserX, Send, Globe, TrendingUp, ArrowUpRight
 } from 'lucide-react';
 
 import { Panel } from './CommonUI';
 import ChatSidebar from './ChatSidebar';
 import useAuthStore from '../store/useAuthStore';
 import useMessageStore from '../store/useMessageStore';
+import useNotificationStore from '../store/useNotificationStore';
+import useGuestbookStore from '../store/useGuestbookStore';
 import apiClient from '../utils/apiClient';
 
 const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
+    const { notify, confirm } = useNotificationStore();
+    const { open: openGuestbook } = useGuestbookStore();
     const sidebarRef = useRef(null);
 
     // [State] 데이터 상태 관리
@@ -20,11 +24,11 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const [analytics, setAnalytics] = useState({
         totalCommits: 0, totalPrs: 0, totalStars: 0,
         todayVisitors: 0, totalVisitors: 0, weeklyVisitors: 0,
-        techStack: []
+        techStack: [],
+        totalPosts: 0
     });
 
     const [activeTab, setActiveTab] = useState(null);
-    const [toast, setToast] = useState({ show: false, message: '', icon: '' });
     const [blogUrl, setBlogUrl] = useState('');
 
     // [State] 중복 클릭 방지용 상태 (처리 중인 퀘스트 ID 목록)
@@ -54,10 +58,8 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 const weeklyQuest = questsRes.data.find(q => q.type === 'WEEKLY' && q.text?.includes('5 days'));
                 if (weeklyQuest) {
                     const currentCount = weeklyQuest.weekly_checkin_count || 0;
-                    // 처음 로딩(lastWeeklyCount === -1)이 아니고, 카운트가 증가했을 때
                     if (lastWeeklyCount !== -1 && currentCount > lastWeeklyCount) {
                         setNewlyFilledIdx(currentCount - 1);
-                        // 2초 후 반짝임 상태 초기화
                         setTimeout(() => setNewlyFilledIdx(-1), 2000);
                     }
                     setLastWeeklyCount(currentCount);
@@ -72,7 +74,8 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 todayVisitors: data.today_visitors || 0,
                 totalVisitors: data.total_visitors || 0,
                 weeklyVisitors: data.weekly_visitors || 0,
-                techStack: data.tech_stack || []
+                techStack: data.tech_stack || [],
+                totalPosts: data.weekly_post_count || 0
             });
 
             const savedBlog = localStorage.getItem('representative_blog_url');
@@ -100,7 +103,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         };
     }, [isMe, targetUserId]);
 
-    // ... (사이드바 외부 클릭, 토스트, 로그아웃 등 기존 코드 생략 - 그대로 유지) ...
     // [Event] 사이드바 외부 클릭 감지
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -117,10 +119,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         };
     }, [activeTab]);
 
-    const showToast = (message, icon) => {
-        setToast({ show: true, message, icon });
-        setTimeout(() => setToast({ show: false, message: '', icon: '' }), 3000);
-    };
 
     const handleLogout = async () => {
         try {
@@ -128,31 +126,31 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         } catch (err) {
             console.error('Logout API failed:', err);
         } finally {
-            logout(); // 스토어 훅 사용
+            logout();
             navigate('/login');
         }
     };
 
     const handleDeleteAccount = async () => {
-        if (!confirm('정말로 탈퇴하시겠습니까? 모든 데이터가 삭제되며 복구할 수 없습니다.')) return;
-
-        try {
-            await apiClient.delete('/users/me');
-            showToast('회원 탈퇴가 완료되었습니다.', '👋');
-            setTimeout(() => {
-                logout();
-                navigate('/login');
-            }, 1500);
-        } catch (err) {
-            console.error('Account deletion failed:', err);
-            showToast('탈퇴 처리 중 오류가 발생했습니다.', '❌');
-        }
+        confirm('정말로 탈퇴하시겠습니까? \n 모든 데이터가 삭제되며 복구할 수 없습니다.', async () => {
+            try {
+                await apiClient.delete('/users/me');
+                notify('회원 탈퇴가 완료되었습니다.', 'success');
+                setTimeout(() => {
+                    logout();
+                    navigate('/login');
+                }, 1500);
+            } catch (err) {
+                console.error('Account deletion failed:', err);
+                notify('탈퇴 처리 중 오류가 발생했습니다.', 'error');
+            }
+        }, "탈퇴", "delete");
     };
 
     const handleSaveBlogUrl = () => {
         if (!blogUrl.trim()) return;
         localStorage.setItem('representative_blog_url', blogUrl);
-        showToast('대표 블로그가 설정되었습니다!', '✅');
+        notify('대표 블로그가 설정되었습니다!', 'success');
     };
 
     // [Effect] 파티클 생성 함수
@@ -216,7 +214,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
      */
     const handleClaimReward = async (questId, event) => {
         if (!isMe) return;
-        if (claimingIds.has(questId)) return; // 중복 클릭 방지
+        if (claimingIds.has(questId)) return;
 
         if (event) {
             event.stopPropagation();
@@ -224,8 +222,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         }
 
         const buttonEl = event?.currentTarget;
-
-        // 처리 중 상태 등록 (UI 즉시 반영)
         setClaimingIds(prev => new Set(prev).add(questId));
 
         try {
@@ -233,20 +229,16 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
 
             if (res.data.success) {
                 createExpParticles(buttonEl, res.data.exp_gained);
-                showToast(`보상 수령 완료! +${res.data.exp_gained} XP`, '✨');
+                notify(`보상 수령 완료! +${res.data.exp_gained} XP`, 'success');
 
-                // [CRITICAL FIX] 상태 즉시 업데이트 (API 응답 기다리지 않고 UI 반영)
                 setQuests(prevQuests =>
                     prevQuests.map(q =>
                         q.id === questId ? { ...q, status: 'CLAIMED' } : q
                     )
                 );
 
-                // 아바타 업데이트 이벤트 발송
                 window.dispatchEvent(new Event('avatarUpdated'));
             } else {
-                // 백엔드에서 success: false 응답 시 (이미 수령 등)
-                // 만약 "이미 수령" 메시지라면 UI도 CLAIMED로 맞춰줌
                 if (res.data.message.includes("이미")) {
                     setQuests(prevQuests =>
                         prevQuests.map(q =>
@@ -254,14 +246,13 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                         )
                     );
                 }
-                showToast(res.data.message, '⚠️');
+                notify(res.data.message, 'info');
             }
         } catch (err) {
             console.error("보상 수령 실패:", err);
             const msg = err.response?.data?.detail || '보상 수령에 실패했습니다.';
-            showToast(msg, '❌');
+            notify(msg, 'error');
         } finally {
-            // 처리 완료 후 상태 해제
             setClaimingIds(prev => {
                 const next = new Set(prev);
                 next.delete(questId);
@@ -279,7 +270,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
 
     const sortQuests = (questList) => {
         return questList.sort((a, b) => {
-            // 정렬 순서: COMPLETED(1) -> IN_PROGRESS/NOT_STARTED(2) -> CLAIMED(3)
             const getScore = (status) => {
                 if (status === STATUS.COMPLETED) return 1;
                 if (status === STATUS.CLAIMED) return 3;
@@ -289,31 +279,25 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         });
     };
 
-    // [Filter] 백엔드에서 내려주는 'type' 필드 ('DAILY' | 'WEEKLY') 기준 필터링
     const dailyQuests = sortQuests(quests.filter(q => q.type === 'DAILY'));
     const weeklyQuests = sortQuests(quests.filter(q => q.type === 'WEEKLY'));
 
-    // [Helper] 퀘스트 아이템 렌더링 함수
     const renderQuestItem = (q, isDaily) => {
         const isCompleted = q.status === STATUS.COMPLETED;
         const isClaimed = q.status === STATUS.CLAIMED;
         const isProcessing = claimingIds.has(q.id);
 
-        // 스타일 분기
         const baseClass = isDaily
             ? 'group p-2.5 rounded-xl border transition-all duration-300 relative overflow-hidden'
             : 'p-2.5 rounded-xl border-2 border-dashed transition-all duration-300';
 
         let stateClass = 'bg-white border-gray-200';
 
-        // [UI State Logic]
         if (isClaimed) {
-            // 이미 수령함 -> 회색, 클릭 불가
             stateClass = isDaily
                 ? 'bg-gray-50 border-gray-100 opacity-60 scale-[0.98]'
                 : 'bg-indigo-50 border-indigo-100 opacity-60 scale-[0.98]';
         } else if (isCompleted && isMe) {
-            // 수령 가능 -> 강조색, 클릭 가능
             stateClass = isDaily
                 ? 'bg-blue-50/50 border-blue-400 cursor-pointer shadow-[0_0_15px_rgba(59,130,246,0.2)] hover:scale-[1.02] active:scale-95'
                 : 'bg-indigo-50 border-indigo-400 cursor-pointer shadow-[0_0_15px_rgba(79,70,229,0.2)] hover:scale-[1.02] active:scale-95';
@@ -325,7 +309,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         const textColor = isDaily ? 'text-gray-800' : 'text-indigo-900';
         const doneColor = isDaily ? 'text-gray-400' : 'text-indigo-800';
 
-        // 클릭 핸들러: 완료 상태이고 처리 중이 아닐 때만 작동
         const handleClick = (e) => {
             if (isCompleted && !isClaimed && !isProcessing) {
                 handleClaimReward(q.id, e);
@@ -338,7 +321,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 onClick={handleClick}
                 className={`${baseClass} ${stateClass} ${isProcessing ? 'opacity-50 cursor-wait' : ''}`}
             >
-                {/* 배경 반짝임 효과 (수령 가능할 때만) */}
                 {isCompleted && isMe && !isClaimed && (
                     <div className={`absolute inset-0 bg-gradient-to-r from-${themeColor}-400/5 to-transparent animate-shimmer pointer-events-none`}></div>
                 )}
@@ -359,7 +341,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                             <p className={`font-bold text-sm leading-tight break-words ${isClaimed ? `${doneColor} line-through` : textColor}`}>
                                 {q.text || q.title || "제목 없음"}
                             </p>
-                            {/* 주간 출석 퀘스트일 때만 5개 동그라미 표시 */}
                             {!isDaily && q.text && q.text.includes('5 days') && (
                                 <div className="flex gap-1 ml-0.5">
                                     {[...Array(5)].map((_, i) => {
@@ -367,14 +348,12 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                                         const isFilled = i < checkinCount;
                                         return (
                                             <div key={i} className="relative">
-                                                {/* 배경 동그라미 */}
                                                 <div
                                                     className={`w-2 h-2 rounded-full transition-all duration-700 ${isFilled
-                                                            ? `bg-indigo-500 scale-110 ${newlyFilledIdx === i ? 'shadow-[0_0_8px_rgba(99,102,241,1)]' : ''}`
-                                                            : 'bg-indigo-100 scale-100'
+                                                        ? `bg-indigo-500 scale-110 ${newlyFilledIdx === i ? 'shadow-[0_0_8px_rgba(99,102,241,1)]' : ''}`
+                                                        : 'bg-indigo-100 scale-100'
                                                         }`}
                                                 ></div>
-                                                {/* 반짝임 효과 (지금 막 채워진 칸만 2초 동안 반짝임) */}
                                                 {isFilled && newlyFilledIdx === i && (
                                                     <div className="absolute inset-0 rounded-full animate-ping bg-indigo-400 opacity-60"></div>
                                                 )}
@@ -404,71 +383,81 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
 
     return (
         <div className="h-full flex flex-col space-y-3 pr-1 relative">
-            {/* ... (상단 패널들: 기술스택, 포스팅, 방문자수, 방명록 버튼은 기존과 동일) ... */}
             <Panel className="flex-shrink-0">
-                {/* ... (기존 코드 그대로) ... */}
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-2 gap-2 p-1">
                     {/* 기술 스택 */}
-                    <div className="bg-black/5 rounded-xl p-3 flex flex-col justify-between border border-black/5 h-24">
-                        <div className="flex items-center gap-1.5 mb-1">
-                            <Layers size={14} className="text-indigo-600" />
-                            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tight">기술 스택</span>
+                    <div className="bg-indigo-100/50 rounded-2xl p-3 flex flex-col justify-between border-2 border-indigo-200 h-28 relative overflow-hidden group">
+                        <div className="flex items-center gap-2 mb-1">
+                            <Layers size={16} className="text-indigo-500" />
+                            <span className="text-[14px] font-black text-indigo-800 uppercase tracking-widest">기술 스택</span>
                         </div>
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1 relative z-10">
                             {(analytics.techStack || ['React', 'Spring']).map((stack, i) => {
                                 const stackName = typeof stack === 'object' && stack !== null ? stack.name : stack;
                                 return (
-                                    <span key={i} className="px-1.5 py-0.5 bg-white/80 border border-gray-200 rounded text-[10px] font-bold text-gray-700 shadow-sm">
+                                    <span key={i} className="px-1.5 py-0.5 bg-white border border-indigo-200 text-indigo-700 rounded-md text-[10px] font-black shadow-sm">
                                         {stackName}
                                     </span>
                                 );
                             })}
                         </div>
+                        <div className="absolute -right-3 -bottom-3 text-indigo-200/40 group-hover:scale-110 transition-transform">
+                            <Layers size={60} />
+                        </div>
                     </div>
 
-                    {/* 이번주 포스팅 */}
-                    <div className="bg-blue-600/10 rounded-xl p-3 flex flex-col justify-between border border-blue-600/10 h-24">
-                        <div className="flex items-center gap-1.5 mb-1">
-                            <PenTool size={14} className="text-blue-600" />
-                            <span className="text-[10px] font-bold text-blue-600 uppercase tracking-tight">이번주 포스팅</span>
+                    {/* 게시글 수 */}
+                    <div className="bg-emerald-100/50 rounded-2xl p-3 flex flex-col justify-between border-2 border-emerald-200 h-28 relative overflow-hidden group">
+                        <div className="flex items-center gap-2 mb-1">
+                            <PenTool size={16} className="text-emerald-500" />
+                            <span className="text-[14px] font-black text-emerald-800 uppercase tracking-widest">게시글 수</span>
                         </div>
-                        <div className="flex items-end justify-between mt-auto">
+                        <div className="flex items-end justify-between mt-auto relative z-10">
                             <div className="flex flex-col">
-                                <span className="text-[10px] text-gray-400">Commits</span>
-                                <span className="text-2xl font-black text-blue-600">{analytics.totalCommits}</span>
+                                <span className="text-[10px] text-gray-400">Posts</span>
+                                <span className="text-3xl font-black text-emerald-700 pl-2">{analytics.totalPosts}</span>
                             </div>
                             <div className="flex flex-col items-end">
                                 <span className="text-[10px] text-gray-400">Stars</span>
                                 <span className="text-sm font-bold text-yellow-500">★ {analytics.totalStars}</span>
                             </div>
                         </div>
+                        <div className="absolute -right-3 -bottom-3 text-emerald-200/40 group-hover:rotate-12 transition-transform">
+                            <PenTool size={60} />
+                        </div>
                     </div>
 
                     {/* 방문자 수 */}
-                    <div className={`${isMe ? 'col-span-1' : 'col-span-2'} bg-black/5 rounded-xl p-3 flex flex-col justify-between border border-black/5 h-20`}>
-                        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tight">총 방문자</span>
-                        <div className="flex items-center justify-between">
-                            <span className="text-2xl font-black text-gray-800">{analytics.weeklyVisitors}</span>
-                            <BarChart2 size={18} className="text-gray-400" />
+                    <div className={`${isMe ? 'col-span-1' : 'col-span-2'} bg-sky-100/50 rounded-2xl p-3 flex flex-col justify-between border-2 border-sky-200 h-24 relative overflow-hidden group`}>
+                        <div className="flex items-center gap-2 mb-1">
+                            <BarChart2 size={16} className="text-sky-500" />
+                            <span className="text-[14px] font-black text-sky-800 uppercase tracking-widest">방문자 수</span>
+                        </div>
+                        <div className="flex items-center justify-between relative z-10">
+                            <span className="text-2xl font-black text-sky-700 tracking-tighter pl-2">{analytics.weeklyVisitors}</span>
+                        </div>
+                        <div className="absolute -right-1 -bottom-1 text-sky-200/40 group-hover:translate-x-1 transition-transform">
+                            <TrendingUp size={50} />
                         </div>
                     </div>
 
                     {/* 방명록 버튼 */}
                     {isMe && (
                         <button
-                            onClick={() => navigate('/guestbook')}
-                            className="bg-indigo-600 hover:bg-indigo-700 rounded-xl p-3 flex flex-col justify-center items-center text-white transition-all shadow-md active:scale-95 h-20 group"
+                            onClick={openGuestbook}
+                            className="bg-violet-100/80 hover:bg-violet-200/80 rounded-2xl p-3 flex flex-col justify-center items-center text-violet-700 transition-all shadow-sm active:scale-95 h-24 group relative border-2 border-violet-300 overflow-hidden"
                         >
-                            <BookOpen size={20} className="mb-1 group-hover:scale-110 transition-transform" />
-                            <span className="text-xs font-bold">방명록</span>
+                            <div className="absolute top-2 left-2 p-1 bg-violet-200/50 rounded-lg group-hover:bg-violet-300/50 transition-colors">
+                                <ArrowUpRight size={12} className="text-violet-600" />
+                            </div>
+                            <BookOpen size={24} className="mb-1 group-hover:scale-110 transition-transform text-violet-600" />
+                            <span className="text-[14px] font-black uppercase tracking-widest">방명록</span>
                         </button>
                     )}
                 </div>
             </Panel>
 
-            {/* 2. Quest Board */}
             <Panel className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                {/* Daily Quests */}
                 <div className="flex-1 flex flex-col min-h-0 mb-6">
                     <div className="flex items-center justify-between mb-3 px-1">
                         <div className="flex items-center gap-2">
@@ -489,7 +478,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                     </div>
                 </div>
 
-                {/* Weekly Quests */}
                 <div className="h-fit flex flex-col min-h-0 pt-4 border-t border-black/5 px-1">
                     <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center gap-2">
@@ -505,7 +493,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 </div>
             </Panel>
 
-            {/* Sidebars (Alarm, Settings, Chat) - 기존 코드 유지 */}
             <div
                 ref={sidebarRef}
                 className={`fixed top-0 right-0 h-full flex z-[1000] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${activeTab ? 'translate-x-0' : 'translate-x-[384px]'}`}
@@ -537,7 +524,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 </div>
 
                 <div className="w-96 h-full bg-white border-l-4 border-gray-300 shadow-2xl flex flex-col overflow-hidden">
-                    {/* 알림 탭 */}
                     {activeTab === 'alarm' && (
                         <div className="flex flex-col h-full animate-fade-in font-sans">
                             <div className="px-6 py-5 border-b-2 border-gray-100 flex justify-between items-center bg-gray-50 flex-shrink-0">
@@ -551,7 +537,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                         </div>
                     )}
 
-                    {/* 설정 탭 */}
                     {activeTab === 'settings' && isMe && (
                         <div className="flex flex-col h-full animate-fade-in font-sans">
                             <div className="px-6 py-5 border-b-2 border-gray-100 flex justify-between items-center bg-gray-50 flex-shrink-0">
@@ -578,27 +563,9 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                             </div>
                         </div>
                     )}
-                    {/* 채팅 탭 */}
                     {activeTab === 'chat' && <ChatSidebar isOpen={true} onClose={() => setActiveTab(null)} />}
                 </div>
             </div>
-
-            {toast.show && (
-                <div className="fixed top-6 right-6 z-[9999] animate-slide-down">
-                    <div className="bg-yellow-50 border-yellow-500 border-l-4 rounded-xl shadow-2xl p-4 pr-12 max-w-md min-w-[300px] relative">
-                        <div className="flex items-start gap-4">
-                            <div className="bg-yellow-100 p-2 rounded-lg flex-shrink-0">
-                                <span className="text-2xl">{toast.icon}</span>
-                            </div>
-                            <div className="flex-1 pt-1">
-                                <p className="text-sm font-bold text-gray-800 leading-relaxed">
-                                    {toast.message}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 };
