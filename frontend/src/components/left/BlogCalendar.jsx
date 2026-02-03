@@ -1,14 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, BookOpen, FileText, RefreshCw, ArrowLeft, ExternalLink } from 'lucide-react';
-import apiClient from '../utils/apiClient';
+import apiClient from '../../utils/apiClient';
 
 const BlogCalendar = () => {
     const [currentDate, setCurrentDate] = useState(new Date());
     const [events, setEvents] = useState([]);
     const [loading, setLoading] = useState(false);
-    
+
     // [Changed] 팝오버 대신 화면 전환을 위한 선택된 날짜 State
-    const [selectedDate, setSelectedDate] = useState(null); 
+    const [selectedDate, setSelectedDate] = useState(null);
 
     // [Helper] 날짜 변환
     const toDateString = (date) => {
@@ -118,7 +118,7 @@ const BlogCalendar = () => {
         }
 
         // 남은 칸 채우기
-        const totalCells = 42; 
+        const totalCells = 42;
         const remainingCells = totalCells - days.length;
         for (let i = 0; i < remainingCells; i++) {
             days.push(<div key={`empty-end-${i}`} className="flex-1"></div>);
@@ -151,7 +151,7 @@ const BlogCalendar = () => {
             <div className="flex flex-col h-full animate-slide-in-right">
                 {/* 리스트 헤더 */}
                 <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100">
-                    <button 
+                    <button
                         onClick={() => setSelectedDate(null)}
                         className="flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-indigo-600 transition-colors"
                     >
@@ -179,15 +179,14 @@ const BlogCalendar = () => {
                                     ) : (
                                         <FileText size={12} className="text-emerald-500" />
                                     )}
-                                    <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${
-                                        evt.type === 'chirpy' ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700'
-                                    }`}>
+                                    <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${evt.type === 'chirpy' ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700'
+                                        }`}>
                                         {evt.type === 'chirpy' ? 'BLOG' : 'DOCS'}
                                     </span>
                                 </div>
                                 <ExternalLink size={10} className="text-gray-300 group-hover:text-indigo-400" />
                             </div>
-                            
+
                             <h4 className="text-xs font-bold text-gray-800 leading-snug group-hover:text-indigo-700 mb-1 line-clamp-2">
                                 {evt.title}
                             </h4>
@@ -208,7 +207,7 @@ const BlogCalendar = () => {
     return (
         <div className="flex flex-col h-full overflow-hidden">
             <div className="bg-white rounded-xl border border-gray-100 p-4 shadow-sm h-full flex flex-col relative overflow-hidden">
-                
+
                 {/* 상단 헤더 (리스트 뷰일 때는 숨김 or 날짜 표시용으로 유지 - 여기선 캘린더 뷰일때만 컨트롤 표시) */}
                 {!selectedDate && (
                     <div className="flex items-center justify-between mb-4 shrink-0">

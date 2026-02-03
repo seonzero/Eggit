@@ -1,15 +1,15 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 
 import MainPage from './pages/MainPage';
-import DeveloperTest from './pages/DeveloperTest';
-import LoginPage from './pages/LoginPage';
-import AuthCallback from './pages/AuthCallBack';
-import BlogCreationPage from './pages/BlogCreationPage';
-import BlogPostingPage from './pages/BlogPostingPage';
-import AiDebugConsole from './pages/AiDebugConsole';
+import DeveloperTest from './pages/DeveloperTest/DeveloperTest';
+import LoginPage from './pages/auth/LoginPage';
+import AuthCallback from './pages/auth/AuthCallBack';
+import BlogCreationPage from './pages/blog/BlogCreationPage';
+import BlogPostingPage from './pages/blog/BlogPostingPage';
+import AiDebugConsole from './pages/debug/AiDebugConsole';
 
 // 보호 라우트
-import ProtectedRoute from './components/ProtectedRoute';
+import ProtectedRoute from './components/common/ProtectedRoute';
 
 // 전역 UI / 상태
 import GlobalLoadingModal from './components/GlobalLoadingModal';
