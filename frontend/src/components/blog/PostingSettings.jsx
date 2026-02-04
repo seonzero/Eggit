@@ -505,8 +505,9 @@ const TechSettings = ({
     onSaveWorkspace, onRestoreUserWorkspace, hasUserWorkspace
 }) => {
     const [techTree, setTechTree] = useState({ home: null, folders: [], files: [] });
-    const [imageInfo, setImageInfo] = useState({ path: "", alt: "" });
-    const [options, setOptions] = useState({ math: false, mermaid: false, pin: false });
+    // [Fix] 로컬 state 제거 -> data props 사용 (동기화 보장)
+    // const [imageInfo, setImageInfo] = useState({ path: "", alt: "" });
+    // const [options, setOptions] = useState({ math: false, mermaid: false, pin: false });
 
     // [카테고리 트리 생성]
     const categoryTree = useMemo(() => {
@@ -575,13 +576,21 @@ const TechSettings = ({
         setData(prev => ({ ...prev, selectedBlog: blog }));
     };
 
-    const toggleOption = (key) => { setOptions(prev => ({ ...prev, [key]: !prev[key] })); };
+    const toggleOption = (key) => {
+        setData(prev => ({
+            ...prev,
+            options: { ...(prev.options || {}), [key]: !(prev.options?.[key]) }
+        }));
+    };
 
     const handleImageSelect = (e) => {
         const file = e.target.files[0];
         if (file && onAddImage) {
             const blobUrl = onAddImage(file);
-            setImageInfo({ path: blobUrl, alt: file.name });
+            setData(prev => ({
+                ...prev,
+                imageInfo: { path: blobUrl, alt: file.name }
+            }));
         }
     };
 
@@ -700,13 +709,16 @@ const TechSettings = ({
                         <div className="space-y-2">
                             <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400">옵션 (Options)</h4>
                             <div className="flex gap-2">
-                                {[{ key: 'math', label: '수식(Math)' }, { key: 'mermaid', label: '차트(Mermaid)' }, { key: 'pin', label: '상단 고정', icon: Pin }].map((opt) => (
-                                    <button key={opt.key} onClick={() => toggleOption(opt.key)} className={`flex-1 py-2 px-1 rounded-lg text-[10px] font-bold border transition-all flex flex-col items-center gap-1 ${options[opt.key] ? 'bg-teal-50 border-teal-200 text-teal-700 shadow-sm' : 'bg-white border-gray-200 text-gray-400 hover:bg-gray-50'}`}>
-                                        {opt.icon && <opt.icon size={10} className={options[opt.key] ? "fill-teal-600" : ""} />}
-                                        {opt.label}
-                                        <div className={`w-6 h-3 rounded-full relative transition-colors ${options[opt.key] ? 'bg-teal-500' : 'bg-gray-200'}`}><div className={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${options[opt.key] ? 'left-3.5' : 'left-0.5'}`} /></div>
-                                    </button>
-                                ))}
+                                {[{ key: 'math', label: '수식(Math)' }, { key: 'mermaid', label: '차트(Mermaid)' }, { key: 'pin', label: '상단 고정', icon: Pin }].map((opt) => {
+                                    const isActive = data.options?.[opt.key];
+                                    return (
+                                        <button key={opt.key} onClick={() => toggleOption(opt.key)} className={`flex-1 py-2 px-1 rounded-lg text-[10px] font-bold border transition-all flex flex-col items-center gap-1 ${isActive ? 'bg-teal-50 border-teal-200 text-teal-700 shadow-sm' : 'bg-white border-gray-200 text-gray-400 hover:bg-gray-50'}`}>
+                                            {opt.icon && <opt.icon size={10} className={isActive ? "fill-teal-600" : ""} />}
+                                            {opt.label}
+                                            <div className={`w-6 h-3 rounded-full relative transition-colors ${isActive ? 'bg-teal-500' : 'bg-gray-200'}`}><div className={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${isActive ? 'left-3.5' : 'left-0.5'}`} /></div>
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
 
@@ -714,7 +726,7 @@ const TechSettings = ({
                             <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1"><ImageIcon size={12} /> 썸네일 (Thumbnail)</h4>
                             <label className="block w-full border-2 border-dashed border-gray-200 rounded-xl p-3 hover:bg-gray-50 hover:border-teal-300 transition-all cursor-pointer group">
                                 <input type="file" accept="image/*" onChange={handleImageSelect} className="hidden" />
-                                {imageInfo.path ? (<div className="relative"><img src={imageInfo.path} alt="Thumbnail" className="w-full h-24 object-cover rounded-md shadow-sm" /><div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-md"><p className="text-white text-xs font-bold">이미지 변경</p></div></div>) : (<div className="text-center py-4"><div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-2 text-gray-400 group-hover:text-teal-500 group-hover:bg-teal-50 transition-colors"><UploadCloud size={16} /></div><p className="text-[10px] text-gray-400">클릭하여 대표 이미지 업로드</p></div>)}
+                                {data.imageInfo?.path ? (<div className="relative"><img src={data.imageInfo.path} alt="Thumbnail" className="w-full h-24 object-cover rounded-md shadow-sm" /><div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-md"><p className="text-white text-xs font-bold">이미지 변경</p></div></div>) : (<div className="text-center py-4"><div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-2 text-gray-400 group-hover:text-teal-500 group-hover:bg-teal-50 transition-colors"><UploadCloud size={16} /></div><p className="text-[10px] text-gray-400">클릭하여 대표 이미지 업로드</p></div>)}
                             </label>
                         </div>
 

@@ -97,10 +97,13 @@ const useBlogPostingStore = create(
             // ====================================================================
             // Actions - Tech 데이터
             // ====================================================================
-            setTechData: (updates) => set((state) => ({
-                techData: { ...state.techData, ...updates },
-                isDirty: true
-            })),
+            setTechData: (updates) => set((state) => {
+                const newValues = typeof updates === 'function' ? updates(state.techData) : updates;
+                return {
+                    techData: { ...state.techData, ...newValues },
+                    isDirty: true
+                };
+            }),
 
             updateTechField: (field, value) => set((state) => ({
                 techData: { ...state.techData, [field]: value },
@@ -130,10 +133,13 @@ const useBlogPostingStore = create(
             // ====================================================================
             // Actions - Docs 데이터
             // ====================================================================
-            setDocsData: (updates) => set((state) => ({
-                docsData: { ...state.docsData, ...updates },
-                isDirty: true
-            })),
+            setDocsData: (updates) => set((state) => {
+                const newValues = typeof updates === 'function' ? updates(state.docsData) : updates;
+                return {
+                    docsData: { ...state.docsData, ...newValues },
+                    isDirty: true
+                };
+            }),
 
             updateDocsField: (field, value) => set((state) => ({
                 docsData: { ...state.docsData, [field]: value },
