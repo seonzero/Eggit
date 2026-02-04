@@ -19,7 +19,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const sidebarRef = useRef(null);
 
     // [State] 데이터 상태 관리
-    const [activeQuestTab, setActiveQuestTab] = useState('daily'); // Quest tab state
     const [quests, setQuests] = useState([]);
     const [analytics, setAnalytics] = useState({
         totalCommits: 0, totalPrs: 0, totalStars: 0,
@@ -267,8 +266,6 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                     isMe={isMe}
                     claimingIds={claimingIds}
                     onClaimReward={handleClaimReward}
-                    activeTab={activeQuestTab}
-                    setActiveTab={setActiveQuestTab}
                 />
             </Panel>
 

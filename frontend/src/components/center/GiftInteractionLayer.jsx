@@ -2,7 +2,7 @@ import React from 'react';
 import { Gift } from 'lucide-react';
 import GiftBoxModal from './GiftBoxModal';
 
-const GiftInteractionLayer = ({ isMe, giftStatus, showGiftModal, setShowGiftModal, setGiftStatus }) => {
+const GiftInteractionLayer = ({ isMe, giftStatus, showGiftModal, setShowGiftModal, setGiftStatus, customPosition = "right-20" }) => {
     if (!isMe || giftStatus === 'none') return null;
 
     return (
@@ -41,7 +41,8 @@ const GiftInteractionLayer = ({ isMe, giftStatus, showGiftModal, setShowGiftModa
 
             {/* Gift Layer (Opened) - Small toggle icon */}
             {giftStatus === 'opened' && (
-                <div className="absolute top-4 right-20 z-20 pointer-events-auto">
+                <div className={`absolute top-4 ${customPosition} z-20 pointer-events-auto`}>
+
                     <button
                         onClick={() => setShowGiftModal(true)}
                         className="w-14 h-14 bg-white/50 backdrop-blur-xl border-2 border-white rounded-2xl flex items-center justify-center cursor-pointer hover:bg-white/60 hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.15)] group"

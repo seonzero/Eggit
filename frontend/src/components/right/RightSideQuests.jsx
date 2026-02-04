@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 const STATUS = {
     NOT_STARTED: 'NOT_STARTED',
@@ -7,13 +7,16 @@ const STATUS = {
     CLAIMED: 'CLAIMED'
 };
 
-const RightSideQuests = ({ quests, isMe, claimingIds, onClaimReward, activeTab, setActiveTab }) => {
+const RightSideQuests = ({ quests, isMe, claimingIds, onClaimReward }) => {
+    const [activeTab, setActiveTab] = useState('daily');
+
+    // Sort quests with completed ones first
     const sortQuests = (questList) => {
         return [...questList].sort((a, b) => {
             const getScore = (status) => {
-                if (status === STATUS.COMPLETED) return 1;
-                if (status === STATUS.CLAIMED) return 3;
-                return 2;
+                if (status === STATUS.COMPLETED) return 1; // Completed first
+                if (status === STATUS.CLAIMED) return 3; // Claimed last
+                return 2; // In progress/not started in middle
             };
             return getScore(a.status) - getScore(b.status);
         });
@@ -123,9 +126,26 @@ const RightSideQuests = ({ quests, isMe, claimingIds, onClaimReward, activeTab, 
     const themeColor = isDaily ? 'blue' : 'indigo';
 
     return (
-        <div className="flex-1 min-h-0 flex flex-col px-1 pt-4">
-            {/* Header with Toggle */}
-            <div className="flex items-center justify-between mb-3">
+        <div className="flex-1 min-h-0 flex flex-col relative overflow-x-hidden">
+            {/* Completed Quests Section - Above tabs */}
+            {currentQuests.filter(q => q.status === STATUS.COMPLETED).length > 0 && (
+                <div className="px-1 pt-2 pb-3 border-b-2 border-gray-100">
+                    <div className="flex items-center gap-2 mb-2">
+                        <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                        <span className="font-black text-green-700 uppercase tracking-wider text-[10px]">
+                            완료된 퀘스트
+                        </span>
+                    </div>
+                    <div className="space-y-2">
+                        {currentQuests
+                            .filter(q => q.status === STATUS.COMPLETED)
+                            .map(q => renderQuestItem(q, isDaily))}
+                    </div>
+                </div>
+            )}
+
+            {/* Tab Toggle */}
+            <div className="flex items-center justify-between px-1 pt-4 pb-3">
                 <div className="flex items-center gap-2">
                     <div className={`w-2 h-2 rounded-full bg-${themeColor}-500 ${isDaily ? 'animate-pulse' : ''}`}></div>
                     <span className={`font-black text-${themeColor}-${isDaily ? '800' : '700'} uppercase tracking-wider text-[11px]`}>
@@ -157,13 +177,15 @@ const RightSideQuests = ({ quests, isMe, claimingIds, onClaimReward, activeTab, 
                 </div>
             </div>
 
-            {/* Quest List */}
-            <div className="flex-1 overflow-y-auto overflow-x-hidden space-y-3 custom-scrollbar">
-                {currentQuests.length > 0 ? (
-                    currentQuests.map(q => renderQuestItem(q, isDaily))
+            {/* Quest List - Excluding completed ones */}
+            <div className="flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 pb-2 custom-scrollbar">
+                {currentQuests.filter(q => q.status !== STATUS.COMPLETED).length > 0 ? (
+                    currentQuests
+                        .filter(q => q.status !== STATUS.COMPLETED)
+                        .map(q => renderQuestItem(q, isDaily))
                 ) : (
                     <div className="h-full flex items-center justify-center text-gray-300 text-xs text-center leading-relaxed">
-                        등록된 {isDaily ? '일일' : '주간'} 퀘스트가 없습니다.<br />나중에 다시 확인해주세요!
+                        진행 중인 {isDaily ? '일일' : '주간'} 퀘스트가 없습니다.<br />나중에 다시 확인해주세요!
                     </div>
                 )}
             </div>
