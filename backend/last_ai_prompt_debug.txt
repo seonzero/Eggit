@@ -79,55 +79,59 @@
         - **User Request**: "# Backend Overview (Django)
 
 ## 1. 개요 (Overview)
-이 문서는 Django를 기반으로 한 백엔드 프로젝트의 개요를 제공합니다. 이 프로젝트는 여러 앱(accounts, ai, game, profiles, questions)과 핵심 파일(settings, urls, wsgi/asgi)로 구성되어 있습니다. 
+이 문서는 Django 기반의 QuizRPG 프로젝트의 백엔드 구조와 설정에 대한 개요를 제공합니다. 이 프로젝트는 Django 프레임워크를 사용하여 RESTful API를 제공하며, 인증 및 권한 관리를 포함한 다양한 기능을 구현하고 있습니다. 
 
 ## 2. 아키텍처 및 로직 (Architecture & Logic)
-이 프로젝트는 Django 프레임워크를 사용하여 웹 애플리케이션의 백엔드를 구현하고 있습니다. 각 앱은 특정 기능을 담당하며, Django의 MVC 패턴에 따라 구성되어 있습니다. 
+QuizRPG 프로젝트는 Django의 표준적인 MVC 패턴을 따르며, 다음과 같은 주요 컴포넌트로 구성되어 있습니다:
+- **설정 파일**: `settings.py`는 프로젝트의 전반적인 설정을 관리합니다. 여기에는 데이터베이스 설정, 앱 등록, 미들웨어 설정 등이 포함됩니다.
+- **URL 라우팅**: `urls.py`는 URL 경로를 정의하고, 각 경로에 대응하는 뷰를 연결합니다.
+- **WSGI 설정**: `wsgi.py`는 WSGI 서버와의 인터페이스를 제공합니다.
 
 ## 3. 핵심 컴포넌트 분석 (Key Components)
 
-### 3.1 주요 함수/클래스
-- **설명**: 이 섹션에서는 Vue.js와 Pinia를 사용하여 구현된 프론트엔드의 상태 관리 및 API 호출 로직을 설명합니다.
+### 3.1 URL 라우팅
+| 경로 | HTTP 메서드 | 핸들러 함수 | 목적 |
+|:-----|:-----------|:------------|:-----|
+| /admin/ | GET, POST | admin.site.urls | Django 관리자 페이지 |
+| /accounts/ | GET, POST | dj_rest_auth.urls | 인증 관련 기능 제공 |
+| /accounts/signup/ | POST | dj_rest_auth.registration.urls | 회원가입 기능 제공 |
+| /api/v1/questions/ | GET, POST | questions.urls | 질문 관련 기능 제공 |
+| /api/v1/game/ | GET, POST | game.urls | 게임 관련 기능 제공 |
+| /api/v1/profile/ | GET, POST | profiles.urls | 프로필 관련 기능 제공 |
+| /api/v1/ai/ | GET, POST | ai.urls | AI 관련 기능 제공 |
 
-#### Vue.js 상태 관리 및 API 호출
-| 파라미터 | 타입 | 설명 |
-|:--------|:-----|:-----|
-| API_URL | String | API의 기본 URL |
-| token   | Ref    | 인증 토큰 |
-| user    | Ref    | 사용자 정보 객체 |
+### 3.2 API 엔드포인트
+| 엔드포인트 | 입력 파라미터 | 응답 모델 | 로직 요약 |
+|:-----------|:-------------|:----------|:---------|
+| /accounts/register/ | username, password, email | token, user, earned_badge | 사용자 등록 및 토큰 발급, 프로필 생성 및 뱃지 지급 |
 
-- **상세 명세 (테이블)**:
-  | 함수명  | 설명 |
-  |:-------|:-----|
-  | signUp | 회원가입 API를 호출하여 사용자 등록을 처리합니다. |
-  | fetchMe| 현재 로그인된 사용자의 정보를 가져옵니다. |
-  | logIn  | 로그인 API를 호출하여 사용자 인증을 처리합니다. |
-  | logOut | 사용자를 로그아웃 처리하고 초기 화면으로 리다이렉트합니다. |
+### 3.3 모델 및 스키마
+| 필드 이름 | 타입 | 제약 조건 | 설명 |
+|:----------|:-----|:----------|:-----|
+| id | Integer | Primary Key | 사용자 식별자 |
+| email | String | Unique | 사용자 이메일 주소 |
+| token | String | Unique | 인증 토큰 |
 
 ## 4. 사용 예시 (Usage)
-```javascript
-const accountStore = useAccountStore()
-
-// 회원가입 예시
-accountStore.signUp({ username: 'test', password: 'password123' })
-
-// 로그인 예시
-accountStore.logIn({ username: 'test', password: 'password123' })
-
-// 사용자 정보 가져오기
-const userInfo = accountStore.fetchMe()
-
-// 로그아웃
-accountStore.logOut()
+```python
+# 회원가입 예시
+response = requests.post("http://localhost/api/v1/accounts/register/", data={
+    "username": "testuser",
+    "password": "securepassword",
+    "email": "test@example.com"
+})
+print(response.json())
 ```
 
 ## 5. 설정 (Configuration)
-- **환경 변수**: 
-  | 변수명            | 설명 |
-  |:-----------------|:-----|
-  | VITE_AUTH_API_URL| 인증 API의 기본 URL을 설정합니다. |
-
-이 문서는 Django 백엔드의 구조와 Vue.js를 사용한 프론트엔드 상태 관리의 기본적인 사용법을 설명합니다. 각 컴포넌트는 명확한 역할을 가지고 있으며, API와의 상호작용을 통해 사용자 인증 및 상태 관리를 수행합니다."
+- **환경 변수**:
+  | 변수명 | 기본값 | 설명 |
+  |:-------|:-------|:-----|
+  | OPENAI_API_KEY | "" | OpenAI API 키 |
+  | OPENAI_MODEL | "gpt-5-mini" | 사용 모델 |
+  | GMS_KEY | "" | GMS 서비스 키 |
+  | SECRET_KEY | 'django-insecure...' | Django 비밀 키 |
+  | DEBUG | True | 디버그 모드 활성화 여부 |"
         
         [Project Context]
         - **Tech Stack**: --- File: quiz_back/requirements.txt ---
@@ -144,55 +148,59 @@ asgiref, certifi, charset-normalizer, dj-rest-auth, Django, django-allauth, djan
         # Backend Overview (Django)
 
 ## 1. 개요 (Overview)
-이 문서는 Django를 기반으로 한 백엔드 프로젝트의 개요를 제공합니다. 이 프로젝트는 여러 앱(accounts, ai, game, profiles, questions)과 핵심 파일(settings, urls, wsgi/asgi)로 구성되어 있습니다. 
+이 문서는 Django 기반의 QuizRPG 프로젝트의 백엔드 구조와 설정에 대한 개요를 제공합니다. 이 프로젝트는 Django 프레임워크를 사용하여 RESTful API를 제공하며, 인증 및 권한 관리를 포함한 다양한 기능을 구현하고 있습니다. 
 
 ## 2. 아키텍처 및 로직 (Architecture & Logic)
-이 프로젝트는 Django 프레임워크를 사용하여 웹 애플리케이션의 백엔드를 구현하고 있습니다. 각 앱은 특정 기능을 담당하며, Django의 MVC 패턴에 따라 구성되어 있습니다. 
+QuizRPG 프로젝트는 Django의 표준적인 MVC 패턴을 따르며, 다음과 같은 주요 컴포넌트로 구성되어 있습니다:
+- **설정 파일**: `settings.py`는 프로젝트의 전반적인 설정을 관리합니다. 여기에는 데이터베이스 설정, 앱 등록, 미들웨어 설정 등이 포함됩니다.
+- **URL 라우팅**: `urls.py`는 URL 경로를 정의하고, 각 경로에 대응하는 뷰를 연결합니다.
+- **WSGI 설정**: `wsgi.py`는 WSGI 서버와의 인터페이스를 제공합니다.
 
 ## 3. 핵심 컴포넌트 분석 (Key Components)
 
-### 3.1 주요 함수/클래스
-- **설명**: 이 섹션에서는 Vue.js와 Pinia를 사용하여 구현된 프론트엔드의 상태 관리 및 API 호출 로직을 설명합니다.
+### 3.1 URL 라우팅
+| 경로 | HTTP 메서드 | 핸들러 함수 | 목적 |
+|:-----|:-----------|:------------|:-----|
+| /admin/ | GET, POST | admin.site.urls | Django 관리자 페이지 |
+| /accounts/ | GET, POST | dj_rest_auth.urls | 인증 관련 기능 제공 |
+| /accounts/signup/ | POST | dj_rest_auth.registration.urls | 회원가입 기능 제공 |
+| /api/v1/questions/ | GET, POST | questions.urls | 질문 관련 기능 제공 |
+| /api/v1/game/ | GET, POST | game.urls | 게임 관련 기능 제공 |
+| /api/v1/profile/ | GET, POST | profiles.urls | 프로필 관련 기능 제공 |
+| /api/v1/ai/ | GET, POST | ai.urls | AI 관련 기능 제공 |
 
-#### Vue.js 상태 관리 및 API 호출
-| 파라미터 | 타입 | 설명 |
-|:--------|:-----|:-----|
-| API_URL | String | API의 기본 URL |
-| token   | Ref    | 인증 토큰 |
-| user    | Ref    | 사용자 정보 객체 |
+### 3.2 API 엔드포인트
+| 엔드포인트 | 입력 파라미터 | 응답 모델 | 로직 요약 |
+|:-----------|:-------------|:----------|:---------|
+| /accounts/register/ | username, password, email | token, user, earned_badge | 사용자 등록 및 토큰 발급, 프로필 생성 및 뱃지 지급 |
 
-- **상세 명세 (테이블)**:
-  | 함수명  | 설명 |
-  |:-------|:-----|
-  | signUp | 회원가입 API를 호출하여 사용자 등록을 처리합니다. |
-  | fetchMe| 현재 로그인된 사용자의 정보를 가져옵니다. |
-  | logIn  | 로그인 API를 호출하여 사용자 인증을 처리합니다. |
-  | logOut | 사용자를 로그아웃 처리하고 초기 화면으로 리다이렉트합니다. |
+### 3.3 모델 및 스키마
+| 필드 이름 | 타입 | 제약 조건 | 설명 |
+|:----------|:-----|:----------|:-----|
+| id | Integer | Primary Key | 사용자 식별자 |
+| email | String | Unique | 사용자 이메일 주소 |
+| token | String | Unique | 인증 토큰 |
 
 ## 4. 사용 예시 (Usage)
-```javascript
-const accountStore = useAccountStore()
-
-// 회원가입 예시
-accountStore.signUp({ username: 'test', password: 'password123' })
-
-// 로그인 예시
-accountStore.logIn({ username: 'test', password: 'password123' })
-
-// 사용자 정보 가져오기
-const userInfo = accountStore.fetchMe()
-
-// 로그아웃
-accountStore.logOut()
+```python
+# 회원가입 예시
+response = requests.post("http://localhost/api/v1/accounts/register/", data={
+    "username": "testuser",
+    "password": "securepassword",
+    "email": "test@example.com"
+})
+print(response.json())
 ```
 
 ## 5. 설정 (Configuration)
-- **환경 변수**: 
-  | 변수명            | 설명 |
-  |:-----------------|:-----|
-  | VITE_AUTH_API_URL| 인증 API의 기본 URL을 설정합니다. |
-
-이 문서는 Django 백엔드의 구조와 Vue.js를 사용한 프론트엔드 상태 관리의 기본적인 사용법을 설명합니다. 각 컴포넌트는 명확한 역할을 가지고 있으며, API와의 상호작용을 통해 사용자 인증 및 상태 관리를 수행합니다. 
+- **환경 변수**:
+  | 변수명 | 기본값 | 설명 |
+  |:-------|:-------|:-----|
+  | OPENAI_API_KEY | "" | OpenAI API 키 |
+  | OPENAI_MODEL | "gpt-5-mini" | 사용 모델 |
+  | GMS_KEY | "" | GMS 서비스 키 |
+  | SECRET_KEY | 'django-insecure...' | Django 비밀 키 |
+  | DEBUG | True | 디버그 모드 활성화 여부 | 
         ```
         
         
