@@ -1,5 +1,7 @@
 import React from 'react';
-import { Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Trash2, ExternalLink, ArrowRight } from 'lucide-react';
+import { useGeneration } from '../../contexts/GenerationContext';
 
 const SystemLogsPanel = ({
     chatPanelRef,
@@ -14,8 +16,54 @@ const SystemLogsPanel = ({
     handleDeleteGuestbook,
     guestbookText,
     setGuestbookText,
-    handleWriteGuestbook
+    handleWriteGuestbook,
+    // [NEW] deployment 관련 props
+    deployStatus,
+    resultUrl
 }) => {
+    const navigate = useNavigate();
+    const { tasks, removeTask } = useGeneration();
+
+    // 작업 완료 여부 확인
+    const hasCompletedTask = deployStatus === 'success' && resultUrl;
+
+    // [Action] AI 작업 결과로 이동
+    const handleGoToResult = () => {
+        // resultUrl이 외부 링크인 경우 (예: GitHub Pages)
+        if (resultUrl && (resultUrl.startsWith('http://') || resultUrl.startsWith('https://'))) {
+            window.open(resultUrl, '_blank');
+            return;
+        }
+
+        // resultUrl이 내부 경로인 경우 (예: /blog/post?tab=tech)
+        if (resultUrl && resultUrl.startsWith('/')) {
+            // 활성 AI 작업 찾기
+            const activeTaskEntry = Object.entries(tasks || {})
+                .reverse()
+                .find(([_, task]) => task.status === 'success');
+
+            if (activeTaskEntry) {
+                const [taskId, task] = activeTaskEntry;
+                const taskType = task.type || '';
+
+                // state를 통해 작업 정보 전달
+                navigate(resultUrl, {
+                    state: {
+                        restoreId: taskId,
+                        aiResult: task.result,
+                        taskType: taskType
+                    }
+                });
+
+                // 작업 제거
+                removeTask(taskId);
+            } else {
+                // 작업 정보가 없으면 그냥 이동
+                navigate(resultUrl);
+            }
+        }
+    };
+
     return (
         <div
             ref={chatPanelRef}
@@ -73,8 +121,22 @@ const SystemLogsPanel = ({
                     ))}
                 </div>
 
+                {/* [NEW] 작업 완료 버튼 */}
+                {hasCompletedTask && !chatMinimized && (
+                    <div className="px-5 py-3 bg-gradient-to-r from-green-500/20 to-blue-500/20 border-t border-white/10">
+                        <button
+                            onClick={handleGoToResult}
+                            className="flex items-center justify-center gap-2 w-full py-2.5 bg-white/90 hover:bg-white text-gray-900 rounded-lg font-bold text-sm transition-all hover:scale-105 shadow-lg group"
+                        >
+                            <ExternalLink size={16} className="group-hover:rotate-12 transition-transform" />
+                            <span>완료된 작업 보러가기</span>
+                            <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
+                        </button>
+                    </div>
+                )}
+
                 {/* Friend Guestbook Input */}
-                {!isMe && !chatMinimized && (
+                {!isMe && !chatMinimized && !hasCompletedTask && (
                     <form onSubmit={handleWriteGuestbook} className="px-5 py-3 bg-white/5 border-t border-white/10 flex gap-2">
                         <input
                             type="text"

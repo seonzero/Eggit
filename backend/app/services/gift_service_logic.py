@@ -14,10 +14,10 @@ from app.db.session import SessionLocal
 
 logger = logging.getLogger(__name__)
 
-async def generate_and_save_gift(user_id: int, db: Session = None):
+async def generate_and_save_gift(user_id: int, db: Session = None, force_update: bool = False):
     """
     [Core Logic] 유저 ID를 받아 선물을 생성하고 DB에 저장하는 공통 함수
-    - Celery Worker와 FastAPI BackgroundTasks 양쪽에서 사용
+    - force_update: True일 경우, 이미 오늘 선물이 있어도 내용을 덮어씁니다 (매일 17:30 갱신용)
     """
     should_close_db = False
     if db is None:
@@ -32,14 +32,14 @@ async def generate_and_save_gift(user_id: int, db: Session = None):
             logger.warning(f"⚠️ User {user_id} not found or no token.")
             return
 
-        # 1. 오늘 이미 선물이 있는지 재확인 (중복 방지)
+        # 1. 오늘 이미 선물이 있는지 재확인
         today_str = datetime.now().strftime("%Y-%m-%d")
         existing = db.query(DailyGift).filter(
             DailyGift.user_id == user.id, 
             DailyGift.target_date == today_str
         ).first()
         
-        if existing:
+        if existing and not force_update:
             logger.info(f"🎁 Gift already exists for user {user.username}")
             return
 
@@ -48,14 +48,10 @@ async def generate_and_save_gift(user_id: int, db: Session = None):
         service = GiftGeneratorService(token=token)
         
         # [Fix 2] 기술 스택 안전하게 가져오기 & 문자열 변환
-        # User 모델이 아니라 UserDashboard 모델에 tech_stack이 있음
-        # 회원가입 직후라 dashboard가 없거나 tech_stack이 비어있을 수 있음 -> 기본값 설정
         tech_stack_context = "General Software Development"
         
         if user.dashboard and user.dashboard.tech_stack:
             raw_stack = user.dashboard.tech_stack
-            
-            # JSON 리스트인 경우 문자열로 예쁘게 변환 (예: [{"name": "React"}] -> "React")
             if isinstance(raw_stack, list):
                 stacks = []
                 for item in raw_stack:
@@ -72,15 +68,23 @@ async def generate_and_save_gift(user_id: int, db: Session = None):
         # 3. AI 생성 요청
         gift_content = await service.generate_daily_gift(user.username, tech_stack_context)
         
-        # 4. DB 저장
-        new_gift = DailyGift(
-            user_id=user.id,
-            content=gift_content,
-            target_date=today_str,
-            is_opened=False,
-            is_solved=False
-        )
-        db.add(new_gift)
+        # 4. DB 저장 (Update or Insert)
+        if existing and force_update:
+            logger.info(f"🔄 Overwriting gift for {user.username} (Force Update)")
+            existing.content = gift_content
+            existing.is_opened = False
+            existing.is_solved = False
+            existing.created_at = datetime.now() # 갱신 시간 업데이트
+        else:
+            new_gift = DailyGift(
+                user_id=user.id,
+                content=gift_content,
+                target_date=today_str,
+                is_opened=False,
+                is_solved=False
+            )
+            db.add(new_gift)
+            
         db.commit()
         logger.info(f"✅ Gift generated and saved for {user.username}")
 
@@ -91,7 +95,7 @@ async def generate_and_save_gift(user_id: int, db: Session = None):
         if should_close_db:
             db.close()
 
-def run_gift_generation_sync(user_id: int):
+def run_gift_generation_sync(user_id: int, force_update: bool = False):
     """
     Async 함수를 동기 환경(Celery 등)에서 실행하기 위한 래퍼
     """
@@ -101,4 +105,4 @@ def run_gift_generation_sync(user_id: int):
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         
-    loop.run_until_complete(generate_and_save_gift(user_id))
+    loop.run_until_complete(generate_and_save_gift(user_id, db=None, force_update=force_update))

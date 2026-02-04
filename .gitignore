@@ -73,7 +73,7 @@ dump.rdb
 *.log
 logs/
 *.log.*
-
+.gemini/
 # Testing & Coverage
 .coverage
 .coverage.*

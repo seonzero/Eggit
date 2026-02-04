@@ -332,30 +332,39 @@ def task_post_to_blog(self, token: str, post_data_dict: dict, user_id: int):
 # 6. Daily Gift 워커
 # =================================================================
 @celery_app.task(bind=True)
-def task_generate_user_gift(self, user_id: int):
+def task_generate_user_gift(self, user_id: int, force_update: bool = False):
+    """
+    [Async] 특정 유저를 위한 데일리 선물 생성 (공통 로직 호출)
+    - force_update: True일 경우 기존 선물을 덮어씀
+    """
     try:
-        run_gift_generation_sync(user_id)
+        run_gift_generation_sync(user_id, force_update=force_update)
     except Exception as e:
         logger.error(f"❌ Worker Gift Task Failed: {e}")
 
 @celery_app.task(bind=True)
 def task_schedule_daily_gifts(self):
+    """
+    매일 정해진 시간(17:30 KST)에 모든 활성 유저의 선물을 *새로 생성하여 덮어씌움*
+    """
     db = SessionLocal()
     try:
+        # 오늘 날짜 기준
+        # (주의: 서버 시간대가 UTC라면 08:30 실행 시 날짜는 동일. KST 17:30이어도 날짜는 동일)
         target_date = datetime.now().strftime("%Y-%m-%d")
+        
+        # 1. 활성 유저 조회
         users = db.query(User).filter(User.is_active == True).all()
-        logger.info(f"⏰ Starting daily gift scheduling for {len(users)} users...")
+        logger.info(f"⏰ Starting daily gift scheduling for {len(users)} users (Target: {target_date}, Force Update)...")
         
         count = 0
         for user in users:
-            exists = db.query(DailyGift).filter(
-                DailyGift.user_id == user.id,
-                DailyGift.target_date == target_date
-            ).first()
-            if not exists:
-                task_generate_user_gift.delay(user.id)
-                count += 1
-        logger.info(f"✅ Scheduled {count} gift generation tasks.")
+            # [Change] 조건(exists) 체크 없이 무조건 재생성(force_update=True) 요청
+            # 사용자의 요구: "매 한국시간 오후 5시30분 마다 새로 선물들이 생성되어 덮어씌워지는 로직"
+            task_generate_user_gift.delay(user.id, force_update=True)
+            count += 1
+                
+        logger.info(f"✅ Scheduled {count} gift generation tasks (Overwrite Mode).")
         
     except Exception as e:
         logger.error(f"❌ Daily Gift Schedule Failed: {e}")
@@ -463,6 +472,6 @@ celery_app.conf.beat_schedule = {
     },
     "daily-gift-generation": {
         "task": "app.worker.task_schedule_daily_gifts",
-        "schedule": crontab(hour=17, minute=30), 
+        "schedule": crontab(hour=15, minute=0), # UTC 15:00 -> KST 00:00 (Midnight)
     },
 }

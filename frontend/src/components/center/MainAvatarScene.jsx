@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Sun } from 'lucide-react';
+import { Home, Sun, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import TitleLogo from '../../assets/images/TitleLogo.png';
 import InsideBg from '../../assets/images/inside.png';
 import OutsideBg from '../../assets/images/outside.png';
@@ -13,6 +13,7 @@ const MainAvatarScene = ({
     currentQuote,
     avatarSrc,
     deployStatus,
+    deployMessage,
     navigate
 }) => {
     return (
@@ -50,10 +51,53 @@ const MainAvatarScene = ({
             {/* Avatar Area */}
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 5, paddingTop: '25%', paddingBottom: '5%' }}>
                 <div className="relative pointer-events-auto flex items-center justify-center w-full h-full px-10">
-                    {/* Quotes & Needs Test bubbles */}
-                    {isMe && deployStatus === 'idle' && (
+                    {/* Speech Bubble - My Avatar */}
+                    {isMe && (deployStatus !== 'idle' || needsTest || currentQuote) && (
                         <>
-                            {needsTest ? (
+                            {/* Deployment 진행 중 */}
+                            {deployStatus === 'loading' && deployMessage && (
+                                <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
+                                    <div className="speech-bubble-tiled p-3 text-center animate-fade-in">
+                                        <div className="flex items-center justify-center gap-2">
+                                            <Loader2 size={16} className="animate-spin text-blue-600" />
+                                            <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'Umdot' }}>
+                                                {deployMessage}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Deployment 성공 */}
+                            {deployStatus === 'success' && deployMessage && (
+                                <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
+                                    <div className="speech-bubble-tiled p-3 text-center animate-fade-in">
+                                        <div className="flex items-center justify-center gap-2">
+                                            <CheckCircle2 size={16} className="text-green-600" />
+                                            <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'Umdot' }}>
+                                                {deployMessage}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Deployment 실패 */}
+                            {deployStatus === 'error' && deployMessage && (
+                                <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
+                                    <div className="speech-bubble-tiled p-3 text-center animate-fade-in">
+                                        <div className="flex items-center justify-center gap-2">
+                                            <AlertCircle size={16} className="text-red-600" />
+                                            <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'Umdot' }}>
+                                                {deployMessage}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* 일반 상태 - 알 깨기 유도 */}
+                            {deployStatus === 'idle' && needsTest && (
                                 <div
                                     onClick={() => navigate('/test', { state: { mode: 'egg', matchType: avatarData?.match_type } })}
                                     className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50 cursor-pointer hover:scale-105 transition-transform active:scale-95"
@@ -64,7 +108,10 @@ const MainAvatarScene = ({
                                         </p>
                                     </div>
                                 </div>
-                            ) : currentQuote && (
+                            )}
+
+                            {/* 일반 대사 */}
+                            {deployStatus === 'idle' && !needsTest && currentQuote && (
                                 <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
                                     <div className="speech-bubble-tiled p-2 text-center animate-fade-in">
                                         <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'Umdot' }}>

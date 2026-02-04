@@ -3,7 +3,7 @@ from app.models.quest import Quest, UserQuest, QuestStatus, QuestTitle
 from app.services import avatar_service
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any
-from app.utils.datetime_utils import now_utc, get_monday_of_week_kst
+from app.utils.datetime_utils import now_utc, get_monday_of_week_kst, now_kst, to_kst
 
 # ------------------------------------------------------------------
 # [Core] 주간 출석 체크 (월-일 중 5일 출석)
@@ -85,7 +85,7 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
         return None
     
     now = now_utc()
-    today = now.date()
+    today = now_kst().date()
     
     # 1. 중복 출석 확인 (오늘 이미 달성했거나 보상을 받았는지)
     existing_quest = db.query(UserQuest).filter(
@@ -94,7 +94,7 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
         UserQuest.status.in_([QuestStatus.COMPLETED, QuestStatus.CLAIMED])
     ).order_by(UserQuest.completed_at.desc()).first()
     
-    if existing_quest and existing_quest.completed_at and existing_quest.completed_at.date() == today:
+    if existing_quest and existing_quest.completed_at and to_kst(existing_quest.completed_at).date() == today:
         return {
             "already_completed": True,
             "status": existing_quest.status,
@@ -173,7 +173,7 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
     if not quest:
         return None
         
-    today = now_utc().date()
+    today = now_kst().date()
 
     
     existing_quest = db.query(UserQuest).filter(
@@ -183,7 +183,7 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
     ).first()
     
     if existing_quest:
-        last_completed = existing_quest.completed_at.date() if existing_quest.completed_at else None
+        last_completed = to_kst(existing_quest.completed_at).date() if existing_quest.completed_at else None
         freq_str = str(quest.frequency.name if hasattr(quest.frequency, 'name') else quest.frequency)
 
         # [DAILY]
