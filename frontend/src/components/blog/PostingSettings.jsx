@@ -1,11 +1,12 @@
-import { 
+import {
     GitBranch, Book, RefreshCw, PenTool, FileText, Sparkles, UploadCloud,
-    Tag, Search, ArrowUp, ArrowDown, Save, X, List, 
+    Tag, Search, ArrowUp, ArrowDown, Save, X, List,
     ChevronRight, ChevronDown, Plus, Folder, Check,
     Image as ImageIcon, Hash, Pin, Loader2, RotateCcw,
-    FolderPlus, FolderOpen 
+    FolderPlus, FolderOpen, Home, Github, Globe, Layout, RefreshCcw, Settings, Upload
 } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 
 // ============================================================================
 // [Sub-Component] Source Tree Selector (Docs 모드용 - 기능 복원됨)
@@ -26,7 +27,7 @@ const SourceTreeSelector = ({ sourceFiles, selectedFiles, onToggle }) => {
                         path: parts.slice(0, idx + 1).join('/'),
                         children: {},
                         isFile: idx === parts.length - 1,
-                        recommended: file.recommended, 
+                        recommended: file.recommended,
                         score: file.score
                     };
                 }
@@ -44,25 +45,25 @@ const SourceTreeSelector = ({ sourceFiles, selectedFiles, onToggle }) => {
                     <div className={`flex items-center gap-2 py-1 px-2 rounded transition-colors ${depth > 0 ? 'ml-3' : ''} ${isSelected ? 'bg-purple-100/70' : 'hover:bg-purple-50'}`}>
                         {node.isFile ? (
                             <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
-                                <input 
-                                    type="checkbox" 
-                                    checked={isSelected} 
+                                <input
+                                    type="checkbox"
+                                    checked={isSelected}
                                     onChange={() => onToggle(node.path)}
                                     className="w-3 h-3 accent-purple-600 rounded cursor-pointer"
                                 />
-                                <FileText size={12} className={node.recommended ? "text-purple-600" : "text-gray-400"}/>
+                                <FileText size={12} className={node.recommended ? "text-purple-600" : "text-gray-400"} />
                                 <span className={`text-[11px] truncate ${node.recommended ? 'font-bold text-purple-700' : 'text-gray-600'}`}>
                                     {node.name}
                                 </span>
                                 {node.recommended && ( // AI 추천 배지
                                     <span className="text-[8px] bg-purple-600 text-white px-1.5 rounded-full flex items-center gap-0.5 ml-auto flex-shrink-0 shadow-sm">
-                                        <Check size={8} strokeWidth={4}/> AI Pick
+                                        <Check size={8} strokeWidth={4} /> AI Pick
                                     </span>
                                 )}
                             </label>
                         ) : (
                             <div className="flex items-center gap-1 text-gray-400">
-                                <Folder size={12} className="fill-gray-100"/>
+                                <Folder size={12} className="fill-gray-100" />
                                 <span className="text-[11px] font-bold text-gray-500">{node.name}</span>
                             </div>
                         )}
@@ -89,7 +90,7 @@ const SourceTreeSelector = ({ sourceFiles, selectedFiles, onToggle }) => {
 // ============================================================================
 const buildTreeWithDraft = (posts, draftInfo = null) => {
     if (!posts) return { home: null, folders: [], files: [] };
-    
+
     const root = { home: null, folders: [], files: [] };
     const folderMap = {};
     const normalize = (name) => name ? String(name).trim() : "";
@@ -99,18 +100,18 @@ const buildTreeWithDraft = (posts, draftInfo = null) => {
         let currentLevel = root.folders;
         let currentPath = "";
         let folderNode = null;
-        
+
         parts.forEach((part) => {
             currentPath = currentPath ? `${currentPath}/${part}` : part;
             if (!folderMap[currentPath]) {
-                const newFolder = { 
-                    title: part, 
-                    path: `__virtual__/${currentPath}`, 
-                    category: currentPath, 
-                    type: 'folder', 
-                    children: [], 
-                    is_virtual: true, 
-                    nav_order: 999 
+                const newFolder = {
+                    title: part,
+                    path: `__virtual__/${currentPath}`,
+                    category: currentPath,
+                    type: 'folder',
+                    children: [],
+                    is_virtual: true,
+                    nav_order: 999
                 };
                 folderMap[currentPath] = newFolder;
                 currentLevel.push(newFolder);
@@ -123,25 +124,25 @@ const buildTreeWithDraft = (posts, draftInfo = null) => {
 
     posts.forEach(p => {
         if (p.path === 'index.md' || p.path === 'README.md') { root.home = p; return; }
-        
+
         const isFolderIndex = p.is_index || p.path.endsWith('/index.md');
         if (isFolderIndex && p.category && p.category !== 'Home') {
             const folderNode = getOrCreateFolder(p.category);
-            if (folderNode) { 
-                folderNode.is_virtual = false; 
-                Object.assign(folderNode, p); 
-                folderNode.path = p.path; 
-                folderNode.type = 'folder'; 
+            if (folderNode) {
+                folderNode.is_virtual = false;
+                Object.assign(folderNode, p);
+                folderNode.path = p.path;
+                folderNode.type = 'folder';
             }
         }
     });
 
     posts.forEach(p => {
         if (p.path === 'index.md' || p.path === 'README.md' || (p.is_index && p.category !== 'Home')) return;
-        
+
         const node = { ...p, type: 'file' };
-        if (!p.category || p.category === 'Home' || p.category === 'Uncategorized') { 
-            root.files.push(node); 
+        if (!p.category || p.category === 'Home' || p.category === 'Uncategorized') {
+            root.files.push(node);
         } else {
             const targetFolder = getOrCreateFolder(p.category);
             targetFolder.children.push(node);
@@ -149,17 +150,17 @@ const buildTreeWithDraft = (posts, draftInfo = null) => {
     });
 
     if (draftInfo && draftInfo.mode === 'create' && draftInfo.title) {
-        const draftPath = draftInfo.category 
-            ? `${draftInfo.category}/${draftInfo.title}.md` 
+        const draftPath = draftInfo.category
+            ? `${draftInfo.category}/${draftInfo.title}.md`
             : `${draftInfo.title}.md`;
-            
+
         const draftNode = {
             title: draftInfo.title,
             path: draftPath,
             category: draftInfo.category,
             type: 'file',
-            isDraft: true, 
-            nav_order: -1  
+            isDraft: true,
+            nav_order: -1
         };
 
         if (!draftInfo.category || draftInfo.category === 'Home' || draftInfo.category === 'Uncategorized') {
@@ -174,7 +175,7 @@ const buildTreeWithDraft = (posts, draftInfo = null) => {
         nodes.sort((a, b) => (a.nav_order ?? 999) - (b.nav_order ?? 999) || (a.title || "").localeCompare(b.title || ""));
         nodes.forEach(node => { if (node.children?.length) sortNodes(node.children); });
     };
-    sortNodes(root.folders); 
+    sortNodes(root.folders);
     sortNodes(root.files);
 
     return root;
@@ -207,11 +208,11 @@ const DocsTreeNode = ({ node, isReordering, onSelect, onMove, activePath, level 
 
     return (
         <div>
-            <div 
+            <div
                 onClick={handleSelect}
                 className={`flex items-center gap-2 py-2 px-3 my-0.5 rounded-lg cursor-pointer transition-all border
-                    ${isSelected 
-                        ? 'bg-purple-600 border-purple-700 text-white shadow-md z-10 scale-[1.02] font-bold' 
+                    ${isSelected
+                        ? 'bg-purple-600 border-purple-700 text-white shadow-md z-10 scale-[1.02] font-bold'
                         : isDraft ? 'bg-purple-50 border-purple-200 text-purple-600 border-dashed' : 'border-transparent hover:bg-gray-100 text-gray-700'}
                     ${isReordering ? 'opacity-80 cursor-move' : ''}
                 `}
@@ -220,15 +221,15 @@ const DocsTreeNode = ({ node, isReordering, onSelect, onMove, activePath, level 
                 <div className="flex-shrink-0 w-4 flex justify-center">
                     {isReordering ? (
                         <div className="flex flex-col -space-y-1 text-gray-400">
-                            <button onClick={(e) => { e.stopPropagation(); onMove(node, -1); }} className="hover:text-purple-600 p-0.5"><ArrowUp size={8}/></button>
-                            <button onClick={(e) => { e.stopPropagation(); onMove(node, 1); }} className="hover:text-purple-600 p-0.5"><ArrowDown size={8}/></button>
+                            <button onClick={(e) => { e.stopPropagation(); onMove(node, -1); }} className="hover:text-purple-600 p-0.5"><ArrowUp size={8} /></button>
+                            <button onClick={(e) => { e.stopPropagation(); onMove(node, 1); }} className="hover:text-purple-600 p-0.5"><ArrowDown size={8} /></button>
                         </div>
                     ) : (
-                        <div 
+                        <div
                             className={isSelected ? 'text-white' : (isDraft ? 'text-purple-400' : 'text-gray-400')}
-                            onClick={isFolder ? handleToggle : undefined} 
+                            onClick={isFolder ? handleToggle : undefined}
                         >
-                            {isFolder ? (isOpen ? <ChevronDown size={14}/> : <ChevronRight size={14}/>) : <FileText size={14}/>}
+                            {isFolder ? (isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />) : <FileText size={14} />}
                         </div>
                     )}
                 </div>
@@ -268,24 +269,25 @@ const TabLoadingOverlay = ({ message, onCancel }) => (
 // ============================================================================
 // [Docs Settings]
 // ============================================================================
-const DocsSettings = ({ 
-    data, setData, 
+const DocsSettings = ({
+    data, setData,
     blogList, posts, categories, onGenerate, onUpload, isLoading, onSelectPost, onAddImage,
-    isProcessing, currentTaskType, onClose, docsSourceFiles, onRestoreAI, hasDocsScanHistory
+    isProcessing, currentTaskType, onClose, docsSourceFiles, onRestoreAI, hasDocsScanHistory,
+    onSaveWorkspace, onRestoreUserWorkspace, hasUserWorkspace
 }) => {
-    const [panelState, setPanelState] = useState('idle'); 
+    const [panelState, setPanelState] = useState('idle');
     const [docsTree, setDocsTree] = useState({ home: null, folders: [], files: [] });
     const [isReordering, setIsReordering] = useState(false);
     const [isCustomCategory, setIsCustomCategory] = useState(false);
     const [newCategory, setNewCategory] = useState("");
-    
+
     const showLoading = isProcessing && (currentTaskType === 'docs_recommend' || currentTaskType === 'docs_copilot');
-    const loadingMessage = currentTaskType === 'docs_recommend' 
-        ? "프로젝트 구조를 분석하여\n참고할 만한 파일을 찾고 있습니다..." 
+    const loadingMessage = currentTaskType === 'docs_recommend'
+        ? "프로젝트 구조를 분석하여\n참고할 만한 파일을 찾고 있습니다..."
         : "선택하신 소스 코드를 바탕으로\n문서 초안을 작성 중입니다...";
 
-    const currentActivePath = data.mode === 'update' 
-        ? data.activeDocPath 
+    const currentActivePath = data.mode === 'update'
+        ? data.activeDocPath
         : (data.postTitle ? `${data.category ? data.category + '/' : ''}${data.postTitle}.md` : null);
 
     useEffect(() => {
@@ -305,21 +307,21 @@ const DocsSettings = ({
             if (!data.selectedRefs || data.selectedRefs.length === 0) {
                 // 추천 파일 자동 선택 (recommended 속성 기반)
                 const aiPicks = docsSourceFiles.filter(f => f.recommended).map(f => f.path);
-                setData(prev => ({ ...prev, selectedRefs: aiPicks }));
+                setData({ selectedRefs: aiPicks });
             }
         }
     }, [docsSourceFiles]);
 
     const handleBlogChange = (e) => {
         const blog = blogList.find(b => b.repo_name === e.target.value);
-        setData(prev => ({ ...prev, selectedBlog: blog }));
+        setData({ selectedBlog: blog });
     };
 
     const handleSelectDoc = (node) => {
         if (!node.isDraft) {
-            onSelectPost(node); 
-            setPanelState('idle'); 
-            setData(prev => ({ ...prev, selectedRefs: [] })); 
+            onSelectPost(node);
+            setPanelState('idle');
+            setData({ selectedRefs: [] });
         }
     };
 
@@ -327,13 +329,13 @@ const DocsSettings = ({
     const handleScan = () => {
         if (!data.postTitle) return alert("문서 제목을 입력해주세요.");
         if (!data.selectedBlog) return alert("블로그를 선택해주세요.");
-        
+
         // 부모 컴포넌트의 handleGenerateRequest(onGenerate)를 호출
         // payload에 필요한 정보들을 담아 보냄
         onGenerate({
             type: 'docs_recommend',
             doc_title: data.postTitle,
-            doc_path: data.activeDocPath 
+            doc_path: data.activeDocPath
             // doc_context는 부모에서 합쳐서 보내거나 여기서 보내야 함.
             // 여기서는 onGenerate 호출 시 부모(Page)가 doc_context를 합칠 수 있도록 설계됨.
         });
@@ -348,25 +350,25 @@ const DocsSettings = ({
             if (prevRefs.length >= 10) return alert("최대 10개까지 선택 가능합니다.");
             nextRefs = [...prevRefs, path];
         }
-        setData(prev => ({ ...prev, selectedRefs: nextRefs }));
+        setData({ selectedRefs: nextRefs });
     };
 
     const handleGenerate = () => {
         if (!data.selectedRefs || data.selectedRefs.length === 0) return alert("참고할 파일을 최소 1개 이상 선택해주세요.");
-        onGenerate({ 
+        onGenerate({
             type: 'docs_copilot',
             reference_files: data.selectedRefs,
-            user_prompt: data.userPrompt 
+            user_prompt: data.userPrompt
         });
     };
 
     const handleCategoryChange = (e) => {
-        if(e.target.value === '__new__') { 
-            setIsCustomCategory(true); setNewCategory(""); 
-            setData(prev => ({ ...prev, category: "" }));
-        } else { 
-            setIsCustomCategory(false); 
-            setData(prev => ({ ...prev, category: e.target.value }));
+        if (e.target.value === '__new__') {
+            setIsCustomCategory(true); setNewCategory("");
+            setData({ category: "" });
+        } else {
+            setIsCustomCategory(false);
+            setData({ category: e.target.value });
         }
     };
 
@@ -375,11 +377,14 @@ const DocsSettings = ({
             {showLoading && <TabLoadingOverlay message={loadingMessage} onCancel={onClose} />}
             <div className="p-4 border-b">
                 <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold text-purple-700 flex items-center gap-1"><Book size={14}/> Docs Site</span>
-                    <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded"><X size={16}/></button>
+                    <span className="text-xs font-bold text-purple-700 flex items-center gap-1"><Book size={14} /> Docs Site</span>
+                    <div className="flex items-center gap-1">
+                        <HomeButton />
+                        <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded" title="탭 닫기"><X size={16} /></button>
+                    </div>
                 </div>
-                <select 
-                    value={data.selectedBlog?.repo_name || ""} 
+                <select
+                    value={data.selectedBlog?.repo_name || ""}
                     onChange={handleBlogChange}
                     className="w-full p-2 border rounded-lg text-sm bg-gray-50 outline-none"
                 >
@@ -387,6 +392,26 @@ const DocsSettings = ({
                     {blogList.filter(b => b.theme_type === 'docs').map(b => <option key={b.repo_name} value={b.repo_name}>{b.blog_title}</option>)}
                 </select>
             </div>
+
+            {/* [Workspace Toolbar] */}
+            <div className="px-4 py-2 border-b bg-gray-50 flex gap-2">
+                <button
+                    onClick={onSaveWorkspace}
+                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-blue-600 transition-colors"
+                    title="현재 작업 상태를 임시 저장합니다"
+                >
+                    <Save size={13} /> 임시 저장
+                </button>
+                <button
+                    onClick={onRestoreUserWorkspace}
+                    disabled={!hasUserWorkspace}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-medium transition-colors ${hasUserWorkspace ? 'text-gray-700 hover:bg-gray-50 hover:text-blue-600' : 'text-gray-300 cursor-not-allowed'}`}
+                    title="마지막으로 저장된 상태를 불러옵니다"
+                >
+                    <RotateCcw size={13} /> 저장 복구
+                </button>
+            </div>
+
             <div className="flex-1 overflow-y-auto p-3 custom-scrollbar">
                 {data.selectedBlog && (
                     <>
@@ -395,7 +420,7 @@ const DocsSettings = ({
                                 <div className="space-y-3 animate-fade-in">
                                     <div className="flex justify-between items-center">
                                         <span className="text-xs font-bold text-purple-700">새 문서</span>
-                                        <X size={14} className="cursor-pointer" onClick={()=>setPanelState('idle')}/>
+                                        <X size={14} className="cursor-pointer" onClick={() => setPanelState('idle')} />
                                     </div>
                                     <div className="flex gap-2">
                                         <select value={isCustomCategory ? '__new__' : data.category} onChange={handleCategoryChange} className="flex-1 p-2 border rounded text-xs">
@@ -403,13 +428,13 @@ const DocsSettings = ({
                                             {categories.map(c => <option key={c} value={c}>{c}</option>)}
                                             <option value="__new__">+ 새 폴더</option>
                                         </select>
-                                        {isCustomCategory && <input type="text" placeholder="폴더 이름" className="flex-1 p-2 border rounded text-xs" onChange={(e)=>setNewCategory(e.target.value)} onBlur={()=>setData(prev=>({...prev, category: newCategory}))}/>}
+                                        {isCustomCategory && <input type="text" placeholder="폴더 이름" className="flex-1 p-2 border rounded text-xs" onChange={(e) => setNewCategory(e.target.value)} onBlur={() => setData(prev => ({ ...prev, category: newCategory }))} />}
                                     </div>
-                                    <input 
-                                        type="text" 
-                                        value={data.postTitle} 
-                                        onChange={(e)=>setData(prev => ({ ...prev, postTitle: e.target.value }))} 
-                                        placeholder="문서 제목" 
+                                    <input
+                                        type="text"
+                                        value={data.postTitle}
+                                        onChange={(e) => setData(prev => ({ ...prev, postTitle: e.target.value }))}
+                                        placeholder="문서 제목"
                                         className="w-full p-2 border rounded text-xs"
                                     />
                                     <button onClick={handleScan} className="w-full py-2 bg-purple-600 text-white rounded text-xs font-bold shadow-sm hover:bg-purple-700">분석 시작</button>
@@ -418,36 +443,36 @@ const DocsSettings = ({
                                 <div className="space-y-3 animate-fade-in">
                                     <div className="flex justify-between items-center">
                                         <span className="text-xs font-bold text-purple-700">추천 소스</span>
-                                        <X size={14} className="cursor-pointer" onClick={()=>setPanelState('idle')}/>
+                                        <X size={14} className="cursor-pointer" onClick={() => setPanelState('idle')} />
                                     </div>
-                                    <SourceTreeSelector 
-                                        sourceFiles={docsSourceFiles} 
-                                        selectedFiles={data.selectedRefs || []} 
-                                        onToggle={handleSourceToggle} 
+                                    <SourceTreeSelector
+                                        sourceFiles={docsSourceFiles}
+                                        selectedFiles={data.selectedRefs || []}
+                                        onToggle={handleSourceToggle}
                                     />
-                                    <textarea 
-                                        value={data.userPrompt} 
-                                        onChange={(e)=>setData(prev => ({ ...prev, userPrompt: e.target.value }))} 
-                                        placeholder="추가 요청사항..." 
-                                        className="w-full p-2 border rounded text-xs min-h-[50px] outline-none bg-white" 
+                                    <textarea
+                                        value={data.userPrompt}
+                                        onChange={(e) => setData(prev => ({ ...prev, userPrompt: e.target.value }))}
+                                        placeholder="추가 요청사항..."
+                                        className="w-full p-2 border rounded text-xs min-h-[50px] outline-none bg-white"
                                     />
                                     <button onClick={handleGenerate} className="w-full py-2 bg-purple-600 text-white rounded text-xs font-bold shadow-sm hover:bg-purple-700">생성하기</button>
                                 </div>
                             ) : (
                                 <div className="flex flex-col gap-2">
                                     <div className="flex gap-2">
-                                        <button onClick={()=>{setPanelState('create'); setData(prev => ({ ...prev, mode: 'create', postTitle: "", activeDocPath: null }));}} className="flex-1 py-3 bg-white border border-purple-200 text-purple-600 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-sm hover:bg-purple-100">
-                                            <Plus size={16}/> 새 문서
+                                        <button onClick={() => { setPanelState('create'); setData(prev => ({ ...prev, mode: 'create', postTitle: "", activeDocPath: null })); }} className="flex-1 py-3 bg-white border border-purple-200 text-purple-600 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-sm hover:bg-purple-100">
+                                            <Plus size={16} /> 새 문서
                                         </button>
                                         {data.mode === 'update' && data.activeDocPath && (
                                             <button onClick={handleScan} className="flex-1 py-3 bg-purple-600 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-lg hover:bg-purple-700 transition-all animate-pulse-subtle">
-                                                <Sparkles size={16}/> AI 자동완성
+                                                <Sparkles size={16} /> AI 스캔
                                             </button>
                                         )}
                                     </div>
                                     {hasDocsScanHistory && (
                                         <button onClick={onRestoreAI} className="w-full py-2 bg-purple-50 border border-purple-200 text-purple-600 rounded-lg text-[10px] font-bold flex items-center justify-center gap-2 hover:bg-purple-100 transition-all">
-                                            <RotateCcw size={12}/> 이전 AI 분석 복원
+                                            <RotateCcw size={12} /> 이전 AI 분석 복원
                                         </button>
                                     )}
                                 </div>
@@ -455,9 +480,9 @@ const DocsSettings = ({
                         </div>
                         <div className="space-y-1">
                             <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 px-1">기존 포스트 목록</div>
-                            {docsTree.home && <DocsTreeNode node={docsTree.home} onSelect={handleSelectDoc} activePath={currentActivePath}/>}
-                            {docsTree.folders.map(f => <DocsTreeNode key={f.path} node={f} isReordering={isReordering} onSelect={handleSelectDoc} onMove={()=>{}} activePath={currentActivePath}/>)}
-                            {docsTree.files.map(f => <DocsTreeNode key={f.path} node={f} isReordering={isReordering} onSelect={handleSelectDoc} onMove={()=>{}} activePath={currentActivePath}/>)}
+                            {docsTree.home && <DocsTreeNode node={docsTree.home} onSelect={handleSelectDoc} activePath={currentActivePath} />}
+                            {docsTree.folders.map(f => <DocsTreeNode key={f.path} node={f} isReordering={isReordering} onSelect={handleSelectDoc} onMove={() => { }} activePath={currentActivePath} />)}
+                            {docsTree.files.map(f => <DocsTreeNode key={f.path} node={f} isReordering={isReordering} onSelect={handleSelectDoc} onMove={() => { }} activePath={currentActivePath} />)}
                         </div>
                     </>
                 )}
@@ -474,10 +499,10 @@ const DocsSettings = ({
 // ============================================================================
 // [Tech Settings] Tech 모드 전용 설정 패널
 // ============================================================================
-const TechSettings = ({ 
-    data, setData, 
-    blogList, sourceRepos, categories, posts, onGenerate, onUpload, isLoading, onSelectPost, onAddImage,
-    isProcessing, currentTaskType, onClose 
+const TechSettings = ({
+    data, setData,
+    blogList, sourceRepos, categories, posts, onGenerate, onUpload, isLoading, onSelectPost, onAddImage, isProcessing, currentTaskType, onClose,
+    onSaveWorkspace, onRestoreUserWorkspace, hasUserWorkspace
 }) => {
     const [techTree, setTechTree] = useState({ home: null, folders: [], files: [] });
     const [imageInfo, setImageInfo] = useState({ path: "", alt: "" });
@@ -485,7 +510,7 @@ const TechSettings = ({
 
     // [카테고리 트리 생성]
     const categoryTree = useMemo(() => {
-        const tree = {}; 
+        const tree = {};
         if (categories && Array.isArray(categories)) {
             categories.forEach(cat => {
                 if (!cat) return;
@@ -510,9 +535,9 @@ const TechSettings = ({
     useEffect(() => {
         const currentCombined = mainInput + (subInput ? `/${subInput}` : "");
         if (data.category && data.category !== currentCombined) {
-             const parts = data.category.split('/');
-             setMainInput(parts[0] || "");
-             setSubInput(parts[1] || "");
+            const parts = data.category.split('/');
+            setMainInput(parts[0] || "");
+            setSubInput(parts[1] || "");
         } else if (!data.category && !mainInput) {
             setMainInput("");
             setSubInput("");
@@ -523,7 +548,7 @@ const TechSettings = ({
     const handleMainChange = (e) => {
         const val = e.target.value;
         setMainInput(val);
-        setSubInput(""); 
+        setSubInput("");
         setData(prev => ({ ...prev, category: val }));
     };
 
@@ -537,10 +562,10 @@ const TechSettings = ({
 
     const showLoading = isProcessing && (currentTaskType === 'tech_blog');
 
-    useEffect(() => { 
+    useEffect(() => {
         if (posts) {
-             const tree = buildTreeWithDraft(posts, null);
-             setTechTree(tree); 
+            const tree = buildTreeWithDraft(posts, null);
+            setTechTree(tree);
         }
     }, [posts]);
 
@@ -551,11 +576,11 @@ const TechSettings = ({
     };
 
     const toggleOption = (key) => { setOptions(prev => ({ ...prev, [key]: !prev[key] })); };
-    
+
     const handleImageSelect = (e) => {
         const file = e.target.files[0];
         if (file && onAddImage) {
-            const blobUrl = onAddImage(file); 
+            const blobUrl = onAddImage(file);
             setImageInfo({ path: blobUrl, alt: file.name });
         }
     };
@@ -573,20 +598,23 @@ const TechSettings = ({
             {showLoading && <TabLoadingOverlay message="소스 코드를 분석하여 기술 블로그 초안을 작성 중입니다..." onCancel={onClose} />}
 
             <div className="p-4 border-b space-y-3">
-                 <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold text-teal-700 flex items-center gap-1"><GitBranch size={14}/> TECH BLOG</span>
-                    <button onClick={onClose}><X size={16}/></button>
-                 </div>
-                 <select 
-                    value={data.selectedBlog?.repo_name || ""} 
-                    onChange={handleBlogChange} 
+                <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-teal-700 flex items-center gap-1"><GitBranch size={14} /> TECH BLOG</span>
+                    <div className="flex items-center gap-1">
+                        <HomeButton />
+                        <button onClick={onClose} title="탭 닫기"><X size={16} /></button>
+                    </div>
+                </div>
+                <select
+                    value={data.selectedBlog?.repo_name || ""}
+                    onChange={handleBlogChange}
                     className="w-full p-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-teal-100"
                 >
                     <option value="">블로그 선택...</option>
                     {blogList.filter(b => b.theme_type !== 'docs').map((blog) => (<option key={blog.repo_name} value={blog.repo_name}>{blog.blog_title}</option>))}
-                 </select>
-                 
-                 {data.selectedBlog && (
+                </select>
+
+                {data.selectedBlog && (
                     <div className="flex bg-teal-50 rounded-lg p-1 border border-teal-100 mt-2">
                         <button onClick={() => setData(prev => ({ ...prev, mode: 'create', postTitle: "" }))} className={`flex-1 py-1.5 rounded-md text-xs font-bold transition-all ${data.mode === 'create' ? 'bg-white text-teal-600 shadow-sm' : 'text-teal-400 hover:text-teal-600'}`}>새 글 작성</button>
                         <button onClick={() => setData(prev => ({ ...prev, mode: 'update' }))} className={`flex-1 py-1.5 rounded-md text-xs font-bold transition-all ${data.mode === 'update' ? 'bg-white text-teal-600 shadow-sm' : 'text-teal-400 hover:text-teal-600'}`}>기존 글 수정</button>
@@ -594,25 +622,44 @@ const TechSettings = ({
                 )}
             </div>
 
+            {/* [Workspace Toolbar] */}
+            <div className="px-4 py-2 border-b bg-gray-50 flex gap-2">
+                <button
+                    onClick={onSaveWorkspace}
+                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-blue-600 transition-colors"
+                    title="현재 작업 상태를 임시 저장합니다"
+                >
+                    <Save size={13} /> 임시 저장
+                </button>
+                <button
+                    onClick={onRestoreUserWorkspace}
+                    disabled={!hasUserWorkspace}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-medium transition-colors ${hasUserWorkspace ? 'text-gray-700 hover:bg-gray-50 hover:text-blue-600' : 'text-gray-300 cursor-not-allowed'}`}
+                    title="마지막으로 저장된 상태를 불러옵니다"
+                >
+                    <RotateCcw size={13} /> 저장 복구
+                </button>
+            </div>
+
             <div className="flex-1 overflow-y-auto custom-scrollbar p-3">
                 {data.mode === 'create' ? (
                     <div className="space-y-5 animate-fade-in">
                         <div className="space-y-3">
-                            <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1"><PenTool size={12}/> 포스트 설정</h4>
-                            <input 
-                                type="text" 
-                                value={data.postTitle} 
-                                onChange={(e)=>setData(prev => ({ ...prev, postTitle: e.target.value }))} 
-                                placeholder="제목을 입력하세요" 
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1"><PenTool size={12} /> 포스트 설정</h4>
+                            <input
+                                type="text"
+                                value={data.postTitle}
+                                onChange={(e) => setData(prev => ({ ...prev, postTitle: e.target.value }))}
+                                placeholder="제목을 입력하세요"
                                 className="w-full p-2.5 border rounded-lg text-sm font-medium outline-none focus:border-teal-500 transition-colors"
                             />
-                            
+
                             {/* [Fix] Category UI: 상위/하위 분리 및 입력 지원 */}
                             <div className="flex gap-2">
                                 {/* Main Category */}
                                 <div className="flex-1 relative group">
-                                    <input 
-                                        type="text" 
+                                    <input
+                                        type="text"
                                         list="main-cat-options"
                                         value={mainInput}
                                         onChange={handleMainChange}
@@ -622,30 +669,30 @@ const TechSettings = ({
                                     <datalist id="main-cat-options">
                                         {Object.keys(categoryTree).map(cat => <option key={cat} value={cat} />)}
                                     </datalist>
-                                    <FolderOpen size={12} className="absolute right-2 top-2.5 text-gray-400 pointer-events-none"/>
+                                    <FolderOpen size={12} className="absolute right-2 top-2.5 text-gray-400 pointer-events-none" />
                                 </div>
 
                                 {/* Sub Category */}
                                 <div className="flex-1 relative group">
-                                    <input 
-                                        type="text" 
+                                    <input
+                                        type="text"
                                         list="sub-cat-options"
                                         value={subInput}
                                         onChange={handleSubChange}
                                         placeholder="하위 카테고리"
                                         className="w-full p-2 border rounded-lg text-xs bg-white outline-none focus:border-teal-500 pr-6"
-                                        disabled={!mainInput} 
+                                        disabled={!mainInput}
                                     />
                                     <datalist id="sub-cat-options">
                                         {categoryTree[mainInput]?.map(sub => <option key={sub} value={sub} />)}
                                     </datalist>
-                                    <FolderPlus size={12} className="absolute right-2 top-2.5 text-gray-400 pointer-events-none"/>
+                                    <FolderPlus size={12} className="absolute right-2 top-2.5 text-gray-400 pointer-events-none" />
                                 </div>
                             </div>
 
                             <div className="relative">
-                                <Hash size={14} className="absolute left-2.5 top-2.5 text-gray-400"/>
-                                <input type="text" value={data.tags} onChange={(e)=>setData(prev => ({ ...prev, tags: e.target.value }))} placeholder="태그 (쉼표 구분)" className="w-full pl-8 p-2 border rounded-lg text-xs outline-none focus:border-teal-500"/>
+                                <Hash size={14} className="absolute left-2.5 top-2.5 text-gray-400" />
+                                <input type="text" value={data.tags} onChange={(e) => setData(prev => ({ ...prev, tags: e.target.value }))} placeholder="태그 (쉼표 구분)" className="w-full pl-8 p-2 border rounded-lg text-xs outline-none focus:border-teal-500" />
                             </div>
                         </div>
 
@@ -653,21 +700,21 @@ const TechSettings = ({
                         <div className="space-y-2">
                             <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400">옵션 (Options)</h4>
                             <div className="flex gap-2">
-                                {[ { key: 'math', label: '수식(Math)' }, { key: 'mermaid', label: '차트(Mermaid)' }, { key: 'pin', label: '상단 고정', icon: Pin } ].map((opt) => (
+                                {[{ key: 'math', label: '수식(Math)' }, { key: 'mermaid', label: '차트(Mermaid)' }, { key: 'pin', label: '상단 고정', icon: Pin }].map((opt) => (
                                     <button key={opt.key} onClick={() => toggleOption(opt.key)} className={`flex-1 py-2 px-1 rounded-lg text-[10px] font-bold border transition-all flex flex-col items-center gap-1 ${options[opt.key] ? 'bg-teal-50 border-teal-200 text-teal-700 shadow-sm' : 'bg-white border-gray-200 text-gray-400 hover:bg-gray-50'}`}>
-                                        {opt.icon && <opt.icon size={10} className={options[opt.key] ? "fill-teal-600" : ""}/>}
+                                        {opt.icon && <opt.icon size={10} className={options[opt.key] ? "fill-teal-600" : ""} />}
                                         {opt.label}
-                                        <div className={`w-6 h-3 rounded-full relative transition-colors ${options[opt.key] ? 'bg-teal-500' : 'bg-gray-200'}`}><div className={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${options[opt.key] ? 'left-3.5' : 'left-0.5'}`}/></div>
+                                        <div className={`w-6 h-3 rounded-full relative transition-colors ${options[opt.key] ? 'bg-teal-500' : 'bg-gray-200'}`}><div className={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${options[opt.key] ? 'left-3.5' : 'left-0.5'}`} /></div>
                                     </button>
                                 ))}
                             </div>
                         </div>
-                        
+
                         <div className="space-y-2">
-                             <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1"><ImageIcon size={12}/> 썸네일 (Thumbnail)</h4>
-                             <label className="block w-full border-2 border-dashed border-gray-200 rounded-xl p-3 hover:bg-gray-50 hover:border-teal-300 transition-all cursor-pointer group">
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1"><ImageIcon size={12} /> 썸네일 (Thumbnail)</h4>
+                            <label className="block w-full border-2 border-dashed border-gray-200 rounded-xl p-3 hover:bg-gray-50 hover:border-teal-300 transition-all cursor-pointer group">
                                 <input type="file" accept="image/*" onChange={handleImageSelect} className="hidden" />
-                                {imageInfo.path ? (<div className="relative"><img src={imageInfo.path} alt="Thumbnail" className="w-full h-24 object-cover rounded-md shadow-sm"/><div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-md"><p className="text-white text-xs font-bold">이미지 변경</p></div></div>) : (<div className="text-center py-4"><div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-2 text-gray-400 group-hover:text-teal-500 group-hover:bg-teal-50 transition-colors"><UploadCloud size={16}/></div><p className="text-[10px] text-gray-400">클릭하여 대표 이미지 업로드</p></div>)}
+                                {imageInfo.path ? (<div className="relative"><img src={imageInfo.path} alt="Thumbnail" className="w-full h-24 object-cover rounded-md shadow-sm" /><div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-md"><p className="text-white text-xs font-bold">이미지 변경</p></div></div>) : (<div className="text-center py-4"><div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-2 text-gray-400 group-hover:text-teal-500 group-hover:bg-teal-50 transition-colors"><UploadCloud size={16} /></div><p className="text-[10px] text-gray-400">클릭하여 대표 이미지 업로드</p></div>)}
                             </label>
                         </div>
 
@@ -675,15 +722,15 @@ const TechSettings = ({
 
                         <Section title="AI 초안 생성 (선택)" icon={Sparkles} color="text-purple-600">
                             <div className="bg-purple-50 p-3 rounded-xl space-y-2 border border-purple-100">
-                                <select 
-                                    value={data.targetRepo || ""} 
-                                    onChange={(e)=>setData(prev => ({ ...prev, targetRepo: e.target.value }))} 
+                                <select
+                                    value={data.targetRepo || ""}
+                                    onChange={(e) => setData(prev => ({ ...prev, targetRepo: e.target.value }))}
                                     className="w-full p-2 border rounded-lg text-xs bg-white"
                                 >
                                     <option value="">소스 코드 저장소 선택...</option>
                                     {sourceRepos.map(r => <option key={r.id} value={r.full_name}>{r.name}</option>)}
                                 </select>
-                                <button 
+                                <button
                                     onClick={handleCreateDraft}
                                     disabled={!data.targetRepo}
                                     className="w-full py-2 bg-purple-600 text-white rounded-lg text-xs font-bold shadow hover:bg-purple-700 disabled:opacity-50"
@@ -696,8 +743,8 @@ const TechSettings = ({
                 ) : (
                     <div className="space-y-1">
                         <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 px-1">기존 포스트 목록</div>
-                        {techTree.folders.map(f => <DocsTreeNode key={f.path} node={f} onSelect={handleSelectDoc} isSelected={false}/>)}
-                        {techTree.files.map(f => <DocsTreeNode key={f.path} node={f} onSelect={handleSelectDoc} isSelected={false}/>)}
+                        {techTree.folders.map(f => <DocsTreeNode key={f.path} node={f} onSelect={handleSelectDoc} isSelected={false} />)}
+                        {techTree.files.map(f => <DocsTreeNode key={f.path} node={f} onSelect={handleSelectDoc} isSelected={false} />)}
                     </div>
                 )}
             </div>
@@ -729,21 +776,21 @@ export default function PostingSettings(props) {
                         <button onClick={() => setActiveTab('tech')} className="w-full p-6 border-2 rounded-2xl hover:border-teal-500 hover:bg-teal-50 transition-all text-left group relative">
                             {isProcessing && currentTaskType === 'tech_blog' && (
                                 <span className="absolute top-4 right-4 flex h-3 w-3">
-                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span>
-                                  <span className="relative inline-flex rounded-full h-3 w-3 bg-teal-500"></span>
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span>
+                                    <span className="relative inline-flex rounded-full h-3 w-3 bg-teal-500"></span>
                                 </span>
                             )}
-                            <div className="flex items-center gap-3 mb-2"><GitBranch className="text-teal-600 group-hover:scale-110 transition-transform"/><span className="font-bold text-gray-700">기술 블로그 (Tech)</span></div>
+                            <div className="flex items-center gap-3 mb-2"><GitBranch className="text-teal-600 group-hover:scale-110 transition-transform" /><span className="font-bold text-gray-700">기술 블로그 (Tech)</span></div>
                             <p className="text-[11px] text-gray-500 leading-relaxed">GitHub 커밋 로그와 개발 일지를 기록하는 Chirpy 테마 블로그입니다.</p>
                         </button>
                         <button onClick={() => setActiveTab('docs')} className="w-full p-6 border-2 rounded-2xl hover:border-purple-500 hover:bg-purple-50 transition-all text-left group relative">
                             {isProcessing && (currentTaskType === 'docs_recommend' || currentTaskType === 'docs_copilot') && (
                                 <span className="absolute top-4 right-4 flex h-3 w-3">
-                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-purple-400 opacity-75"></span>
-                                  <span className="relative inline-flex rounded-full h-3 w-3 bg-purple-500"></span>
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-purple-400 opacity-75"></span>
+                                    <span className="relative inline-flex rounded-full h-3 w-3 bg-purple-500"></span>
                                 </span>
                             )}
-                            <div className="flex items-center gap-3 mb-2"><Book className="text-purple-600 group-hover:scale-110 transition-transform"/><span className="font-bold text-gray-700">문서 사이트 (Docs)</span></div>
+                            <div className="flex items-center gap-3 mb-2"><Book className="text-purple-600 group-hover:scale-110 transition-transform" /><span className="font-bold text-gray-700">문서 사이트 (Docs)</span></div>
                             <p className="text-[11px] text-gray-500 leading-relaxed">체계적인 기술 문서, API 가이드, 위키를 위한 Just-the-Docs 사이트입니다.</p>
                         </button>
                     </div>
@@ -755,8 +802,8 @@ export default function PostingSettings(props) {
     return (
         <div className="w-80 bg-white border-r border-gray-200 flex flex-col h-full font-sans shadow-2xl">
             {activeTab === 'tech' ? (
-                <TechSettings 
-                    data={props.techData} 
+                <TechSettings
+                    data={props.techData}
                     setData={props.setTechData}
                     blogList={props.blogList}
                     sourceRepos={props.sourceRepos}
@@ -770,14 +817,17 @@ export default function PostingSettings(props) {
                     isProcessing={props.isProcessing}
                     currentTaskType={props.currentTaskType}
                     onClose={() => setActiveTab(null)}
+                    onSaveWorkspace={props.onSaveWorkspace}
+                    onRestoreUserWorkspace={props.onRestoreUserWorkspace}
+                    hasUserWorkspace={props.hasUserWorkspace}
                 />
             ) : (
-                <DocsSettings 
+                <DocsSettings
                     data={props.docsData}
                     setData={props.setDocsData}
-                    docsSourceFiles={docsSourceFiles} 
+                    docsSourceFiles={docsSourceFiles}
                     blogList={props.blogList}
-                    posts={props.posts} 
+                    posts={props.posts}
                     categories={props.categories}
                     onGenerate={props.onGenerate}
                     onUpload={props.onUpload}
@@ -787,8 +837,11 @@ export default function PostingSettings(props) {
                     isProcessing={props.isProcessing}
                     currentTaskType={props.currentTaskType}
                     onClose={() => setActiveTab(null)}
-                    onRestoreAI={props.onRestoreAI} 
+                    onRestoreAI={props.onRestoreAI}
                     hasDocsScanHistory={props.hasDocsScanHistory}
+                    onSaveWorkspace={props.onSaveWorkspace}
+                    onRestoreUserWorkspace={props.onRestoreUserWorkspace}
+                    hasUserWorkspace={props.hasUserWorkspace}
                 />
             )}
         </div>
@@ -798,8 +851,24 @@ export default function PostingSettings(props) {
 const Section = ({ title, icon: Icon, color, children }) => (
     <div className="mb-4">
         <h4 className={`text-[10px] font-black uppercase tracking-widest mb-2 flex items-center gap-1.5 ${color} opacity-80`}>
-            <Icon size={12} strokeWidth={3}/> {title}
+            <Icon size={12} strokeWidth={3} /> {title}
         </h4>
         {children}
     </div>
 );
+
+// ============================================================================
+// [Shared Component] Home Button
+// ============================================================================
+const HomeButton = () => {
+    const navigate = useNavigate();
+    return (
+        <button
+            onClick={() => navigate('/')}
+            className="p-1 hover:bg-gray-100 rounded transition-colors group"
+            title="메인으로 돌아가기"
+        >
+            <Home size={16} className="text-gray-600 group-hover:text-blue-600" />
+        </button>
+    );
+};

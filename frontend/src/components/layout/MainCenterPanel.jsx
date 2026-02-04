@@ -5,6 +5,7 @@ import { Panel } from '../common/CommonUI';
 import useUserStore from '../../store/useUserStore';
 import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
+import { useGeneration } from '../../contexts/GenerationContext';
 
 // Sub-components
 import GiftInteractionLayer from '../center/GiftInteractionLayer';
@@ -27,7 +28,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
     const { notify, confirm, evolution } = useNotificationStore();
-    const { deployStatus, deployMessage, resetStatus } = useDeploymentStore();
+    const { deployStatus, deployMessage, resultUrl, resetStatus, setDeployStatus } = useDeploymentStore();
+    const { tasks } = useGeneration(); // AI 작업 상태 가져오기
 
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -64,20 +66,67 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         checkGift();
     }, [isMe]);
 
-    // 2. Deployment Status & Chat Logs
+    // 2. AI 작업 상태 감지 및 Deployment Store 동기화
+    useEffect(() => {
+        if (!isMe || !tasks) return; // 자신의 홈에서만 작동
+
+        // 활성 AI 작업 찾기 (가장 최근 작업)
+        const activeTaskEntry = Object.entries(tasks)
+            .reverse()
+            .find(([_, task]) => task.status !== 'idle');
+
+        if (!activeTaskEntry) return;
+
+        const [taskId, task] = activeTaskEntry;
+        const taskType = task.type || '';
+
+        // AI 작업 상태를 deployment 메시지로 변환
+        if (task.status === 'processing') {
+            const message = taskType.includes('tech')
+                ? "🤖 AI가 기술 블로그 글을 작성하고 있어요... ✍️"
+                : taskType.includes('docs')
+                    ? "📚 AI가 문서 사이트 내용을 생성하고 있어요... 🔨"
+                    : "🤖 AI 작업이 진행 중입니다... ⚙️";
+
+            setDeployStatus('loading', message, null, null);
+
+        } else if (task.status === 'success') {
+            const message = taskType.includes('tech')
+                ? "✨ AI 글쓰기 완료! 정말 멋진 글이 탄생했어요! 🎉"
+                : taskType.includes('docs')
+                    ? "✨ 문서 생성 완료! 깔끔하게 정리되었어요! 📖"
+                    : "✨ AI 작업이 완료되었어요! 🎊";
+
+            // 결과 URL: 포스팅 페이지로 이동
+            const targetTab = taskType.includes('tech') ? 'tech' : 'docs';
+            const resultUrl = `/blog/post?tab=${targetTab}`;
+
+            setDeployStatus('success', message, null, resultUrl);
+
+        } else if (task.status === 'failure') {
+            const message = "❌ AI 작업 중 문제가 발생했어요. 다시 시도해주세요.";
+            setDeployStatus('error', message, null, null);
+        }
+    }, [tasks, isMe, setDeployStatus]);
+
+    // 3. Deployment Status & Chat Logs
     useEffect(() => {
         if (!deployStatus || deployStatus === 'idle') return;
-        setCurrentQuote(deployMessage);
+
+        // 채팅 로그에만 추가 (말풍선은 MainAvatarScene에서 deployMessage로 직접 처리)
         const newLog = {
             id: `sys-${Date.now()}`,
-            type: deployStatus === 'success' ? 'complete' : 'greeting',
+            type: deployStatus === 'success' ? 'complete' : deployStatus === 'error' ? 'error' : 'greeting',
             text: `📢 ${deployMessage}`,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         };
         setChatLogs(prev => [...prev.slice(-19), newLog]);
+
+        // 작업 완료/실패 시 일정 시간 후 초기화
         if (deployStatus === 'success' || deployStatus === 'error') {
             const timer = setTimeout(() => {
                 resetStatus();
+                // 초기화 후 랜덤 대사 설정
                 if (isMe) {
                     const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
                     setCurrentQuote(randomQuote);
@@ -256,6 +305,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 currentQuote={currentQuote}
                 avatarSrc={getAvatarSrc(avatarData)}
                 deployStatus={deployStatus}
+                deployMessage={deployMessage}
                 navigate={navigate}
             />
 
@@ -273,6 +323,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 guestbookText={guestbookText}
                 setGuestbookText={setGuestbookText}
                 handleWriteGuestbook={handleWriteGuestbook}
+                deployStatus={deployStatus}
+                resultUrl={resultUrl}
             />
         </Panel>
     );

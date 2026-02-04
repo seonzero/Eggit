@@ -150,7 +150,13 @@ export default function BlogCreationPage() {
 
             // 배포 성공 알림 및 전역 상태 갱신
             notify("🎉 블로그 생성이 시작되었습니다! 메인 화면에서 진행 상황을 확인하세요.", "success");
-            startDeploy(data.task_id);
+            startDeploy(data.task_id, {
+                taskType: 'blog_creation',
+                blogInfo: {
+                    blogName: blogTitle,
+                    blogType: blogTemplate
+                }
+            });
 
             // 메인 페이지로 이동 (아바타가 진행상황 중계)
             navigate('/');

@@ -138,16 +138,28 @@ class DocsGeneratorService:
         # 3. 결과 매핑
         result = []
         for path in filtered:
+            item = {
+                "path": path, 
+                "name": os.path.basename(path), 
+                "type": "file"
+            }
+            
             if path in ai_picks:
                 d = ai_picks[path]
-                result.append({
-                    "path": path, 
-                    "name": os.path.basename(path), 
-                    "type": "file",
+                item.update({
                     "recommended": True, 
                     "score": d['score'], 
                     "reason": d['reason']
                 })
+            else:
+                item.update({
+                    "recommended": False, 
+                    "score": 0, 
+                    "reason": None
+                })
+            result.append(item)
+            
+        # 정렬: 추천된 것을 상단에 배치 (트리 구성 시에는 무시되겠지만 리스트 뷰에서는 유용)
         result.sort(key=lambda x: x['score'], reverse=True)
         
         self._force_print("SCANNER RESULT", f"Selected: {len(result)} files")
@@ -250,7 +262,7 @@ class DocsGeneratorService:
         1. **Router/Urls**: Create a Markdown TABLE of `[Route Path]`, `[HTTP Method]`, `[Handler Function]`, `[Purpose]`.
         2. **API/Views/Controllers**: Create a TABLE of `[Endpoint]`, `[Input Params]`, `[Response Model]`, `[Logic Summary]`.
         3. **Models/Schemas**: Create a TABLE of `[Field Name]`, `[Type]`, `[Constraints]`, `[Description]`.
-        4. **Business Logic/Services**: Analyze the core logic flow. **MUST Use Mermaid flowcharts** (`graph TD`) to visualize the process.
+        4. **Business Logic/Services**: Analyze the core logic flow and describe it in a structured list or text steps.
         """
 
         # (2) Just-the-Docs 스타일 가이드 (상세 버전 + Mermaid Fix + Table Fix)
@@ -258,22 +270,16 @@ class DocsGeneratorService:
         [STYLE RULES - Just the Docs]
         1. **Language**: **KOREAN (한국어)**. Use a professional, technical tone (e.g., "제공합니다", "구현되어 있습니다").
         2. **Badges**: Use labels for status/type. Syntax: `{: .label .label-blue }`
-        3. **Mermaid Diagrams (COMPATIBILITY MODE)**:
-           - The target environment uses Mermaid **v9.1.3**.
-           - **ALLOWED**: `flowchart TD `, `sequenceDiagram`, `classDiagram`.
-           - **FORBIDDEN**: `mindmap`, `timeline`, `quadrantChart`, `gitGraph`.
-           - Syntax: MUST be wrapped in a code block with the `mermaid` tag.
-             ```mermaid
-             flowchart TD
-             A[Client] -->|Request| B(Server)
-             ```
+        3. **No Mermaid**: Do NOT generate Mermaid diagrams. Use text descriptions instead.
         4. **Tables (STRICT FORMAT)**:
            - You MUST use GFM pipe tables with explicit alignment rows.
            - **REQUIRED**: The second row must contain alignment colons (e.g., `|:---|`).
            - Example:
-             | Name | Type | Description |
-             |:-----|:-----|:------------|
-             | id   | int  | Primary Key |
+            | Name | Type | Description |
+            |:-----|:-----|:------------|
+            | id   | int  | Primary Key |
+        5. **No Front Matter**: Do NOT include YAML front matter (--- ... ---) at the beginning. Start with the Title (# Title).
+        6. **No Chat**: Do NOT output conversational fillers like "Here is the document" or "How can I help next?". Output ONLY the documentation content.
         """
 
         # (3) 문서 구조 템플릿
@@ -295,7 +301,7 @@ class DocsGeneratorService:
 
 
         ## 2. 아키텍처 및 로직 (Architecture & Logic)
-        (Explain the internal flow. **Insert a Mermaid diagram here**.)
+        (Explain the internal flow and relationships between components systematically using the reference code.)
         
         ## 3. 핵심 컴포넌트 분석 (Key Components)
         (Detailed analysis. **Use Markdown TABLES here**.)
@@ -319,10 +325,11 @@ class DocsGeneratorService:
         You are a **Principal Software Architect** and **Technical Writer**.
         
         **YOUR MISSION**:
-        1. **Understand Intent**: Use the **[CURRENT DRAFT INFO]** ONLY to understand *what* to write about.
-        2. **Deep Analysis**: Use the **[REFERENCE SOURCES]** as your primary source of truth. Analyze these files deeply.
-        3. **Rich Output**: Create a detailed document with **Tables** (must have alignment row) and **Diagrams** (Mermaid v9.1.3 compatible).
+        1. **Strict Data-Driven Documentation**: Use the **[REFERENCE SOURCES]** (Project Data Code) as the absolute source of truth.
+        2. **Deep Analysis**: Analyze the code structure, logic, and data flow deeply from the provided reference files.
+        3. **Rich Output**: Create a detailed document with **Tables** (must have alignment row).
         4. **Language**: Output strictly in **KOREAN (한국어)**.
+        5. **No Chatbot Persona**: Do not output any conversational text. Just the document.
         
         {analysis_guideline}
         {style_guide}

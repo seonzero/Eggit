@@ -179,6 +179,7 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
         return None
         
     today = now_kst().date()
+    today = now_kst().date()
 
     
     existing_quest = db.query(UserQuest).filter(
@@ -188,6 +189,7 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
     ).first()
     
     if existing_quest:
+        last_completed = to_kst(existing_quest.completed_at).date() if existing_quest.completed_at else None
         last_completed = to_kst(existing_quest.completed_at).date() if existing_quest.completed_at else None
         freq_str = str(quest.frequency.name if hasattr(quest.frequency, 'name') else quest.frequency)
 

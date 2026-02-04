@@ -18,12 +18,12 @@ const BlogCalendar = ({ userId = null }) => {
         return `${year}-${month}-${day}`;
     };
 
-    // 1. 데이터 로드
+    // 1. 데이터 로드 (userId에 따라 엔드포인트 변경)
     const fetchEvents = async () => {
         setLoading(true);
         try {
-            const url = userId ? `/calendar/events?user_id=${userId}` : '/calendar/events';
-            const res = await apiClient.get(url);
+            const endpoint = userId ? `/calendar/events?user_id=${userId}` : '/calendar/events';
+            const res = await apiClient.get(endpoint);
             setEvents(res.data);
         } catch (err) {
             console.error("캘린더 데이터 로드 실패:", err);
@@ -37,7 +37,7 @@ const BlogCalendar = ({ userId = null }) => {
         const handleRefresh = () => fetchEvents();
         window.addEventListener('calendarUpdate', handleRefresh);
         return () => window.removeEventListener('calendarUpdate', handleRefresh);
-    }, []);
+    }, [userId]); // userId 변경 시 재로드
 
     // 2. 달력 계산 및 네비게이션
     const getDaysInMonth = (date) => {

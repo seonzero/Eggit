@@ -4,12 +4,12 @@ import { ActionButton } from '../common/CommonUI';
 
 const BlogActionsSection = ({ isMe, needsHome, onHomeClick, onNavigate, onVisitBlog, hasBlog }) => {
     return (
-        <div className="space-y-4">
+        <div className="space-y-2">
             {needsHome && (
-                <div className="mb-4">
+                <div className="mb-2">
                     <button
                         onClick={onHomeClick}
-                        className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black transition-all shadow-lg active:scale-95 flex items-center justify-center gap-3 group"
+                        className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2.5 group"
                     >
                         <Home size={20} className="group-hover:scale-110 transition-transform" />
                         <span className="text-sm uppercase tracking-wider">My Home</span>
@@ -18,7 +18,7 @@ const BlogActionsSection = ({ isMe, needsHome, onHomeClick, onNavigate, onVisitB
             )}
 
             {isMe && (
-                <div className="grid grid-cols-2 gap-2 mb-2">
+                <div className="grid grid-cols-2 gap-2 mb-1.5">
                     <ActionButton icon={PlusSquare} label="생성" onClick={() => onNavigate('/blog/create')} />
                     <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => onNavigate('/blog/post')} />
                 </div>
@@ -28,7 +28,7 @@ const BlogActionsSection = ({ isMe, needsHome, onHomeClick, onNavigate, onVisitB
                 <button
                     onClick={onVisitBlog}
                     disabled={!hasBlog}
-                    className={`w-full py-4 rounded-lg border-2 text-base font-bold transition-all flex items-center justify-center gap-2
+                    className={`w-full py-3 rounded-lg border-2 text-sm font-bold transition-all flex items-center justify-center gap-2
                     ${hasBlog
                             ? 'bg-white/50 hover:bg-white border-gray-300 text-gray-700 hover:border-indigo-400 cursor-pointer shadow-sm'
                             : 'bg-black/5 border-gray-200 text-gray-400 cursor-not-allowed opacity-70'
