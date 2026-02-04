@@ -96,7 +96,7 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
         UserQuest.status.in_([QuestStatus.COMPLETED, QuestStatus.CLAIMED])
     ).order_by(UserQuest.completed_at.desc()).first()
     
-    if existing_quest and existing_quest.completed_at and existing_quest.completed_at.date() == today:
+    if existing_quest and existing_quest.completed_at and existing_quest.completed_at.date() == today_kst:
         return {
             "already_completed": True,
             "status": existing_quest.status,

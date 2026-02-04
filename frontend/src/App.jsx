@@ -19,6 +19,7 @@ import NotificationPopup from './components/common/NotificationPopup';
 import GuestbookModal from './components/modals/GuestbookModal';
 import EvolutionOverlay from './components/common/EvolutionOverlay';
 import useNotificationStore from './store/useNotificationStore';
+import MobileOrientationBanner from './components/common/MobileOrientationBanner';
 
 /**
  * 앱 루트 컴포넌트 - 라우팅 설정
@@ -33,6 +34,7 @@ function App() {
         {/* ===== 전역 UI 레이어 ===== */}
         <GlobalLoadingModal />
         <ZoomGuardian />
+        <MobileOrientationBanner />
 
         <NotificationPopup
           toast={toast}

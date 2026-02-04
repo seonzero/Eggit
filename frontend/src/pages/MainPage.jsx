@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import apiClient from '../utils/apiClient';
 import useUserStore from '../store/useUserStore';
@@ -49,6 +49,7 @@ const MainPage = () => {
     // Gift states
     const [giftStatus, setGiftStatus] = useState('none');
     const [showGiftModal, setShowGiftModal] = useState(false);
+    const hasAutoOpenedGift = useRef(false);
 
     // Get avatar image from match_type
     const getAvatarImageSrc = (data) => {
@@ -79,15 +80,19 @@ const MainPage = () => {
         return () => window.removeEventListener('resize', checkMobileMode);
     }, []);
 
-    // Load gift status
+    // Load gift status (Only auto-open ONCE per session/mount)
     useEffect(() => {
-        if (isMe) {
+        if (isMe && !hasAutoOpenedGift.current) {
             apiClient.get('/gift/today')
                 .then(res => {
                     if (res.data.has_gift) {
                         setGiftStatus(res.data.is_opened ? 'opened' : 'unopened');
-                        if (!res.data.is_opened) {
+                        // Only auto-show if unopened AND we haven't shown it yet in this mount
+                        if (!res.data.is_opened && !hasAutoOpenedGift.current) {
                             setShowGiftModal(true);
+                            hasAutoOpenedGift.current = true;
+                        } else if (res.data.is_opened) {
+                            hasAutoOpenedGift.current = true;
                         }
                     }
                 })
@@ -178,60 +183,14 @@ const MainPage = () => {
         }
     };
 
-    const handleCloseBanner = () => {
-        setShowMobileBanner(false);
-        localStorage.setItem('hideMobileBanner', 'true');
-    };
-
     if (isLoading) {
         return <FriendHomeLoading friendName={friendName} isReturningHome={isReturningHome} />;
-    }
-
-    // Mobile Portrait Mode - Guide Message
-    if (isMobilePortrait) {
-        return (
-            <div className="fixed inset-0 z-[9999] bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-6">
-                <div className="bg-white border-4 border-gray-800 shadow-[12px_12px_0_0_rgba(0,0,0,0.3)] p-8 max-sm:max-w-[280px] w-full space-y-6 text-center animate-scale-in">
-                    <div className="text-6xl mb-4">📱➡️</div>
-                    <h2 className="text-xl font-black text-gray-800" style={{ fontFamily: 'RoundedFixedsys' }}>
-                        화면을 가로로 돌려주세요!
-                    </h2>
-                    <div className="space-y-3">
-                        <p className="text-sm text-gray-600 font-bold leading-relaxed" style={{ fontFamily: 'Umdot' }}>
-                            간단히 이용하려면,<br />
-                            <span className="text-blue-600 font-black">화면잠금을 풀고 가로로</span> 들어주세요!
-                        </p>
-                        <p className="text-[11px] text-gray-400 font-bold" style={{ fontFamily: 'Umdot' }}>
-                            PC 브라우저에서는<br />더 많은 기능을 이용할 수 있어요. 💻
-                        </p>
-                    </div>
-                </div>
-            </div>
-        );
     }
 
     // Mobile Landscape Mode - Simplified View
     if (isMobileLandscape && isMe) {
         return (
             <div className="h-screen flex flex-col font-sans text-gray-900 overflow-hidden">
-                {/* Top Banner (Ivory/White Style) */}
-                {showMobileBanner && (
-                    <div className="w-full bg-[#FFFBF0]/90 backdrop-blur-sm border-b-2 border-[#EADCC0] text-[#866D48] py-2 px-6 flex items-center justify-between flex-shrink-0 z-[60] animate-slide-down">
-                        <div className="flex items-center gap-2">
-                            <span className="text-sm">📢</span>
-                            <p className="text-xs font-bold" style={{ fontFamily: 'Umdot' }}>
-                                Eggit은 PC 환경에 최적화되어있습니다! 더 다양한 기능을 원하시면 PC버전으로 접속해주세요!
-                            </p>
-                        </div>
-                        <button
-                            onClick={handleCloseBanner}
-                            className="p-1 hover:bg-[#F2E8D5] rounded-full transition-colors text-[#A68F68]"
-                        >
-                            <X size={14} />
-                        </button>
-                    </div>
-                )}
-
                 <main className="flex-1 w-full p-4 overflow-hidden">
                     <div className="grid grid-cols-2 gap-4 h-full">
                         {/* Left: Blog Actions with Logo above */}
