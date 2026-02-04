@@ -80,7 +80,7 @@ export default function BlogPostingPage() {
     const [searchParams, setSearchParams] = useSearchParams();
 
     // [Context] AI 작업 상태 및 제어 함수
-    const { startGeneration, genStatus, genResult, pendingRequest, resetGeneration, tasks, removeTask } = useGeneration();
+    const { startGeneration, genStatus, genResult, resetGeneration, tasks, removeTask } = useGeneration();
     const { startDeploy } = useDeploymentStore();
     const { notify } = useNotificationStore();
 
@@ -108,41 +108,43 @@ export default function BlogPostingPage() {
         setActiveTab: setStoreActiveTab,
         setIsDirty,
         getCurrentData,
-        setCurrentData
+        setCurrentData,
+        pendingRequest,
+        setPendingRequest
     } = useBlogPostingStore();
 
     // [Local UI State] - URL params와 동기화
     const [isLoading, setIsLoading] = useState(false);
     const pendingFiles = useRef(new Map());
-    const processedTaskIdRef = useRef(new Set()); // [Fix] 중복 처리 방지 Refs
-    const [editorMode, setEditorMode] = useState('user'); // [New] 에디터 모드 (User/AI) 상태 관리
+    const processedTaskIdRef = useRef(new Set());
+    const [editorMode, setEditorMode] = useState('user');
 
-    // [Fix] 다중 작업 상태 독립적 관리 (Tech/Docs 분리)
-    const techTask = Object.values(tasks || {}).find(t =>
-        t.status === 'processing' && (t.type === 'tech_blog' || t.requestPayload?.template_type === 'tech_blog')
-    );
-    const isTechProcessing = !!techTask;
-    const techTaskType = 'tech_blog';
-
-    const docsTask = Object.values(tasks || {}).find(t =>
-        t.status === 'processing' && (
-            t.type?.startsWith('docs') ||
-            t.requestPayload?.type?.startsWith('docs')
-        )
-    );
-    const isDocsProcessing = !!docsTask;
-    const docsTaskType = docsTask ? (docsTask.requestPayload?.type || docsTask.type) : null;
-
-    // activeTab은 URL params와 동기화
+    // [State Priority] activeTab은 URL params 최우선 -> 없으면 Store값
     const activeTab = searchParams.get('tab') || storeActiveTab;
 
     const setActiveTab = (tab) => {
-        // [Fix] Confirm 제거 - Store에 자동 저장되므로 즉시 이동
         setStoreActiveTab(tab);
         if (tab) setSearchParams({ tab });
         else setSearchParams({});
         setIsDirty(false);
     };
+
+    // [Fix] 현재 탭과 일치하는 진행 중인 작업 식별 (탭 독립성 보장)
+    const currentTabTask = Object.values(tasks || {}).find(t => {
+        if (t.status !== 'processing') return false;
+
+        const isTechTask = t.type === 'tech_blog' || t.requestPayload?.template_type === 'tech_blog';
+        const isDocsTask = t.type?.startsWith('docs') || t.requestPayload?.type?.startsWith('docs');
+
+        if (activeTab === 'tech' && isTechTask) return true;
+        if (activeTab === 'docs' && isDocsTask) return true;
+        return false;
+    });
+
+    const isProcessing = !!currentTabTask;
+    const currentTaskType = currentTabTask
+        ? (currentTabTask.requestPayload?.template_type || currentTabTask.requestPayload?.type || currentTabTask.type)
+        : null;
 
     // [Fix] Store Helper 대신 명시적 선택 (데이터 독립성 보장)
     const currentData = activeTab === 'tech' ? techData : docsData;
@@ -169,6 +171,7 @@ export default function BlogPostingPage() {
 
                 if (pendingRequest) {
                     restoreRequestConfig(pendingRequest, blogsRes.data);
+                    setPendingRequest(null); // [Fix] 처리 후 초기화하여 반복적인 탭 전환 방지
                 }
             } catch (err) {
                 console.error("Init Data Error:", err);
@@ -183,7 +186,7 @@ export default function BlogPostingPage() {
     // blogList가 로드된 이후에만 실행되도록 의존성 관리
     useEffect(() => {
         if (location.state?.aiResult && blogList.length > 0) {
-            const { aiResult, restoreId, taskType, blogRepo, sourceRepo } = location.state;
+            const { aiResult, restoreId, taskType, blogRepo, sourceRepo, activeTab: restoredTab } = location.state;
 
             // [Fix] 이미 처리된 작업은 무시 (무한 루프 방지)
             const uniqueKey = restoreId || (aiResult.task_id ? aiResult.task_id : JSON.stringify(aiResult).slice(0, 20));
@@ -192,7 +195,8 @@ export default function BlogPostingPage() {
 
             console.log(`📥 [State Restoration] Task: ${taskType}, Blog: ${blogRepo}`);
 
-            const targetTab = taskType.includes('tech') ? 'tech' : 'docs';
+            // [Fix] MainCenterPanel에서 전달한 정확한 탭 정보 사용
+            const targetTab = restoredTab || (taskType && taskType.includes('tech') ? 'tech' : 'docs');
 
             // 1. 블로그/소스 레포지토리 복원
             const matchedBlog = blogList.find(b => b.repo_name === blogRepo);
@@ -236,8 +240,12 @@ export default function BlogPostingPage() {
     // ========================================================================
     // [AUTO-CONSUME & AI Handler]
     // ========================================================================
+    // [Fix] AI 작업 완료 후, 탭 진입 시에만 결과 적용 (실시간 덮어쓰기 방지)
     useEffect(() => {
         if (!activeTab || !tasks) return;
+
+        // location.state에 의한 복원이 진행 중이면 스킵
+        if (location.state?.aiResult) return;
 
         const finishedTaskEntry = Object.entries(tasks).find(([key, task]) => {
             if (task.status !== 'success') return false;
@@ -255,27 +263,25 @@ export default function BlogPostingPage() {
             const [key, task] = finishedTaskEntry;
             const result = task.result;
 
-            // [Fix] Auto-Consume 중복 방지
             if (processedTaskIdRef.current.has(key)) return;
 
-            // [Fix] 사용자 작성 중 데이터 보호
+            // 사용자가 이미 내용을 수정 중이면 덮어쓰지 않음
             if (isDirty) {
-                // 이미 알림을 보냈다면 스킵하는 로직이 필요할 수 있음 (useEffect 반복 실행 방지)
-                // 하지만 processedTaskIdRef는 적용 시에만 추가하므로 여기서는 task가 계속 남음.
-                // 계속 알림이 뜨는 것을 막기 위해 별도 ref나 플래그 필요. 
-                // 일단은 콘솔 로그만 남기고 적용 스킵.
-                console.log("⚠️ User is editing, skipping auto-consume");
+                console.log("⚠️ User is editing, skipping tab-entry auto-consume");
                 return;
             }
 
             processedTaskIdRef.current.add(key);
 
-            console.log(`⚡ [Auto-Consume] Found finished task for ${activeTab}. Key: ${key}`);
+            console.log(`⚡ [Tab Entry Consume] Found finished task for ${activeTab}. Key: ${key}`);
 
             applyAIResult(result, activeTab);
             removeTask(key);
         }
-    }, [activeTab, tasks, removeTask, isDirty]);
+        // [중요] tasks가 변경되어도 실행되지 않도록 tasks를 의존성에서 제외
+        // 오직 탭이 변경되었을 때(activeTab) 혹은 컴포넌트 마운트 시에만 체크함
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeTab, removeTask, isDirty, location.state]);
 
 
     // [CRITICAL FIX] AI 결과 적용 (데이터 정합성 복구)
@@ -326,7 +332,7 @@ export default function BlogPostingPage() {
                 markdown: result.markdown_template || "",
                 title: result.recommended_topics?.[0]?.title || "",
                 category: result.category || "General",
-                tags: result.key_concepts ? result.key_concepts.map(c => c.name).join(", ") : "",
+                tags: "",
                 aiResult: {
                     recommended_topics: result.recommended_topics || [],
                     key_concepts: result.key_concepts || [],
@@ -676,8 +682,8 @@ export default function BlogPostingPage() {
                 <PostingSettings
                     activeTab={activeTab}
                     setActiveTab={setActiveTab}
-                    isProcessing={activeTab === 'tech' ? isTechProcessing : isDocsProcessing}
-                    currentTaskType={activeTab === 'tech' ? techTaskType : docsTaskType}
+                    isProcessing={isProcessing}
+                    currentTaskType={currentTaskType}
 
                     techData={techData} setTechData={setTechData}
                     docsData={docsData} setDocsData={setDocsData}

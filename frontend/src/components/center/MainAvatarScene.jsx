@@ -13,6 +13,7 @@ const MainAvatarScene = ({
     currentQuote,
     avatarSrc,
     deployStatus,
+    deployMessage,
     navigate,
     showLogo = true,
     showToggle = true

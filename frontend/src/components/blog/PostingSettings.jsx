@@ -250,18 +250,22 @@ const DocsTreeNode = ({ node, isReordering, onSelect, onMove, activePath, level 
 // ============================================================================
 // [Loading Overlay]
 // ============================================================================
-const TabLoadingOverlay = ({ message, onCancel }) => (
-    <div className="absolute inset-0 z-50 bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center animate-fade-in rounded-r-none rounded-l-none">
+const TabLoadingOverlay = ({ message, onMinimize }) => (
+    <div className="absolute inset-0 z-50 bg-white/95 backdrop-blur-md flex flex-col items-center justify-center animate-fade-in p-6">
         <div className="relative mb-6">
-            <div className="absolute inset-0 bg-purple-200 rounded-full animate-ping opacity-30"></div>
-            <div className="relative bg-white p-4 rounded-full shadow-md">
-                <Loader2 className="w-8 h-8 text-purple-600 animate-spin" />
+            <div className="absolute inset-0 bg-gradient-to-tr from-teal-200 to-purple-200 rounded-full animate-ping opacity-20"></div>
+            <div className="relative bg-white p-5 rounded-full shadow-xl border border-gray-100">
+                <Loader2 className="w-10 h-10 text-gray-800 animate-spin" />
             </div>
         </div>
-        <h3 className="text-lg font-bold text-gray-800 mb-2">AI 작업 중...</h3>
-        <p className="text-gray-500 text-xs mb-4 text-center px-4 leading-relaxed whitespace-pre-wrap">{message}</p>
-        <button onClick={onCancel} className="text-xs text-purple-500 underline hover:text-purple-700 transition-colors">
-            뒤로가기
+        <h3 className="text-xl font-black text-gray-800 mb-2 tracking-tight">AI 작업 진행 중</h3>
+        <p className="text-gray-500 text-sm mb-8 text-center leading-relaxed whitespace-pre-wrap max-w-[260px]">{message}</p>
+
+        <button
+            onClick={onMinimize}
+            className="px-6 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2 hover:scale-105 active:scale-95"
+        >
+            <span>백그라운드에서 계속하기</span>
         </button>
     </div>
 );
@@ -280,11 +284,9 @@ const DocsSettings = ({
     const [isReordering, setIsReordering] = useState(false);
     const [isCustomCategory, setIsCustomCategory] = useState(false);
     const [newCategory, setNewCategory] = useState("");
+    const [isMinimized, setIsMinimized] = useState(false);
 
-    const showLoading = isProcessing && (currentTaskType === 'docs_recommend' || currentTaskType === 'docs_copilot');
-    const loadingMessage = currentTaskType === 'docs_recommend'
-        ? "프로젝트 구조를 분석하여\n참고할 만한 파일을 찾고 있습니다..."
-        : "선택하신 소스 코드를 바탕으로\n문서 초안을 작성 중입니다...";
+
 
     const currentActivePath = data.mode === 'update'
         ? data.activeDocPath
@@ -374,7 +376,7 @@ const DocsSettings = ({
 
     return (
         <div className="flex flex-col h-full bg-white relative">
-            {showLoading && <TabLoadingOverlay message={loadingMessage} onCancel={onClose} />}
+            {/* [Removed] TabLoadingOverlay */}
             <div className="p-4 border-b">
                 <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-bold text-purple-700 flex items-center gap-1"><Book size={14} /> Docs Site</span>
@@ -456,7 +458,9 @@ const DocsSettings = ({
                                         placeholder="추가 요청사항..."
                                         className="w-full p-2 border rounded text-xs min-h-[50px] outline-none bg-white"
                                     />
-                                    <button onClick={handleGenerate} className="w-full py-2 bg-purple-600 text-white rounded text-xs font-bold shadow-sm hover:bg-purple-700">생성하기</button>
+                                    <button onClick={handleGenerate} disabled={isProcessing} className="w-full py-2 bg-purple-600 text-white rounded text-xs font-bold shadow-sm hover:bg-purple-700 disabled:bg-gray-300 disabled:cursor-not-allowed">
+                                        {isProcessing ? '작업이 진행 중입니다...' : '생성하기'}
+                                    </button>
                                 </div>
                             ) : (
                                 <div className="flex flex-col gap-2">
@@ -465,8 +469,9 @@ const DocsSettings = ({
                                             <Plus size={16} /> 새 문서
                                         </button>
                                         {data.mode === 'update' && data.activeDocPath && (
-                                            <button onClick={handleScan} className="flex-1 py-3 bg-purple-600 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-lg hover:bg-purple-700 transition-all animate-pulse-subtle">
-                                                <Sparkles size={16} /> AI 스캔
+                                            <button onClick={handleScan} disabled={isProcessing} className="flex-1 py-3 bg-purple-600 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-lg hover:bg-purple-700 transition-all animate-pulse-subtle disabled:bg-gray-300 disabled:animate-none">
+                                                {isProcessing ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                                                {isProcessing ? '분석 중...' : 'AI 스캔'}
                                             </button>
                                         )}
                                     </div>
@@ -506,8 +511,8 @@ const TechSettings = ({
 }) => {
     const [techTree, setTechTree] = useState({ home: null, folders: [], files: [] });
     // [Fix] 로컬 state 제거 -> data props 사용 (동기화 보장)
-    // const [imageInfo, setImageInfo] = useState({ path: "", alt: "" });
-    // const [options, setOptions] = useState({ math: false, mermaid: false, pin: false });
+    // const [imageInfo, setImageInfo] = useState({path: "", alt: "" });
+    // const [options, setOptions] = useState({math: false, mermaid: false, pin: false });
 
     // [카테고리 트리 생성]
     const categoryTree = useMemo(() => {
@@ -528,9 +533,10 @@ const TechSettings = ({
         return tree;
     }, [categories]);
 
-    // [로컬 상태] 입력 필드 값
+    // [로컬 상태]
     const [mainInput, setMainInput] = useState("");
     const [subInput, setSubInput] = useState("");
+    const [isMinimized, setIsMinimized] = useState(false);
 
     // [Effect] 부모 데이터 로드 시 로컬 상태 초기화
     useEffect(() => {
@@ -561,7 +567,7 @@ const TechSettings = ({
     };
 
 
-    const showLoading = isProcessing && (currentTaskType === 'tech_blog');
+
 
     useEffect(() => {
         if (posts) {
@@ -604,7 +610,7 @@ const TechSettings = ({
 
     return (
         <div className="flex flex-col h-full bg-white relative">
-            {showLoading && <TabLoadingOverlay message="소스 코드를 분석하여 기술 블로그 초안을 작성 중입니다..." onCancel={onClose} />}
+            {/* [Removed] TabLoadingOverlay */}
 
             <div className="p-4 border-b space-y-3">
                 <div className="flex items-center justify-between mb-2">
@@ -744,10 +750,11 @@ const TechSettings = ({
                                 </select>
                                 <button
                                     onClick={handleCreateDraft}
-                                    disabled={!data.targetRepo}
-                                    className="w-full py-2 bg-purple-600 text-white rounded-lg text-xs font-bold shadow hover:bg-purple-700 disabled:opacity-50"
+                                    disabled={!data.targetRepo || isProcessing}
+                                    className="w-full py-2 bg-purple-600 text-white rounded-lg text-xs font-bold shadow hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                 >
-                                    개발 활동으로 초안 만들기
+                                    {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                                    {isProcessing ? 'AI 작업 중...' : '개발 활동으로 초안 만들기'}
                                 </button>
                             </div>
                         </Section>
