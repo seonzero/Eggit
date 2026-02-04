@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, Settings, Send, X, Globe, LogOut, ArrowRight, UserX, ClipboardList } from 'lucide-react';
+import { Bell, Settings, Send, X, Globe, LogOut, ArrowRight, UserX, ClipboardList, User, FolderGit, ExternalLink } from 'lucide-react';
 import ChatSidebar from '../chat/ChatSidebar';
+import apiClient from '../../utils/apiClient';
 
 const RightSideToolbar = ({
     activeTab,
@@ -16,6 +17,20 @@ const RightSideToolbar = ({
 }) => {
     const [iframeLoading, setIframeLoading] = useState(true);
     const [showFallback, setShowFallback] = useState(false);
+    const [userInfo, setUserInfo] = useState(null);
+
+    // Fetch user info when settings tab is opened
+    useEffect(() => {
+        if (activeTab === 'settings' && isMe && !userInfo) {
+            apiClient.get('/users/me')
+                .then(res => {
+                    setUserInfo(res.data);
+                })
+                .catch(err => {
+                    console.error('Failed to fetch user info:', err);
+                });
+        }
+    }, [activeTab, isMe, userInfo]);
 
     const buttons = [
         { id: 'alarm', icon: <ClipboardList size={24} />, color: 'text-orange-500', activeBg: 'bg-orange-500', label: '설문조사', showBadge: true },
@@ -124,30 +139,84 @@ const RightSideToolbar = ({
                 {activeTab === 'settings' && isMe && (
                     <div className="flex flex-col h-full animate-fade-in font-sans">
                         <div className="px-6 py-5 border-b-2 border-gray-100 flex justify-between items-center bg-gray-50 flex-shrink-0">
-                            <h3 className="text-xl font-black text-gray-800 flex items-center gap-3"><Globe className="text-indigo-600" /> 마이 페이지</h3>
-                            <button onClick={() => toggleTab(null)} className="p-2 hover:bg-white rounded-xl transition-all"><X size={24} /></button>
+                            <h3 className="text-xl font-black text-gray-800 flex items-center gap-3">
+                                <Globe className="text-indigo-600" /> 환경 설정
+                            </h3>
+                            <button onClick={() => toggleTab(null)} className="p-2 hover:bg-white rounded-xl transition-all">
+                                <X size={24} />
+                            </button>
                         </div>
+
                         <div className="flex-1 p-8 space-y-8 overflow-y-auto custom-scrollbar">
-                            <div className="space-y-3">
-                                <label className="text-xs font-black text-gray-400 uppercase tracking-widest block">대표 블로그 URL 설정</label>
-                                <div className="flex gap-2">
-                                    <input
-                                        type="text"
-                                        value={blogUrl}
-                                        onChange={(e) => setBlogUrl(e.target.value)}
-                                        placeholder="https://yourname.github.io"
-                                        className="flex-1 px-4 py-3 bg-gray-50 border-2 border-gray-100 rounded-xl font-black outline-none focus:border-blue-500 transition-colors text-sm"
-                                    />
-                                    <button onClick={handleSaveBlogUrl} className="px-5 bg-blue-500 text-white rounded-xl font-black hover:bg-blue-600 transition-all text-sm">저장</button>
+                            {/* 계정 정보 섹션 */}
+                            <div className="space-y-4">
+                                <label className="text-xs font-black text-gray-400 uppercase tracking-widest block">
+                                    계정 정보
+                                </label>
+                                <div className="bg-gray-50 border-2 border-gray-100 rounded-2xl p-4 space-y-3">
+                                    <div className="flex items-center gap-3">
+                                        <User size={18} className="text-gray-400 flex-shrink-0" />
+                                        <div className="flex-1 min-w-0">
+                                            <p className="text-[10px] text-gray-400 font-bold">GitHub ID</p>
+                                            <p className="text-sm font-black text-gray-800 truncate">
+                                                {userInfo?.username || '로딩 중...'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-3">
+                                        <ExternalLink size={18} className="text-gray-400 flex-shrink-0" />
+                                        <div className="flex-1 min-w-0">
+                                            <p className="text-[10px] text-gray-400 font-bold">GitHub 프로필</p>
+                                            {userInfo?.username ? (
+                                                <a
+                                                    href={`https://github.com/${userInfo.username}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="text-sm font-black text-indigo-600 hover:text-indigo-700 flex items-center gap-1 truncate group"
+                                                >
+                                                    프로필 보기
+                                                    <ExternalLink size={12} className="flex-shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                                                </a>
+                                            ) : (
+                                                <p className="text-sm font-black text-gray-800">로딩 중...</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-3">
+                                        <FolderGit size={18} className="text-gray-400 flex-shrink-0" />
+                                        <div className="flex-1 min-w-0">
+                                            <p className="text-[10px] text-gray-400 font-bold">Public 레포지토리</p>
+                                            <p className="text-sm font-black text-gray-800 truncate">
+                                                {userInfo?.github_raw_info?.public_repos !== undefined
+                                                    ? `${userInfo.github_raw_info.public_repos}개`
+                                                    : '로딩 중...'}
+                                            </p>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
-                            <div className="pt-8 border-t-2 border-gray-100 space-y-3">
+
+                            {/* 구분선 */}
+                            <div className="border-t-2 border-gray-100"></div>
+
+                            {/* 계정 관리 섹션 */}
+                            <div className="space-y-3">
+                                <label className="text-xs font-black text-gray-400 uppercase tracking-widest block">
+                                    계정 관리
+                                </label>
                                 <button onClick={handleLogout} className="w-full p-4 bg-gray-50 hover:bg-gray-100 rounded-2xl flex items-center justify-between transition-colors group">
-                                    <div className="flex items-center gap-3"><LogOut size={20} className="text-gray-400 group-hover:text-gray-600" /><span className="font-bold">로그아웃</span></div>
+                                    <div className="flex items-center gap-3">
+                                        <LogOut size={20} className="text-gray-400 group-hover:text-gray-600" />
+                                        <span className="font-bold">로그아웃</span>
+                                    </div>
                                     <ArrowRight size={18} className="text-gray-300" />
                                 </button>
                                 <button onClick={handleDeleteAccount} className="w-full p-4 bg-red-50/50 hover:bg-red-50 rounded-2xl flex items-center justify-between transition-colors group">
-                                    <div className="flex items-center gap-3"><UserX size={20} className="text-red-300" /><span className="font-bold text-red-600">회원 탈퇴</span></div>
+                                    <div className="flex items-center gap-3">
+                                        <UserX size={20} className="text-red-300" />
+                                        <span className="font-bold text-red-600">회원 탈퇴</span>
+                                    </div>
+                                    <ArrowRight size={18} className="text-red-200" />
                                 </button>
                             </div>
                         </div>
