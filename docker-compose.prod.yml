@@ -3,6 +3,8 @@ services:
   db:
     image: mysql:8.0
     container_name: my-db-prod
+    ports:
+      - "127.0.0.1:3306:3306"
     restart: always
     env_file:
       - .env.prod
@@ -58,9 +60,9 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.prod
       args:
-        - VITE_API_URL=${VITE_API_URL}
-        - VITE_REDIRECT_URI=${VITE_REDIRECT_URI}
-        - VITE_GITHUB_CLIENT_ID=${VITE_GITHUB_CLIENT_ID}
+        - VITE_API_URL=https://i14b107.p.ssafy.io/api/v1
+        - VITE_REDIRECT_URI=https://i14b107.p.ssafy.io/auth/callback
+        - VITE_GITHUB_CLIENT_ID=Ov23lisGN4XypRG73QOl
     container_name: my-frontend-build-prod
     volumes:
       - frontend_dist:/dist
