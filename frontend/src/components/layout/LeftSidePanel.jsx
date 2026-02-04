@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { List, ArrowLeft, ExternalLink } from 'lucide-react';
 import useUserStore from '../../store/useUserStore';
 import useNotificationStore from '../../store/useNotificationStore';
+import useRefreshStore from '../../store/useRefreshStore';
 import { Panel } from '../common/CommonUI';
 import BlogCalendar from '../left/BlogCalendar';
 import apiClient from '../../utils/apiClient';
@@ -31,6 +32,7 @@ const getAnimalNameWithPrefix = (matchType, growthStage) => {
 const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
+    const { avatarRefreshKey } = useRefreshStore();
     const [targetUser, setTargetUser] = useState(null);
     const [hasBlog, setHasBlog] = useState(false);
     const [avatarData, setAvatarData] = useState(null);
@@ -105,7 +107,7 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
         }
 
         setTimeout(() => setHasLoaded(true), 300);
-    }, [isMe, targetUserId, currentUser, showEvolution]);
+    }, [isMe, targetUserId, currentUser, showEvolution, avatarRefreshKey]);
 
     // 블로그 목록 가져오기
     const fetchBlogs = async () => {
@@ -206,8 +208,8 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                             <UserProfileSection
                                 avatarSrc={avatarSrc}
                                 level={avatarData?.level || 0}
-                                experience={avatarData?.experience || 0}
-                                maxExperience={avatarData?.max_experience || 100}
+                                experience={avatarData?.exp || 0}
+                                maxExperience={avatarData?.max_exp || 10}
                                 animalName={animalName}
                                 username={targetUser?.username || '...'}
                                 showLevelUp={showLevelUp}
@@ -289,8 +291,8 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                                                             </p>
                                                             <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
                                                                 <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${blog.theme_type === 'chirpy'
-                                                                        ? 'bg-indigo-500 text-white'
-                                                                        : 'bg-emerald-500 text-white'
+                                                                    ? 'bg-indigo-500 text-white'
+                                                                    : 'bg-emerald-500 text-white'
                                                                     }`}>
                                                                     {blog.theme_type === 'chirpy' ? 'TECH' : 'DOCS'}
                                                                 </span>

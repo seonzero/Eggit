@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import apiClient from '../utils/apiClient';
 import useUserStore from '../store/useUserStore';
 import useAuthStore from '../store/useAuthStore';
+import useRefreshStore from '../store/useRefreshStore';
 
 import LeftSidePanel from '../components/layout/LeftSidePanel';
 import MainCenterPanel from '../components/layout/MainCenterPanel';
@@ -80,6 +81,24 @@ const MainPage = () => {
         return () => window.removeEventListener('resize', checkMobileMode);
     }, []);
 
+    const { avatarRefreshKey, questRefreshKey } = useRefreshStore();
+
+    // 0. 선물 데이터 체크 함수 추출 (메인페이지 상태용)
+    const checkGiftStatus = async () => {
+        if (!isMe) return;
+        try {
+            const res = await apiClient.get('/gift/today');
+            if (res.data.has_gift) {
+                setGiftStatus(res.data.is_opened ? 'opened' : 'unopened');
+            } else {
+                setGiftStatus('none');
+            }
+        } catch (err) {
+            console.error("MainPage Gift Check Failed:", err);
+            setGiftStatus('none');
+        }
+    };
+
     // Load gift status (Only auto-open ONCE per session/mount)
     useEffect(() => {
         if (isMe && !hasAutoOpenedGift.current) {
@@ -94,11 +113,26 @@ const MainPage = () => {
                         } else if (res.data.is_opened) {
                             hasAutoOpenedGift.current = true;
                         }
+                    } else {
+                        setGiftStatus('none');
                     }
                 })
                 .catch(() => setGiftStatus('none'));
         }
     }, [isMe]);
+
+    // Zustand 기반 갱신 트리거 구독 (모바일 뷰 및 전역 상태 동기화)
+    useEffect(() => {
+        checkGiftStatus();
+
+        // 모바일 뷰용 아바타 데이터 갱신
+        if (isMe) {
+            apiClient.get('/avatar/me').then(res => {
+                setAvatarData(res.data);
+                setAvatarSrc(getAvatarImageSrc(res.data));
+            }).catch(err => console.error("Avatar refresh failed:", err));
+        }
+    }, [questRefreshKey, avatarRefreshKey]);
 
     useEffect(() => {
         if (location.state?.showLoading && !targetUsername) {

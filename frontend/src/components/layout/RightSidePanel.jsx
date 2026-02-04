@@ -4,6 +4,7 @@ import useAuthStore from '../../store/useAuthStore';
 import useMessageStore from '../../store/useMessageStore';
 import useNotificationStore from '../../store/useNotificationStore';
 import useGuestbookStore from '../../store/useGuestbookStore';
+import useRefreshStore from '../../store/useRefreshStore';
 import apiClient from '../../utils/apiClient';
 
 // Sub-components
@@ -15,6 +16,7 @@ import { Panel } from '../common/CommonUI';
 const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { notify, confirm } = useNotificationStore();
+    const { questRefreshKey, avatarRefreshKey, refreshAvatar } = useRefreshStore();
     const { open: openGuestbook } = useGuestbookStore();
     const sidebarRef = useRef(null);
 
@@ -41,14 +43,14 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
 
     // [API] 데이터 로드
     const loadData = useCallback(async () => {
-        const token = localStorage.getItem('access_token');
-        if (!token) return;
-
         try {
-            const questUrl = targetUserId ? `/quests/?user_id=${targetUserId}` : '/quests/';
+            // [Important] 퀘스트는 방문 여부와 상관없이 항상 '내 것'을 보여주어야 실시간 진행도가 보임
+            const questUrl = '/quests/'; // 내 퀘스트
+            // 대시보드는 방문 중인 경우 해당 유저의 것을 보여줌 (친구의 방문자 수 등)
             const dashboardUrl = targetUserId ? `/dashboard/summary?user_id=${targetUserId}` : '/dashboard/summary';
 
-            console.log(`[RightSidePanel] Fetching data for user: ${targetUserId || 'me'}`);
+            console.log(`[RightSidePanel] Fetching quests (me) and dashboard (${targetUserId || 'me'})`);
+
             const [questsRes, dashboardRes] = await Promise.all([
                 apiClient.get(questUrl),
                 apiClient.get(dashboardUrl)
@@ -61,11 +63,14 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 const weeklyQuest = questsRes.data.find(q => q.type === 'WEEKLY' && q.text?.includes('5 days'));
                 if (weeklyQuest) {
                     const currentCount = weeklyQuest.weekly_checkin_count || 0;
-                    if (lastWeeklyCount !== -1 && currentCount > lastWeeklyCount) {
-                        setNewlyFilledIdx(currentCount - 1);
-                        setTimeout(() => setNewlyFilledIdx(-1), 2000);
-                    }
-                    setLastWeeklyCount(currentCount);
+                    // lastWeeklyCount를 ref로 관리하거나 여기서 직접 이전 상태와 비교
+                    setLastWeeklyCount(prev => {
+                        if (prev !== -1 && currentCount > prev) {
+                            setNewlyFilledIdx(currentCount - 1);
+                            setTimeout(() => setNewlyFilledIdx(-1), 2000);
+                        }
+                        return currentCount;
+                    });
                 }
             }
 
@@ -87,24 +92,11 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         } catch (err) {
             console.error("데이터 로드 실패:", err);
         }
-    }, [targetUserId, lastWeeklyCount]); // targetUserId가 바뀔 때만 함수 재생성
+    }, [targetUserId]); // targetUserId가 바뀔 때만 (친구 홈 이동 시) 재생성
 
     useEffect(() => {
         loadData();
-
-        // 이벤트 리스너에서 최신 loadData를 참조하도록 설정
-        const handleUpdate = () => {
-            loadData();
-        };
-
-        window.addEventListener('questUpdated', handleUpdate);
-        window.addEventListener('avatarUpdated', handleUpdate);
-
-        return () => {
-            window.removeEventListener('questUpdated', handleUpdate);
-            window.removeEventListener('avatarUpdated', handleUpdate);
-        };
-    }, [loadData]); // loadData(useCallback)가 변경될 때만 리스너 재등록
+    }, [loadData, questRefreshKey, avatarRefreshKey]); // Zustand 갱신키 감지 시 데이터 로드
 
     // [Event] 사이드바 외부 클릭 감지
     useEffect(() => {
@@ -231,7 +223,8 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                     )
                 );
 
-                window.dispatchEvent(new Event('avatarUpdated'));
+                // Zustand 스토어를 통한 아바타 갱신
+                refreshAvatar();
             } else {
                 if (res.data.message.includes("이미")) {
                     setQuests(prevQuests =>
