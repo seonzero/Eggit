@@ -62,13 +62,14 @@ def get_chat_messages(
     ).order_by(ChatMessage.created_at.asc()).offset(skip).limit(limit).all()
     
     # 4. 프론트엔드 형식으로 변환
+    from app.utils.datetime_utils import to_iso8601
     result = []
     for msg in messages:
         result.append(FrontendMessageResponse(
             id=msg.id,
             text=msg.message,
             sender="me" if msg.sender_id == current_user.id else friend_username,
-            timestamp=msg.created_at.isoformat() + "Z" if msg.created_at else None
+            timestamp=to_iso8601(msg.created_at)
         ))
     
     return result
@@ -96,11 +97,12 @@ def send_message(
     db.refresh(new_message)
     
     # 3. 응답 반환
+    from app.utils.datetime_utils import to_iso8601
     return {
         "id": new_message.id,
         "text": new_message.message,
         "sender": "me",
-        "timestamp": new_message.created_at.isoformat() + "Z"
+        "timestamp": to_iso8601(new_message.created_at)
     }
 
 
@@ -182,12 +184,13 @@ async def chat_endpoint(
                 sender_user = db.query(User).filter(User.id == user_id).first()
                 sender_username = sender_user.username if sender_user else "Unknown"
 
+                from app.utils.datetime_utils import to_iso8601
                 # 6-1. 보낸 사람(나)에게 전송할 메시지
                 message_for_sender = {
                     "id": new_message.id,
                     "text": new_message.message,
                     "sender": "me",
-                    "timestamp": new_message.created_at.isoformat() + "Z",
+                    "timestamp": to_iso8601(new_message.created_at),
                 }
                 
                 # 6-2. 받는 사람에게 전송할 메시지
@@ -195,7 +198,7 @@ async def chat_endpoint(
                     "id": new_message.id,
                     "text": new_message.message,
                     "sender": sender_username,  # 보낸 사람의 username
-                    "timestamp": new_message.created_at.isoformat() + "Z",
+                    "timestamp": to_iso8601(new_message.created_at),
                 }
             finally:
                 db.close()
@@ -216,12 +219,13 @@ async def chat_endpoint(
 
             # 8. 상대방의 다른 모든 연결(Presence 등)에게도 글로벌 알림 전송 (배경 알림용)
             if manager.is_user_online(friend_id):
+                from app.utils.datetime_utils import now_utc, to_iso8601
                 global_notification = {
                     "type": "new_message",
                     "sender_id": user_id,
                     "sender_username": sender_username,
                     "text": data, # 원본 메시지
-                    "timestamp": datetime.now().isoformat() + "Z"
+                    "timestamp": to_iso8601(now_utc())
                 }
                 friend_connections = manager.user_connections.get(friend_id, set())
                 for friend_ws in friend_connections:

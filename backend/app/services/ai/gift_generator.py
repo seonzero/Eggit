@@ -1,5 +1,6 @@
 import json
 import asyncio
+import re
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
@@ -57,6 +58,13 @@ class GiftGeneratorService:
         - Create a multiple-choice question (4 options) in **Korean**.
         - It must be related to the user's Tech Stack or recent code changes.
         - The explanation must also be in **Korean**.
+        - **CRITICAL - Options Format**:
+          * Each option MUST be plain text WITHOUT any prefix like "A.", "B.", "1.", "2.", etc.
+          * DO NOT include letters, numbers, or symbols before the option text
+          * ❌ WRONG: "A. FastAPI는 비동기 프레임워크입니다"
+          * ❌ WRONG: "1. FastAPI는 비동기 프레임워크입니다"
+          * ✅ CORRECT: "FastAPI는 비동기 프레임워크입니다"
+          * ✅ CORRECT: "Django는 MTV 패턴을 사용합니다"
 
         [Output Format]
         Return ONLY valid JSON with these exact keys:
@@ -67,11 +75,18 @@ class GiftGeneratorService:
             }}}},
             "quiz_item": {{{{ 
                 "question": "퀴즈 질문 (한글)...", 
-                "options": ["선택지 A", "선택지 B", "선택지 C", "선택지 D"], 
+                "options": [
+                    "첫 번째 선택지 텍스트만",
+                    "두 번째 선택지 텍스트만",
+                    "세 번째 선택지 텍스트만",
+                    "네 번째 선택지 텍스트만"
+                ], 
                 "answer_idx": 0, 
                 "explanation": "정답 해설 (한글)..." 
             }}}}
         }}}}
+        
+        **REMINDER**: options array must contain ONLY the option text itself, with NO prefixes like "A.", "B.", "1.", "2.".
         """
 
         # 3. LLM 호출
@@ -85,6 +100,21 @@ class GiftGeneratorService:
         try:
             print("⏳ [AI] Generating content (Korean Contextual)...")
             result = await chain.ainvoke({})
+            
+            # [POST-PROCESSING] 선택지에서 A., B., C., D. 또는 1., 2., 3., 4. 제거
+            if "quiz_item" in result and "options" in result["quiz_item"]:
+                cleaned_options = []
+                for opt in result["quiz_item"]["options"]:
+                    # "A. ", "B. ", "1. ", "2. " 등의 패턴 제거
+                    # 패턴: 문자열 시작 부분에 (대문자 + .) 또는 (숫자 + .) 또는 (대문자 + )) 등
+                    cleaned = re.sub(r'^[A-Z]\.?\s*', '', opt.strip())  # A. 또는 A 형태
+                    cleaned = re.sub(r'^[0-9]\.?\s*', '', cleaned)      # 1. 또는 1 형태
+                    cleaned = re.sub(r'^\([A-Z]\)\s*', '', cleaned)     # (A) 형태
+                    cleaned = re.sub(r'^\([0-9]\)\s*', '', cleaned)     # (1) 형태
+                    cleaned_options.append(cleaned.strip())
+                
+                result["quiz_item"]["options"] = cleaned_options
+                print(f"✂️ [POST-PROCESS] Cleaned option prefixes")
             
             # [DEBUG] 결과 확인
             print(f"\n========== [AI OUTPUT DEBUG] ==========")

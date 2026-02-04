@@ -5,6 +5,8 @@ import { Panel } from '../common/CommonUI';
 import useUserStore from '../../store/useUserStore';
 import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
+import useRefreshStore from '../../store/useRefreshStore';
+import { useGeneration } from '../../contexts/GenerationContext';
 
 // Sub-components
 import GiftInteractionLayer from '../center/GiftInteractionLayer';
@@ -27,7 +29,9 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
     const { notify, confirm, evolution } = useNotificationStore();
-    const { deployStatus, deployMessage, resetStatus } = useDeploymentStore();
+    const { deployStatus, deployMessage, resultUrl, resetStatus, setDeployStatus } = useDeploymentStore();
+    const { avatarRefreshKey, questRefreshKey, refreshQuest } = useRefreshStore();
+    const { tasks } = useGeneration(); // AI 작업 상태 가져오기
 
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -64,20 +68,93 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         checkGift();
     }, [isMe]);
 
-    // 2. Deployment Status & Chat Logs
+    // 2. AI 작업 상태 감지 및 Deployment Store 동기화
+    // 2. AI 작업 상태 감지 및 Deployment Store 동기화 (다중 작업 지원)
+    const prevTasksRef = useRef({});
+
+    useEffect(() => {
+        if (!isMe || !tasks) return;
+
+        Object.entries(tasks).forEach(([taskId, task]) => {
+            const prevTask = prevTasksRef.current[taskId];
+            const currentStatus = task.status;
+            const prevStatus = prevTask?.status;
+
+            if (currentStatus === prevStatus) return;
+
+            const taskType = task.type || task.requestPayload?.template_type || '';
+            const isTech = taskType.includes('tech_blog') || (task.requestPayload?.template_type === 'tech_blog');
+            const targetTab = isTech ? 'tech' : 'docs';
+            const logId = `task-${taskId}-${currentStatus}-${Date.now()}`;
+            const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            let newLog = null;
+
+            if (currentStatus === 'processing' && prevStatus !== 'processing') {
+                const msg = isTech
+                    ? "🤖 AI가 기술 블로그 글을 작성하고 있어요... ✍️"
+                    : "📚 AI가 문서 사이트 내용을 생성하고 있어요... 🔨";
+
+                newLog = { id: logId, type: 'info', text: msg, timestamp: timeStr };
+                setDeployStatus('loading', msg, null, null);
+
+            } else if (currentStatus === 'success' && prevStatus !== 'success') {
+                const msg = isTech
+                    ? "✨ AI 글쓰기 완료! 클릭하여 확인하세요! 🎉"
+                    : "✨ 문서 생성 완료! 클릭하여 확인하세요! 📖";
+
+                const linkUrl = `/blog/post?tab=${targetTab}`;
+                const payload = task.requestPayload || {};
+
+                // [Important] 네비게이션 시 전달할 state 데이터 포함 (설정 복원용)
+                newLog = {
+                    id: logId, type: 'complete', text: msg, timestamp: timeStr,
+                    link: linkUrl,
+                    navState: {
+                        restoreId: taskId,
+                        aiResult: task.result,
+                        taskType,
+                        activeTab: targetTab,
+                        blogRepo: payload.blog_repo || payload.source_repo,
+                        sourceRepo: payload.source_repo,
+                        category: payload.selected_category
+                    }
+                };
+                setDeployStatus('success', msg, null, linkUrl);
+
+            } else if (currentStatus === 'failure' && prevStatus !== 'failure') {
+                const msg = "❌ AI 작업 중 문제가 발생했습니다.";
+                newLog = { id: logId, type: 'error', text: msg, timestamp: timeStr };
+                setDeployStatus('error', msg, null, null);
+            }
+
+            if (newLog) {
+                setChatLogs(prev => [...prev.slice(-19), newLog]);
+            }
+        });
+
+        // 상태 스냅샷 갱신
+        prevTasksRef.current = tasks;
+    }, [tasks, isMe, setDeployStatus]);
+
+    // 3. Deployment Status & Chat Logs
     useEffect(() => {
         if (!deployStatus || deployStatus === 'idle') return;
-        setCurrentQuote(deployMessage);
+
+        // 채팅 로그에만 추가 (말풍선은 MainAvatarScene에서 deployMessage로 직접 처리)
         const newLog = {
             id: `sys-${Date.now()}`,
-            type: deployStatus === 'success' ? 'complete' : 'greeting',
+            type: deployStatus === 'success' ? 'complete' : deployStatus === 'error' ? 'error' : 'greeting',
             text: `📢 ${deployMessage}`,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         };
         setChatLogs(prev => [...prev.slice(-19), newLog]);
+
+        // 작업 완료/실패 시 일정 시간 후 초기화
         if (deployStatus === 'success' || deployStatus === 'error') {
             const timer = setTimeout(() => {
                 resetStatus();
+                // 초기화 후 랜덤 대사 설정
                 if (isMe) {
                     const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
                     setCurrentQuote(randomQuote);
@@ -128,37 +205,39 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         } catch (err) { console.error("방명록 로드 실패:", err); }
     };
 
+    // [Init] 챗 로그 초기화 및 로드
+    const hasInitialized = useRef(false);
     useEffect(() => {
         loadAvatar();
-        if (isMe) {
-            setChatLogs([{ id: 'greeting', type: 'greeting', text: '안녕! 오늘도 힘내서 코딩하자! 💪', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }]);
-        } else {
-            loadGuestbookLogs();
+
+        // 초기 1회 또는 대상 사용자가 바뀔 때만 초기화
+        if (!hasInitialized.current || targetUserId) {
+            if (isMe) {
+                setChatLogs([]); // 자동 인사말 제거 및 빈 기록으로 시작
+            } else {
+                loadGuestbookLogs();
+            }
+            hasInitialized.current = true;
         }
 
-        const handleRefresh = () => {
-            loadAvatar();
-            if (!isMe) loadGuestbookLogs();
-            checkGift(); // 퀘스트 완료 시 선물 상자가 생길 수 있으므로 체크
-        };
-
-        window.addEventListener('avatarUpdated', handleRefresh);
-        window.addEventListener('questUpdated', handleRefresh);
-
-        return () => {
-            window.removeEventListener('avatarUpdated', handleRefresh);
-            window.removeEventListener('questUpdated', handleRefresh);
-        };
     }, [isMe, targetUserId]);
 
-    // Random quote
+    // Zustand 기반 갱신 트리거 구독 (avatarRefreshKey, questRefreshKey 변화 감지)
+    useEffect(() => {
+        loadAvatar();
+        if (!isMe) loadGuestbookLogs();
+        checkGift(); // 퀘스트 완료 시 선물 상자가 생길 수 있으므로 체크
+    }, [avatarRefreshKey, questRefreshKey]);
+
+    // Random quote sync
     useEffect(() => {
         if (!isMe) { setCurrentQuote(""); return; }
         if (deployStatus !== 'idle') return;
+
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
+
+        // 말풍선 대사만 업데이트 (채팅 로그 기록 기능 제거)
         setCurrentQuote(randomQuote);
-        const newLog = { id: `quote-${Date.now()}`, type: 'quote', text: `🗨️ ${randomQuote}`, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
-        setChatLogs(prev => [...prev.slice(-19), newLog]);
     }, [isMe, deployStatus]);
 
     const handleWriteGuestbook = async (e) => {
@@ -170,8 +249,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             notify("방명록을 남겼습니다! ✨", "success");
             setGuestbookText("");
             loadGuestbookLogs();
-            // 퀘스트 갱신 이벤트 발생
-            window.dispatchEvent(new Event('questUpdated'));
+            // Zustand 스토어를 통한 퀘스트 갱신
+            refreshQuest();
         } catch (err) {
             console.error("방명록 작성 실패:", err);
             notify(`작성 실패: ${err.response?.data?.detail || "오류 발생"}`, "error");
@@ -256,6 +335,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 currentQuote={currentQuote}
                 avatarSrc={getAvatarSrc(avatarData)}
                 deployStatus={deployStatus}
+                deployMessage={deployMessage}
                 navigate={navigate}
             />
 
@@ -273,6 +353,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 guestbookText={guestbookText}
                 setGuestbookText={setGuestbookText}
                 handleWriteGuestbook={handleWriteGuestbook}
+                deployStatus={deployStatus}
+                resultUrl={resultUrl}
             />
         </Panel>
     );

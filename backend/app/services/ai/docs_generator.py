@@ -1,19 +1,31 @@
 import os
 import asyncio
 import json
+import logging
+import re
+import yaml
+import sys
 from typing import List, Dict, Any, Optional
 
 # LangChain imports
+import langchain
 from langchain_openai import ChatOpenAI
-from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
+from langchain_core.messages import SystemMessage, HumanMessage
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.services.github.github_client import GithubClient
 from app.services.ai.ai_docs_site_generator import AiDocsBlogGenerator
 
-# [Schema Definition]
+# [Debugger Setup]
+# 로그 레벨 설정 (Celery 환경 대응)
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+
+# -------------------------------------------------------------------------
+# [Schemas]
+# -------------------------------------------------------------------------
 class RecommendedFile(BaseModel):
     path: str = Field(description="The exact file path")
     reason: str = Field(description="Reason for selection")
@@ -27,223 +39,354 @@ class DocsGeneratorService:
         self.gh = GithubClient(token)
         self.ai_generator = AiDocsBlogGenerator()
         
-        # 스캔용 LLM (gpt-4o-mini)
+        # 모델 설정 (비용/성능 고려: gpt-4o 사용 권장)
         self.scanner_llm = ChatOpenAI(
-            model="gpt-5-nano", 
+            model="gpt-4o",
             api_key=settings.OPENAI_API_KEY,
             temperature=0
         )
 
-    # =================================================================
-    # [Logic 1] AI File Scanning (Log Added)
-    # =================================================================
+    # -------------------------------------------------------------------------
+    # [NUCLEAR LOGGING] 강제 출력 함수 (Celery 로거 무시하고 stdout에 쏨)
+    # -------------------------------------------------------------------------
+    def _force_print(self, title: str, content: str):
+        try:
+            separator = "=" * 60
+            # 터미널용 포맷 (Celery 로그에서 식별하기 쉽도록)
+            log_message = f"\n{separator}\n[DEBUG: {title}]\n{separator}\n{content}\n{separator}\n"
+            sys.__stdout__.write(log_message)
+            sys.__stdout__.flush()
+        except Exception:
+            pass # 로깅 실패로 로직이 멈추지 않도록 함
+
+    # -------------------------------------------------------------------------
+    # Helper Methods
+    # -------------------------------------------------------------------------
+    def _parse_front_matter(self, content: str) -> (dict, str):
+        """
+        마크다운 파일에서 YAML Front Matter와 본문을 분리하여 추출합니다.
+        """
+        front_matter = {}
+        body = content or "" # None 방어
+        
+        pattern = r"^---\s+(.*?)\s+---\s+(.*)$"
+        match = re.search(pattern, body, re.DOTALL)
+        
+        if match:
+            yaml_text = match.group(1)
+            body_text = match.group(2)
+            try:
+                front_matter = yaml.safe_load(yaml_text)
+                return front_matter, body_text
+            except Exception as e:
+                logger.warning(f"YAML parsing failed: {e}")
+                
+        return front_matter, body
+
+    def _is_ignored(self, path: str) -> bool:
+        ignored_ext = {
+            '.png', '.jpg', '.jpeg', '.gif', '.svg', '.ico', '.pdf', '.zip', '.tar', '.gz', 
+            '.woff', '.ttf', '.mp4', '.lock', '.txt', '.map', '.min.js', '.css', '.scss',
+            '.json', '.xml', '.yml', '.yaml'
+        }
+        ignored_dirs = {
+            'node_modules/', 'dist/', 'build/', '.git/', '__pycache__/', 'venv/', '_site/', 'docs/', 
+            '.github/', 'public/', 'assets/'
+        }
+        if any(path.endswith(ext) for ext in ignored_ext): return True
+        if any(d in path for d in ignored_dirs): return True
+        return False
+
+    # -------------------------------------------------------------------------
+    # [Logic 1] AI File Scanning
+    # -------------------------------------------------------------------------
     async def recommend_related_files(
         self, 
         repo_name: str, 
         branch: str, 
-        title: str, 
-        context: str = "",
+        doc_title: str, 
+        doc_context: str = "", 
         doc_path: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         
-        print(f"\n[DEBUG] 🚀 [Step 1] Start AI Scan")
-        print(f"[DEBUG] 🎯 Repo: {repo_name} ({branch})")
-        print(f"[DEBUG] 📝 Target Doc: {title}")
-        print(f"[DEBUG] 🗣️ User Context: {context}")
+        self._force_print("STEP 1: SCANNER START", f"Repo: {repo_name}\nGoal: {doc_title}")
         
-        # 1. GitHub 데이터 수집
-        print("[DEBUG] 📡 Fetching GitHub Data (Tree, Readme, Tech)...")
+        # 1. 데이터 수집
         all_files = await self.gh.fetch_all_file_paths(repo_name, branch)
+        filtered = [f for f in all_files if not self._is_ignored(f)]
+        
+        # 파일 트리 생성 (Max 3000개)
+        file_tree = "\n".join(filtered[:3000])
         
         try:
-            readme_content = await self.gh.analyze_readme(repo_name, branch)
-            tech_stack = await self.gh.analyze_tech_stack(repo_name, branch)
-            print(f"[DEBUG] ✅ README & Tech Stack fetched. (Tech: {tech_stack.replace(chr(10), ', ')[:50]}...)")
-        except Exception as e:
-            print(f"[DEBUG] ⚠️ Failed to fetch metadata: {e}")
-            readme_content = "Not available"
-            tech_stack = "Not available"
+            readme = await self.gh.analyze_readme(repo_name, branch)
+            tech = await self.gh.analyze_tech_stack(repo_name, branch)
+        except:
+            readme, tech = "N/A", "N/A"
 
-        # 2. 필터링
-        filtered_files = [f for f in all_files if not self._is_ignored(f)]
-        print(f"[DEBUG] 🧹 Files Filtered: {len(all_files)} -> {len(filtered_files)} candidates.")
+        self._force_print("SCANNER INPUTS", f"Files: {len(filtered)}\nTech: {tech}\nContext: {doc_context}")
 
-        # 3. 파일 트리 문자열 생성 (Max 3000개)
-        safe_file_list = filtered_files[:3000]
-        file_tree_str = "\n".join(safe_file_list)
-
-        # 4. LLM 호출
-        ai_picks = {}
-        try:
-            print("[DEBUG] 🧠 Asking AI Scanner for recommendations...")
-            ai_picks = await self._invoke_llm_scanner(
-                file_list_str=file_tree_str,
-                readme_summary=readme_content[:1500], # 너무 길면 자름
-                tech_stack=tech_stack,
-                doc_title=title,
-                user_context=context
-            )
-            print(f"[DEBUG] 🤖 AI Selected {len(ai_picks)} files: {list(ai_picks.keys())}")
-        except Exception as e:
-            print(f"[DEBUG] ❌ AI Scan Error: {e}")
-            import traceback
-            traceback.print_exc()
-
-        # 5. 결과 매핑
-        flat_tree_result = []
-        for path in filtered_files:
-            rec_data = ai_picks.get(path)
+        # 2. LLM 호출
+        ai_picks = await self._invoke_llm_scanner(
+            file_list_str=file_tree,
+            readme_summary=str(readme)[:1500],
+            tech_stack=str(tech),
+            doc_title=doc_title,
+            user_context=doc_context
+        )
+        
+        # 3. 결과 매핑
+        result = []
+        for path in filtered:
             item = {
-                "path": path,
-                "name": os.path.basename(path),
-                "type": "file",
-                "recommended": bool(rec_data),
-                "score": rec_data['score'] if rec_data else 0,
-                "reason": rec_data['reason'] if rec_data else ""
+                "path": path, 
+                "name": os.path.basename(path), 
+                "type": "file"
             }
-            flat_tree_result.append(item)
-
-        flat_tree_result.sort(key=lambda x: x['score'], reverse=True)
-        print(f"[DEBUG] 📤 Returning {len(flat_tree_result)} items to Frontend.\n")
-        return flat_tree_result
-
-    # ---------------------------------------------------------------
-    # [Scanner] LangChain Prompt Logic
-    # ---------------------------------------------------------------
-    async def _invoke_llm_scanner(
-        self, 
-        file_list_str: str, 
-        readme_summary: str, 
-        tech_stack: str, 
-        doc_title: str, 
-        user_context: str
-    ) -> Dict[str, dict]:
+            
+            if path in ai_picks:
+                d = ai_picks[path]
+                item.update({
+                    "recommended": True, 
+                    "score": d['score'], 
+                    "reason": d['reason']
+                })
+            else:
+                item.update({
+                    "recommended": False, 
+                    "score": 0, 
+                    "reason": None
+                })
+            result.append(item)
+            
+        # 정렬: 추천된 것을 상단에 배치 (트리 구성 시에는 무시되겠지만 리스트 뷰에서는 유용)
+        result.sort(key=lambda x: x['score'], reverse=True)
         
+        self._force_print("SCANNER RESULT", f"Selected: {len(result)} files")
+        return result
+
+    async def _invoke_llm_scanner(self, file_list_str, readme_summary, tech_stack, doc_title, user_context):
+        # f-string 내부에 JSON 스키마({})가 들어가면 충돌나므로 변수 주입 방식 사용
         parser = JsonOutputParser(pydantic_object=RecommendationResult)
-
-        system_prompt = """
-        You are a Senior Software Architect.
-        Select 3 to 7 source code files from the list that are CRITICAL to writing the documentation topic.
-        """
-
-        human_prompt = """
+        format_instructions = parser.get_format_instructions()
+        
+        system_content = "You are a Senior Software Architect. Select 3-7 files relevant to the documentation topic."
+        
+        human_content = f"""
         [Project Info]
-        Tech Stack: {tech_stack}
+        Stack: {tech_stack}
         Readme: {readme_summary}
 
-        [Documentation Goal]
-        Title: "{doc_title}"
-        User Context: "{user_context}"
+        [Goal]
+        Title: {doc_title}
+        Context: {user_context}
 
-        [Repository File List]
+        [Files]
         {file_list_str}
 
         [Task]
         Return the relevant files in JSON format.
         {format_instructions}
         """
-
-        prompt = ChatPromptTemplate.from_messages([
-            ("system", system_prompt),
-            ("human", human_prompt),
-        ])
-
-        chain = prompt | self.scanner_llm | parser
         
-        result = await chain.ainvoke({
-            "tech_stack": tech_stack,
-            "readme_summary": readme_summary,
-            "doc_title": doc_title,
-            "user_context": user_context,
-            "file_list_str": file_list_str,
-            "format_instructions": parser.get_format_instructions()
-        })
+        messages = [
+            SystemMessage(content=system_content),
+            HumanMessage(content=human_content)
+        ]
         
-        mapping = {}
-        for item in result.get('files', []):
-            mapping[item['path']] = {'score': item['score'], 'reason': item['reason']}
-            
-        return mapping
+        response = await self.scanner_llm.ainvoke(messages)
+        
+        try:
+            parsed_result = parser.parse(response.content)
+            return {item['path']: {'score': item['score'], 'reason': item['reason']} for item in parsed_result.get('files', [])}
+        except Exception as e:
+            logger.error(f"Scanner Parse Error: {e}")
+            return {}
 
-    def _is_ignored(self, path: str) -> bool:
-        ignored_ext = {
-            '.png', '.jpg', '.jpeg', '.gif', '.svg', '.ico', '.pdf', '.zip', '.tar', '.gz', 
-            '.woff', '.ttf', '.mp4', '.lock', '.txt', '.map', '.min.js', '.css', '.scss'
-        }
-        ignored_dirs = {
-            'node_modules/', 'dist/', 'build/', '.git/', '__pycache__/', 'venv/', '_site/', 'docs/'
-        }
-        if any(path.endswith(ext) for ext in ignored_ext): return True
-        if any(d in path for d in ignored_dirs): return True
-        return False
 
     # =================================================================
-    # [Logic 2] Content Generation (Log Added + Context Injection)
+    # [Logic 2] Content Generation (Fixed: Tables & Mermaid 9.1.3)
     # =================================================================
     async def generate_content(
         self, 
         repo_name: str, 
         branch: str, 
-        doc_path: str, 
+        doc_path: Optional[str], 
         reference_files: List[str], 
-        user_prompt: str
+        user_prompt: Optional[str] = "",
+        doc_title: Optional[str] = None,
+        doc_context: Optional[str] = None
     ) -> str:
         
-        print(f"\n[DEBUG] 🚀 [Step 2] Start Content Generation")
-        print(f"[DEBUG] 📚 Reference Files ({len(reference_files)}): {reference_files}")
+        # [FIX: NoneType Error 방어]
+        safe_doc_path = doc_path
+        if not safe_doc_path:
+            safe_doc_path = "new_document.md"
+            self._force_print("WARNING", "doc_path was None/Empty. Defaulting to 'new_document.md'")
+
+        self._force_print("STEP 2: GENERATOR START", f"Target: {safe_doc_path}")
         
-        # 1. [보강] 프로젝트 컨텍스트(README/Tech) 다시 가져오기 (Writer에게도 정보를 주기 위해)
-        print("[DEBUG] 📡 Fetching Project Context for Writer...")
+        # 1. Fetch Data (Target + References)
+        target_file_task = self.gh.fetch_raw_content(repo_name, safe_doc_path, branch)
+        unique_refs = [f for f in reference_files if f != safe_doc_path]
+        ref_tasks = [self.gh.fetch_raw_content(repo_name, f, branch) for f in unique_refs]
+        
         readme_task = self.gh.analyze_readme(repo_name, branch)
         tech_task = self.gh.analyze_tech_stack(repo_name, branch)
         
-        # 2. 파일 내용 가져오기 (병렬)
-        content_tasks = [self.gh.fetch_raw_content(repo_name, f, branch) for f in reference_files]
-        
-        # 모든 요청 병렬 실행
-        results = await asyncio.gather(readme_task, tech_task, *content_tasks)
+        results = await asyncio.gather(readme_task, tech_task, target_file_task, *ref_tasks)
         
         readme_content = results[0]
         tech_stack = results[1]
-        files_content = results[2:] # 나머지는 파일 내용들
+        raw_target_content = results[2] or "" # None 방지
+        ref_contents = results[3:]
         
-        print(f"[DEBUG] ✅ Context & File Contents Fetched.")
+        # 2. Parse & Context Processing
+        fm_data, body_content = self._parse_front_matter(raw_target_content)
+        
+        final_title = doc_title or fm_data.get('title')
+        if not final_title:
+            base = os.path.basename(safe_doc_path).rsplit('.', 1)[0]
+            final_title = base.replace("-", " ").replace("_", " ").title()
+            
+        user_instruction = user_prompt if user_prompt else doc_context
+        if not user_instruction:
+            user_instruction = "Analyze this code deeply and create a structured Wiki documentation."
 
-        # 3. 소스 코드 컨텍스트 조립
-        code_context_str = ""
-        for path, code in zip(reference_files, files_content):
-            # 토큰 절약을 위해 파일당 길이 제한 (예: 6000자)
-            snippet = code[:6000] + ("\n...(truncated)" if len(code) > 6000 else "")
-            code_context_str += f"\n### File: {path}\n```\n{snippet}\n```\n"
+        # 3. [PROMPT ENGINEERING]
+        
+        # (1) 파일 유형별 분석 가이드
+        analysis_guideline = """
+        [ANALYSIS STRATEGY]
+        Analyze the [REFERENCE SOURCES] based on their file types:
+        1. **Router/Urls**: Create a Markdown TABLE of `[Route Path]`, `[HTTP Method]`, `[Handler Function]`, `[Purpose]`.
+        2. **API/Views/Controllers**: Create a TABLE of `[Endpoint]`, `[Input Params]`, `[Response Model]`, `[Logic Summary]`.
+        3. **Models/Schemas**: Create a TABLE of `[Field Name]`, `[Type]`, `[Constraints]`, `[Description]`.
+        4. **Business Logic/Services**: Analyze the core logic flow and describe it in a structured list or text steps.
+        """
 
-        print(f"[DEBUG] 🧩 Code Context Size: {len(code_context_str)} chars")
+        # (2) Just-the-Docs 스타일 가이드 (상세 버전 + Mermaid Fix + Table Fix)
+        style_guide = """
+        [STYLE RULES - Just the Docs]
+        1. **Language**: **KOREAN (한국어)**. Use a professional, technical tone (e.g., "제공합니다", "구현되어 있습니다").
+        2. **Badges**: Use labels for status/type. Syntax: `{: .label .label-blue }`
+        3. **No Mermaid**: Do NOT generate Mermaid diagrams. Use text descriptions instead.
+        4. **Tables (STRICT FORMAT)**:
+           - You MUST use GFM pipe tables with explicit alignment rows.
+           - **REQUIRED**: The second row must contain alignment colons (e.g., `|:---|`).
+           - Example:
+            | Name | Type | Description |
+            |:-----|:-----|:------------|
+            | id   | int  | Primary Key |
+        5. **No Front Matter**: Do NOT include YAML front matter (--- ... ---) at the beginning. Start with the Title (# Title).
+        6. **No Chat**: Do NOT output conversational fillers like "Here is the document" or "How can I help next?". Output ONLY the documentation content.
+        """
 
-        # 4. Writer LLM 프롬프트 구성
-        system_prompt = "You are an expert Technical Writer. Write a comprehensive documentation page based on the provided code and context."
+        # (3) 문서 구조 템플릿
+        structure_template = f"""
+        [Output Structure]
+        ---
+        title: {final_title}
+        description: Generated by Eggit AI
+        layout: default
+        ---
         
-        user_input = f"""
-        [Target Document]
-        File Path: {doc_path}
-        User Instructions: "{user_prompt}"
+        # {final_title}
         
-        [Project Overview]
-        Tech Stack: {tech_stack}
-        README Summary: {readme_content[:1000]}
+        ## 1. 개요 (Overview)
+        (Summarize the role of this module. Use badges for status or tech.)
         
-        [Reference Source Code]
-        {code_context_str}
+
+[Image of software architecture diagram]
+
+
+        ## 2. 아키텍처 및 로직 (Architecture & Logic)
+        (Explain the internal flow and relationships between components systematically using the reference code.)
         
-        [Output Requirements]
-        - Format: Markdown
-        - Language: Korean (한국어)
-        - Structure: Introduction -> Implementation Details -> Key Functions -> Usage Examples.
-        - Use code snippets from the reference code to explain.
+        ## 3. 핵심 컴포넌트 분석 (Key Components)
+        (Detailed analysis. **Use Markdown TABLES here**.)
+        
+        ### 3.1 주요 함수/클래스
+        - **설명**: ...
+        - **상세 명세 (테이블)**:
+          | 파라미터 | 타입 | 설명 |
+          |:--------|:-----|:-----|
+          | ...     | ...  | ...  |
+        
+        ## 4. 사용 예시 (Usage)
+        (Code snippets or API examples.)
+        
+        ## 5. 설정 (Configuration)
+        - **환경 변수**: (Markdown Table with `|:---|` alignment)
+        """
+
+        # (4) 시스템 프롬프트 조립
+        system_prompt = f"""
+        You are a **Principal Software Architect** and **Technical Writer**.
+        
+        **YOUR MISSION**:
+        1. **Strict Data-Driven Documentation**: Use the **[REFERENCE SOURCES]** (Project Data Code) as the absolute source of truth.
+        2. **Deep Analysis**: Analyze the code structure, logic, and data flow deeply from the provided reference files.
+        3. **Rich Output**: Create a detailed document with **Tables** (must have alignment row).
+        4. **Language**: Output strictly in **KOREAN (한국어)**.
+        5. **No Chatbot Persona**: Do not output any conversational text. Just the document.
+        
+        {analysis_guideline}
+        {style_guide}
+        {structure_template}
         """
         
-        print("[DEBUG] 🧠 Sending request to Writer LLM...")
+        # (5) 유저 컨텍스트 조립
+        draft_hint = doc_context if doc_context else raw_target_content
+        current_draft_context = f"""
+        ### 📌 [CURRENT DRAFT INFO] (Title: {final_title})
+        (Use this only to understand the topic. Do NOT just repeat this.)
+        ```markdown
+        {draft_hint[:3000]} 
+        ```
+        """
+
+        ref_context_str = ""
+        for path, code in zip(unique_refs, ref_contents):
+            safe_code = code or ""
+            # 소스 코드는 분석의 핵심이므로 최대한 많이(30000자) 입력
+            snippet = safe_code[:30000] + ("\n...(truncated)" if len(safe_code) > 30000 else "")
+            ref_context_str += f"\n### 🔗 [REFERENCE SOURCE] {path}\n```\n{snippet}\n```\n"
+
+        user_input_context = f"""
+        [Task Metadata]
+        - **Target File**: {safe_doc_path}
+        - **User Request**: "{user_instruction}"
         
-        # 5. 생성 요청
-        result_md = await self.ai_generator.generate_content(system_prompt, user_input)
+        [Project Context]
+        - **Tech Stack**: {tech_stack}
         
-        print(f"[DEBUG] ✅ Generation Complete. (Length: {len(result_md)})")
+        {current_draft_context}
+        
+        [REFERENCE SOURCES - ANALYZE DEEPLY]
+        {ref_context_str}
+        
+        [Final Instruction]
+        Synthesize the **[REFERENCE SOURCES]** into a structured Wiki page titled **"{final_title}"**.
+        **Strictly follow the Table and Mermaid syntax rules.**
+        **Output in KOREAN.**
+        """
+        
+        # ------------------------------------------------------------------
+        # [NUCLEAR DEBUGGING]
+        # ------------------------------------------------------------------
+        
+        self._force_print("GENERATOR INPUTS", f"Ref Files: {len(unique_refs)}")
+
+        try:
+            with open("last_ai_prompt_debug.txt", "w", encoding="utf-8") as f:
+                f.write(f"=== SYSTEM PROMPT ===\n{system_prompt}\n\n{'='*50}\n\n=== USER CONTEXT ===\n{user_input_context}")
+            self._force_print("DEBUG FILE", f"Saved full prompt to: {os.path.abspath('last_ai_prompt_debug.txt')}")
+        except Exception as e:
+            self._force_print("DEBUG FILE ERROR", str(e))
+
+        logger.info("[DocsAI] 🧠 Sending request to Writer LLM...")
+        result_md = await self.ai_generator.generate_content(system_prompt, user_input_context)
+        
+        self._force_print("COMPLETE", f"Generated Length: {len(result_md)}")
         return result_md

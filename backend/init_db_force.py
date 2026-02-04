@@ -1,8 +1,10 @@
 import sys
 import os
 
-# 현재 파일의 부모의 부모 디렉토리(루트)를 sys.path에 추가하여 app 모듈을 찾을 수 있게 함
-sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+# 현재 파일이 위치한 디렉토리(backend)를 sys.path에 추가하여 app 모듈을 찾을 수 있게 함
+current_dir = os.path.dirname(os.path.abspath(__file__))
+if current_dir not in sys.path:
+    sys.path.append(current_dir)
 
 from app.db.session import SessionLocal
 from app.models.quest import Quest, QuestTitle, QuestFrequency

@@ -20,6 +20,7 @@ from app.worker import (
     task_deploy_chirpy, 
     task_deploy_docs, 
     task_post_to_blog,
+    task_generate_draft,
     celery_app
 )
 
@@ -308,17 +309,31 @@ async def get_post_content(
 # ========================================================================
 # 3. [AI & Posting] Content Generation & Upload
 # ========================================================================
-
-# [AI Generate Endpoint]
-@router.post("/generate", response_model=GeneratedContentResponse)
-async def generate_draft(
+# ========================================================================
+# [통합] AI Generate Endpoint (Tech Blog & Docs 모두 처리)
+# ========================================================================
+@router.post("/generate", response_model=AsyncTaskResponse)
+def generate_draft(
     request: GenerateContentRequest,
     current_user: User = Depends(get_current_user)
 ):
-    """AI를 이용한 블로그 초안 생성"""
+    """
+    [Async] AI 통합 작업 요청
+    - Tech Blog: 자동 포스팅
+    - Docs: 파일 추천 및 내용 생성
+    """
     token = decrypt_token(current_user.github_access_token)
-    service = AiPostingService(token)
-    return await service.generate_post(request.model_dump())
+    
+    # 1. Celery Task 호출 (통합 워커 사용)
+    task = task_generate_draft.delay(token, request.model_dump())
+    
+    logger.info(f"🚀 AI Task Started ({request.template_type}). Task ID: {task.id}")
+
+    return AsyncTaskResponse(
+        task_id=task.id,
+        status="processing",
+        message="AI 작업이 시작되었습니다. 잠시 후 완료됩니다."
+    )
 
 
 # [Image Upload Endpoint]
@@ -339,7 +354,8 @@ async def upload_blog_image(
         content = await file.read()
         
         # 1. 파일 경로 설정 (assets/img/posts/오늘날짜/파일명)
-        today_str = datetime.now().strftime("%Y/%m/%d")
+        from app.utils.datetime_utils import now_kst
+        today_str = now_kst().strftime("%Y/%m/%d")
         file_path = f"assets/img/posts/{today_str}/{file.filename}"
         
         # 2. GitHub에 파일 생성 (덮어쓰기 로직)
@@ -367,56 +383,56 @@ async def upload_blog_image(
         logger.error(f"Image upload error: {e}")
         raise HTTPException(status_code=500, detail=f"GitHub 이미지 업로드 실패: {str(e)}")
 
-@router.post("/docs/recommend-sources")
-async def recommend_sources(
-    req: SourceRecommendRequest,
-    current_user: User = Depends(get_current_user) # dict가 아니라 User 객체임에 주의
-):
-    """
-    [Docs Copilot] 문서 제목과 컨텍스트를 분석하여 참고할 만한 소스 코드를 추천합니다.
-    """
-    try:
-        # User 객체에서 토큰 추출 (decrypt 필요)
-        token = decrypt_token(current_user.github_access_token)
-        service = DocsGeneratorService(token=token)
+# @router.post("/docs/recommend-sources")
+# async def recommend_sources(
+#     req: SourceRecommendRequest,
+#     current_user: User = Depends(get_current_user) # dict가 아니라 User 객체임에 주의
+# ):
+#     """
+#     [Docs Copilot] 문서 제목과 컨텍스트를 분석하여 참고할 만한 소스 코드를 추천합니다.
+#     """
+#     try:
+#         # User 객체에서 토큰 추출 (decrypt 필요)
+#         token = decrypt_token(current_user.github_access_token)
+#         service = DocsGeneratorService(token=token)
         
-        # [수정] doc_title과 doc_context를 함께 전달
-        files = await service.recommend_related_files(
-            req.repo_name, 
-            req.branch, 
-            req.doc_title, 
-            req.doc_context
-        )
-        return {"recommendations": files}
-    except Exception as e:
-        print(f"Error in recommend_sources: {e}")
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+#         # [수정] doc_title과 doc_context를 함께 전달
+#         files = await service.recommend_related_files(
+#             req.repo_name, 
+#             req.branch, 
+#             req.doc_title, 
+#             req.doc_context
+#         )
+#         return {"recommendations": files}
+#     except Exception as e:
+#         print(f"Error in recommend_sources: {e}")
+#         import traceback
+#         traceback.print_exc()
+#         raise HTTPException(status_code=500, detail=str(e))
 
-@router.post("/docs/generate-content")
-async def generate_docs_content_api(
-    req: ContentGenerateRequest,
-    current_user: User = Depends(get_current_user)
-):
-    """
-    [Docs Copilot] 선택된 소스 코드와 사용자 지침을 바탕으로 문서 내용을 생성합니다.
-    """
-    try:
-        token = decrypt_token(current_user.github_access_token)
-        service = DocsGeneratorService(token=token)
+# @router.post("/docs/generate-content")
+# async def generate_docs_content_api(
+#     req: ContentGenerateRequest,
+#     current_user: User = Depends(get_current_user)
+# ):
+#     """
+#     [Docs Copilot] 선택된 소스 코드와 사용자 지침을 바탕으로 문서 내용을 생성합니다.
+#     """
+#     try:
+#         token = decrypt_token(current_user.github_access_token)
+#         service = DocsGeneratorService(token=token)
         
-        markdown = await service.generate_content(
-            req.repo_name, 
-            req.branch, 
-            req.doc_path, 
-            req.reference_files, 
-            req.user_prompt
-        )
-        return {"markdown_template": markdown}
-    except Exception as e:
-        print(f"Error in generate_docs_content: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+#         markdown = await service.generate_content(
+#             req.repo_name, 
+#             req.branch, 
+#             req.doc_path, 
+#             req.reference_files, 
+#             req.user_prompt
+#         )
+#         return {"markdown_template": markdown}
+#     except Exception as e:
+#         print(f"Error in generate_docs_content: {e}")
+#         raise HTTPException(status_code=500, detail=str(e))
 
 # [Final Upload Endpoint]
 @router.post("/upload", response_model=AsyncTaskResponse)

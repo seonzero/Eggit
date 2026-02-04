@@ -15,7 +15,7 @@ class DailyCheckinLog(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     checkin_date = Column(Date, nullable=False, index=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    created_at = Column(DateTime, server_default=func.now())
     
     # 하루에 한 번만 출석 체크 가능 (유니크 제약)
     __table_args__ = (

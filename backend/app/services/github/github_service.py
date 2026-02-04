@@ -82,7 +82,8 @@ class GitHubService:
                 }
                 
                 # (3) 업데이트 시간 갱신
-                dashboard.last_github_updated_at = datetime.now()
+                from app.utils.datetime_utils import now_utc
+                dashboard.last_github_updated_at = now_utc()
                 
                 db.commit()
                 print(f"✅ [Sync] GitHub data updated successfully for: {user.username}")

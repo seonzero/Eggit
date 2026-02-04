@@ -89,7 +89,7 @@ export default function BlogCreationSettings({
                 // 백엔드 deploy_service.py의 requests.get은 Base64를 직접 처리하지 못하므로,
                 // 실제 서비스에서는 여기서 S3 업로드를 수행하고 URL을 받아와야 합니다.
                 // 현재는 Preview 목적(Data URL)으로 설정합니다.
-                setAvatarUrl(reader.result); 
+                setAvatarUrl(reader.result);
             };
             reader.readAsDataURL(file);
         } else {
@@ -99,7 +99,7 @@ export default function BlogCreationSettings({
 
     return (
         <div className="w-96 bg-gray-50 p-6 flex flex-col gap-6 h-full overflow-y-auto border-r border-gray-200 scrollbar-hide font-sans">
-            
+
             {/* 1. Template Selection (기존 동일) */}
             <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-200">
                 <h3 className="font-bold text-lg mb-4 text-gray-800 flex items-center gap-2">
@@ -129,7 +129,7 @@ export default function BlogCreationSettings({
                         <div>
                             <label className="block text-sm font-semibold mb-1 text-gray-700">Target Repository</label>
                             <div className="relative">
-                                <select onChange={handleRepoSelect} value={repositoryName} className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm" defaultValue="">
+                                <select onChange={handleRepoSelect} value={repositoryName} className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm">
                                     <option value="" disabled>{isRepoLoading ? "Loading..." : "Select a repository"}</option>
                                     {!isRepoLoading && repos.map((repo) => (<option key={repo.id} value={repo.full_name}>{repo.name}</option>))}
                                 </select>
@@ -145,7 +145,7 @@ export default function BlogCreationSettings({
                         <label className="block text-sm font-semibold mb-1 text-gray-700">Project Name <span className="text-red-500">*</span></label>
                         <input type="text" value={blogTitle} onChange={(e) => setBlogTitle(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 outline-none" />
                     </div>
-                    
+
                     {blogTemplate === 'tech' && (
                         <div>
                             <label className="block text-sm font-semibold mb-1 text-gray-700">Tagline</label>
@@ -163,10 +163,10 @@ export default function BlogCreationSettings({
                         <h4 className="text-sm font-bold text-gray-800 mb-3 flex items-center gap-2">
                             <Palette size={16} /> Theme Customization
                         </h4>
-                        
+
                         <div className="mb-4">
                             <label className="block text-xs font-semibold text-gray-600 mb-1">Font Style</label>
-                            <select 
+                            <select
                                 className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-md bg-white"
                                 value={customTheme.font_family_base}
                                 onChange={(e) => {
@@ -258,16 +258,16 @@ export default function BlogCreationSettings({
                             <p className="text-xs font-bold text-gray-400 uppercase mb-3">Author Info</p>
                             <input type="text" value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="Display Name" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm mb-2 focus:ring-1 focus:ring-blue-500 outline-none" />
                             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm mb-2 focus:ring-1 focus:ring-blue-500 outline-none" />
-                            
+
                             {/* [Modified] Drag & Drop + URL Input Area */}
                             <div className="mt-4">
                                 <label className="block text-xs font-semibold text-gray-600 mb-2 flex items-center gap-1">
                                     <ImageIcon size={14} /> Avatar Image
                                 </label>
-                                
+
                                 <div className="flex flex-col gap-2">
                                     {/* 1. Drag & Drop Zone */}
-                                    <div 
+                                    <div
                                         onClick={() => fileInputRef.current?.click()}
                                         onDragOver={handleDragOver}
                                         onDragLeave={handleDragLeave}
@@ -278,18 +278,18 @@ export default function BlogCreationSettings({
                                             ${avatarUrl ? 'bg-gray-50' : 'bg-white'}
                                         `}
                                     >
-                                        <input 
-                                            type="file" 
-                                            ref={fileInputRef} 
-                                            onChange={handleFileInput} 
-                                            accept="image/*" 
-                                            className="hidden" 
+                                        <input
+                                            type="file"
+                                            ref={fileInputRef}
+                                            onChange={handleFileInput}
+                                            accept="image/*"
+                                            className="hidden"
                                         />
-                                        
+
                                         {avatarUrl ? (
                                             <div className="relative w-full h-full p-2 flex items-center justify-center">
                                                 <img src={avatarUrl} alt="Avatar Preview" className="h-full w-auto object-contain rounded-md" />
-                                                <button 
+                                                <button
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         setAvatarUrl("");
@@ -310,16 +310,16 @@ export default function BlogCreationSettings({
 
                                     {/* 2. URL Input Fallback */}
                                     <div className="relative">
-                                        <input 
-                                            type="text" 
-                                            value={avatarUrl} 
-                                            onChange={(e) => setAvatarUrl(e.target.value)} 
-                                            placeholder="Or paste image URL..." 
-                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-1 focus:ring-blue-500 outline-none pr-8" 
+                                        <input
+                                            type="text"
+                                            value={avatarUrl}
+                                            onChange={(e) => setAvatarUrl(e.target.value)}
+                                            placeholder="Or paste image URL..."
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-1 focus:ring-blue-500 outline-none pr-8"
                                         />
                                         {!avatarUrl && <span className="absolute right-3 top-2.5 text-gray-400 text-[10px]">Optional</span>}
                                     </div>
-                                    
+
                                     {!avatarUrl && (
                                         <p className="text-[10px] text-gray-400 ml-1 flex items-center gap-1">
                                             <span>ℹ️</span> Will use GitHub Profile if empty
@@ -332,9 +332,9 @@ export default function BlogCreationSettings({
                 </div>
 
                 <div className="mt-8">
-                    <button 
-                        onClick={onDeploy} 
-                        disabled={isLoading || !blogTitle} 
+                    <button
+                        onClick={onDeploy}
+                        disabled={isLoading || !blogTitle}
                         className={`w-full py-3 px-4 rounded-xl font-bold text-white shadow-lg transition-all ${isLoading ? 'bg-gray-400' : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:scale-[1.02] active:scale-[0.98]'}`}
                     >
                         {isLoading ? 'Creating...' : '🚀 Create Blog'}

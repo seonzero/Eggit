@@ -1,38 +1,40 @@
 import { useState, useEffect, useRef } from "react";
 import axios from "axios";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+
+// [Import] 하위 컴포넌트 (정상적인 분리 구조)
 import PostingSettings from "../../components/blog/PostingSettings";
 import MarkdownEditor from "../../components/blog/MarkdownEditor";
 import AIAssistant from "../../components/blog/AIAssistant";
 import FloatingBackButton from "../../components/common/FloatingBackButton";
+import { useGeneration } from "../../contexts/GenerationContext";
+import useDeploymentStore from "../../store/useDeploymentStore";
+import useNotificationStore from "../../store/useNotificationStore";
+import useBlogPostingStore from "../../store/useBlogPostingStore";
 
 // ============================================================================
-// [Helper] YAML Front Matter Parser (Dependency-free)
-// 백엔드에서 생성한 YAML(Block Style)을 파싱하여 객체와 본문으로 분리합니다.
+// [Helper] YAML Front Matter Parser
 // ============================================================================
 const parseFrontMatter = (rawContent) => {
-    // 1. Front Matter 영역 추출 (--- 사이의 내용)
     const fmRegex = /^---\n([\s\S]+?)\n---\n/;
     const match = rawContent.match(fmRegex);
 
     if (!match) {
-        return { metadata: {}, body: rawContent }; // FM 없음
+        return { metadata: {}, body: rawContent };
     }
 
     const yamlBlock = match[1];
-    const body = rawContent.replace(fmRegex, '').trim(); // 본문만 남김
+    const body = rawContent.replace(fmRegex, '').trim();
     const metadata = {};
 
-    // 2. 간단한 라인별 파싱 (백엔드 포맷: default_flow_style=False 기준)
     const lines = yamlBlock.split('\n');
     let currentKey = null;
 
     lines.forEach(line => {
-        // 리스트 아이템 (- item) 처리
         if (line.trim().startsWith('- ')) {
             if (currentKey) {
                 if (!Array.isArray(metadata[currentKey])) metadata[currentKey] = [];
                 let val = line.trim().substring(2).trim();
-                // 따옴표 제거
                 if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
                     val = val.slice(1, -1);
                 }
@@ -41,92 +43,118 @@ const parseFrontMatter = (rawContent) => {
             return;
         }
 
-        // 키-값 쌍 처리 (key: value)
         const sepIndex = line.indexOf(':');
         if (sepIndex !== -1) {
             const key = line.slice(0, sepIndex).trim();
             let value = line.slice(sepIndex + 1).trim();
 
-            // 값이 없으면(리스트 시작 혹은 중첩 객체) 키만 잡음
             if (!value) {
                 currentKey = key;
                 return;
             }
 
-            // 들여쓰기가 있는 중첩 객체 속성 (예: image의 path)
             if (line.startsWith('  ') && currentKey === 'image') {
                 if (typeof metadata['image'] !== 'object') metadata['image'] = {};
-                metadata['image'][key] = value;
+                metadata['image'][key] = value.replace(/^["'](.*)["]$/, '$1');
                 return;
             }
 
-            // 따옴표 제거
-            if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-                value = value.slice(1, -1);
-            }
+            value = value.replace(/^["'](.*)["]$/, '$1');
 
-            // 불리언/숫자 변환
             if (value === 'true') value = true;
             else if (value === 'false') value = false;
             else if (!isNaN(Number(value))) value = Number(value);
 
             metadata[key] = value;
-            currentKey = key; // 리스트가 이어질 수 있으므로 현재 키 갱신
+            currentKey = key;
         }
     });
 
     return { metadata, body };
 };
 
-
 export default function BlogPostingPage() {
     const API_URL = import.meta.env.VITE_API_URL;
+    const navigate = useNavigate();
+    const location = useLocation();
+    const [searchParams, setSearchParams] = useSearchParams();
 
-    // =========================================
-    // 1. Global State & Data
-    // =========================================
-    const [mode, setMode] = useState("create"); // 'create' | 'update'
+    // [Context] AI 작업 상태 및 제어 함수
+    const { startGeneration, genStatus, genResult, pendingRequest, resetGeneration, tasks, removeTask } = useGeneration();
+    const { startDeploy } = useDeploymentStore();
+    const { notify } = useNotificationStore();
+
+    // [Global Store] 블로그 포스팅 상태 관리
+    const {
+        // 데이터
+        techData,
+        docsData,
+        aiHistory,
+        userWorkspace,
+        blogList,
+        sourceRepos,
+        categories,
+        allPosts,
+        activeTab: storeActiveTab,
+        isDirty,
+        // Actions
+        setTechData,
+        setDocsData,
+        setAiHistory,
+        setUserWorkspace,
+        setBlogList,
+        setSourceRepos,
+        // categories, allPosts 제거됨
+        setActiveTab: setStoreActiveTab,
+        setIsDirty,
+        getCurrentData,
+        setCurrentData
+    } = useBlogPostingStore();
+
+    // [Local UI State] - URL params와 동기화
     const [isLoading, setIsLoading] = useState(false);
-
-    // [Data Lists]
-    const [blogList, setBlogList] = useState([]);
-    const [sourceRepos, setSourceRepos] = useState([]);
-
-    // [Structure Data]
-    const [categories, setCategories] = useState([]);
-    const [allPosts, setAllPosts] = useState([]);
-
-    // [Selections]
-    const [selectedBlog, setSelectedBlog] = useState(null);
-    const [selectedCategory, setSelectedCategory] = useState("");
-
-    // [Editor State]
-    const [postTitle, setPostTitle] = useState("");
-    const [markdownContent, setMarkdownContent] = useState("");
-
-    // [Metadata]
-    const [tags, setTags] = useState("");
-    const [description, setDescription] = useState("");
-    const [imageInfo, setImageInfo] = useState({ path: "", alt: "" });
-    const [options, setOptions] = useState({ math: false, mermaid: false, pin: false, nav_order: "" });
-
-    // [Internal]
-    const [originalFileInfo, setOriginalFileInfo] = useState({ path: null, sha: null });
-
-    // [AI & Settings]
-    const [targetRepo, setTargetRepo] = useState("");
-    const [period, setPeriod] = useState(3);
-    const [templateType, setTemplateType] = useState("tech_blog");
-    const [userPrompt, setUserPrompt] = useState("");
-    const [aiRecommendations, setAiRecommendations] = useState(null);
-
-    // [Image Queue]
     const pendingFiles = useRef(new Map());
+    const processedTaskIdRef = useRef(new Set()); // [Fix] 중복 처리 방지 Refs
+    const [editorMode, setEditorMode] = useState('user'); // [New] 에디터 모드 (User/AI) 상태 관리
 
+    // [Fix] 다중 작업 상태 독립적 관리 (Tech/Docs 분리)
+    const techTask = Object.values(tasks || {}).find(t =>
+        t.status === 'processing' && (t.type === 'tech_blog' || t.requestPayload?.template_type === 'tech_blog')
+    );
+    const isTechProcessing = !!techTask;
+    const techTaskType = 'tech_blog';
 
-    // =========================================
-    // 2. Data Fetching
-    // =========================================
+    const docsTask = Object.values(tasks || {}).find(t =>
+        t.status === 'processing' && (
+            t.type?.startsWith('docs') ||
+            t.requestPayload?.type?.startsWith('docs')
+        )
+    );
+    const isDocsProcessing = !!docsTask;
+    const docsTaskType = docsTask ? (docsTask.requestPayload?.type || docsTask.type) : null;
+
+    // activeTab은 URL params와 동기화
+    const activeTab = searchParams.get('tab') || storeActiveTab;
+
+    const setActiveTab = (tab) => {
+        // [Fix] Confirm 제거 - Store에 자동 저장되므로 즉시 이동
+        setStoreActiveTab(tab);
+        if (tab) setSearchParams({ tab });
+        else setSearchParams({});
+        setIsDirty(false);
+    };
+
+    // [Fix] Store Helper 대신 명시적 선택 (데이터 독립성 보장)
+    const currentData = activeTab === 'tech' ? techData : docsData;
+
+    // [Init]
+    useEffect(() => {
+        const tabParam = searchParams.get('tab');
+        if (tabParam !== activeTab) {
+            setStoreActiveTab(tabParam);
+        }
+    }, [searchParams, activeTab, setStoreActiveTab]);
+
     useEffect(() => {
         const fetchInitData = async () => {
             const token = localStorage.getItem('access_token');
@@ -138,6 +166,10 @@ export default function BlogPostingPage() {
                 ]);
                 setBlogList(blogsRes.data);
                 setSourceRepos(reposRes.data);
+
+                if (pendingRequest) {
+                    restoreRequestConfig(pendingRequest, blogsRes.data);
+                }
             } catch (err) {
                 console.error("Init Data Error:", err);
             }
@@ -145,350 +177,575 @@ export default function BlogPostingPage() {
         fetchInitData();
     }, [API_URL]);
 
+    // [CRITICAL FIX] Navigation State 처리 (AI 완료 후 복원)
+    // blogList가 로드된 이후에만 실행되도록 의존성 관리
+    // [CRITICAL FIX] Navigation State 처리 (AI 완료 후 복원)
+    // blogList가 로드된 이후에만 실행되도록 의존성 관리
     useEffect(() => {
-        setCategories([]);
-        setAllPosts([]);
-        setSelectedCategory("");
+        if (location.state?.aiResult && blogList.length > 0) {
+            const { aiResult, restoreId, taskType, blogRepo, sourceRepo } = location.state;
 
-        if (!selectedBlog) return;
+            // [Fix] 이미 처리된 작업은 무시 (무한 루프 방지)
+            const uniqueKey = restoreId || (aiResult.task_id ? aiResult.task_id : JSON.stringify(aiResult).slice(0, 20));
+            if (processedTaskIdRef.current.has(uniqueKey)) return;
+            processedTaskIdRef.current.add(uniqueKey);
 
-        const fetchStructure = async () => {
+            console.log(`📥 [State Restoration] Task: ${taskType}, Blog: ${blogRepo}`);
+
+            const targetTab = taskType.includes('tech') ? 'tech' : 'docs';
+
+            // 1. 블로그/소스 레포지토리 복원
+            const matchedBlog = blogList.find(b => b.repo_name === blogRepo);
+
+            // [Fix] Store 자동 병합 활용 (기존 값을 참조할 필요 없음)
+            if (targetTab === 'docs') {
+                if (matchedBlog) setDocsData({ selectedBlog: matchedBlog });
+            } else {
+                const updates = {};
+                if (matchedBlog) updates.selectedBlog = matchedBlog;
+                if (sourceRepo) updates.targetRepo = sourceRepo;
+                if (Object.keys(updates).length > 0) setTechData(updates);
+            }
+
+            // 2. AI 결과 적용
+            applyAIResult(aiResult, targetTab);
+
+            // 3. 탭 전환 및 State 클리어
+            navigate(location.pathname + `?tab=${targetTab}`, { replace: true, state: {} });
+            if (restoreId) removeTask(restoreId);
+        }
+        // [Fix] 의존성 배열에서 docsData, techData 제거 (무한 루프 방지)
+    }, [location.state, blogList, setDocsData, setTechData, navigate, removeTask]);
+
+    const restoreRequestConfig = (req, blogs) => {
+        const type = req.template_type || req.type;
+        const matchedBlog = blogs.find(b => b.repo_name === req.blog_repo);
+
+        if (type?.includes('docs')) {
+            setActiveTab('docs');
+            if (matchedBlog) setDocsData({ selectedBlog: matchedBlog });
+        } else {
+            setActiveTab('tech');
+            const updates = {};
+            if (req.source_repo) updates.targetRepo = req.source_repo;
+            if (matchedBlog) updates.selectedBlog = matchedBlog;
+            if (Object.keys(updates).length > 0) setTechData(updates);
+        }
+    };
+
+    // ========================================================================
+    // [AUTO-CONSUME & AI Handler]
+    // ========================================================================
+    useEffect(() => {
+        if (!activeTab || !tasks) return;
+
+        const finishedTaskEntry = Object.entries(tasks).find(([key, task]) => {
+            if (task.status !== 'success') return false;
+
+            const isTechTab = activeTab === 'tech';
+            const isTechTask = task.type?.includes('tech');
+
+            if (isTechTab && isTechTask) return true;
+            if (!isTechTab && !isTechTask) return true;
+
+            return false;
+        });
+
+        if (finishedTaskEntry) {
+            const [key, task] = finishedTaskEntry;
+            const result = task.result;
+
+            // [Fix] Auto-Consume 중복 방지
+            if (processedTaskIdRef.current.has(key)) return;
+
+            // [Fix] 사용자 작성 중 데이터 보호
+            if (isDirty) {
+                // 이미 알림을 보냈다면 스킵하는 로직이 필요할 수 있음 (useEffect 반복 실행 방지)
+                // 하지만 processedTaskIdRef는 적용 시에만 추가하므로 여기서는 task가 계속 남음.
+                // 계속 알림이 뜨는 것을 막기 위해 별도 ref나 플래그 필요. 
+                // 일단은 콘솔 로그만 남기고 적용 스킵.
+                console.log("⚠️ User is editing, skipping auto-consume");
+                return;
+            }
+
+            processedTaskIdRef.current.add(key);
+
+            console.log(`⚡ [Auto-Consume] Found finished task for ${activeTab}. Key: ${key}`);
+
+            applyAIResult(result, activeTab);
+            removeTask(key);
+        }
+    }, [activeTab, tasks, removeTask, isDirty]);
+
+
+    // [CRITICAL FIX] AI 결과 적용 (데이터 정합성 복구)
+    const applyAIResult = (result, targetTab) => {
+        if (result.task_type === 'docs_recommend') {
+            // [Fix] 백엔드에서 받은 전체 파일 리스트(recommended 플래그 포함)
+            const allFiles = result.recommendations || result.files || [];
+            console.log(`🔍 [AI Scan Result] received ${allFiles.length} files. (Recommended: ${allFiles.filter(f => f.recommended).length})`);
+
+            // [Fix] 추천된 파일(recommended: true)만 골라서 선택 상태(selectedRefs)로 만듦
+            const recommendedPaths = allFiles
+                .filter(f => f.recommended === true)
+                .map(f => f.path);
+
+            const scanData = {
+                sourceFiles: allFiles,      // 전체 트리 구조용 (모든 파일)
+                recommendedRefs: recommendedPaths // 자동 체크용 (추천 파일)
+            };
+            setAiHistory('docsScan', scanData);
+
+            if (targetTab === 'docs') {
+                setDocsData({
+                    sourceFiles: scanData.sourceFiles,   // UI 트리에 전체 목록 전달
+                    selectedRefs: scanData.recommendedRefs // UI 체크박스에 추천 목록 전달
+                });
+            }
+        }
+        else if (result.task_type === 'docs_copilot') {
+            if (result.markdown_template) {
+                const contentData = {
+                    markdown: result.markdown_template,
+                    imageInfo: { path: "", alt: "" },
+                    options: { nav_order: "" }
+                };
+                setAiHistory('docsContent', contentData);
+
+                if (targetTab === 'docs') {
+                    setDocsData({
+                        markdownContent: contentData.markdown,
+                        imageInfo: contentData.imageInfo,
+                        options: contentData.options
+                    });
+                }
+            }
+        }
+        else if (result.task_type === 'tech_blog') {
+            const techSnapshot = {
+                markdown: result.markdown_template || "",
+                title: result.recommended_topics?.[0]?.title || "",
+                category: result.category || "General",
+                tags: result.key_concepts ? result.key_concepts.map(c => c.name).join(", ") : "",
+                aiResult: {
+                    recommended_topics: result.recommended_topics || [],
+                    key_concepts: result.key_concepts || [],
+                    code_examples: result.code_examples || []
+                },
+                imageInfo: { path: "", alt: "" },
+                options: { math: false, mermaid: false, pin: false }
+            };
+            setAiHistory('tech', techSnapshot);
+
+            if (targetTab === 'tech') {
+                setTechData({
+                    markdownContent: techSnapshot.markdown,
+                    postTitle: techSnapshot.title,
+                    category: techSnapshot.category,
+                    tags: techSnapshot.tags,
+                    aiResult: techSnapshot.aiResult,
+                    imageInfo: techSnapshot.imageInfo,
+                    options: techSnapshot.options,
+                    mode: 'create'
+                });
+            }
+        }
+        // [New] AI 결과 적용 시 자동으로 AI 모드로 전환
+        if (activeTab === targetTab) {
+            setEditorMode('ai');
+        }
+    };
+
+    // ========================================================================
+    // [Swap Logic]
+    // ========================================================================
+    const handleSaveWorkspace = () => {
+        if (activeTab === 'tech') {
+            setUserWorkspace('tech', { ...techData });
+            console.log("💾 Tech Workspace Saved Locally");
+        } else {
+            setUserWorkspace('docs', { ...docsData });
+            console.log("💾 Docs Workspace Saved Locally");
+        }
+    };
+
+    const handleRestoreUserWorkspace = () => {
+        const target = activeTab === 'tech' ? userWorkspace.tech : userWorkspace.docs;
+        // [Fix] Alert 제거 & 데이터 없으면 빈 상태 로드 (Default)
+        if (!target) {
+            // 빈 상태로 초기화 (모드만 User로 변경)
+            return;
+        }
+
+        if (activeTab === 'tech') setTechData({ ...target });
+        else setDocsData({ ...target });
+    };
+
+    const handleRestoreTechAI = () => {
+        const h = aiHistory.tech;
+        if (!h) {
+            // [Fix] Alert 제거, 빈 값이면 무시하거나 빈 상태
+            return;
+        }
+        setTechData({
+            markdownContent: h.markdown,
+            postTitle: h.title,
+            category: h.category,
+            tags: h.tags,
+            aiResult: h.aiResult,
+            imageInfo: h.imageInfo || { path: "", alt: "" },
+            options: h.options || { math: false, mermaid: false, pin: false },
+            mode: 'create'
+        });
+    };
+
+    const handleRestoreDocsScan = () => {
+        const h = aiHistory.docsScan;
+        if (!h) return;
+        setDocsData({
+            sourceFiles: h.sourceFiles,
+            selectedRefs: h.recommendedRefs
+        });
+    };
+
+    const handleRestoreDocsContent = () => {
+        const h = aiHistory.docsContent;
+        if (!h) return;
+        setDocsData({
+            markdownContent: h.markdown,
+            imageInfo: h.imageInfo || { path: "", alt: "" },
+            options: h.options || { nav_order: "" }
+        });
+    };
+
+    const handleRestoreAI = () => {
+        if (activeTab === 'tech') handleRestoreTechAI();
+        else {
+            if (aiHistory.docsContent) handleRestoreDocsContent();
+            else if (aiHistory.docsScan) handleRestoreDocsScan();
+        }
+    };
+
+    // [New] 통합 모드 스위칭 핸들러
+    const handleModeSwitch = (newMode) => {
+        if (newMode === editorMode) return;
+
+        // 1. 현재 User 작업 저장 (AI로 넘어갈 때)
+        if (editorMode === 'user' && newMode === 'ai') {
+            handleSaveWorkspace();
+        }
+
+        // 2. 데이터 교체
+        if (newMode === 'user') {
+            handleRestoreUserWorkspace();
+        } else {
+            handleRestoreAI();
+        }
+
+        setEditorMode(newMode);
+    };
+
+    // ========================================================================
+    // [Standard Handlers]
+    // ========================================================================
+
+    // [Fix] Tech 탭 구조(카테고리/포스트) 로딩 - 독립적 관리
+    useEffect(() => {
+        const targetBlog = techData.selectedBlog;
+        if (!targetBlog) return;
+
+        // 이미 데이터가 있고 repo가 같다면 스킵? 
+        // -> 보통 selectedBlog가 바뀌면 로드해야 함. 
+        // -> 하지만 탭 전환 시에는 selectedBlog 객체 참조가 유지되므로 괜찮음.
+        // -> 만약 다른데 갔다와서 재로드하고 싶다면? 
+        // -> 여기서는 selectedBlog의 참조가 바뀔 때만 로드하므로 효율적임.
+
+        // 만약 categories가 이미 있다면 스킵할 수도 있지만, 최신화를 위해 로드하는게 나을 수도 있음.
+        // 여기서는 "탭 전환 시 유지"가 목표이므로, 이미 있으면 스킵하지 않더라도,
+        // 탭 전환 시에는 selectedBlog가 안 바뀌므로 실행되지 않음 -> OK.
+
+        const fetchTechStructure = async () => {
+            // 이미 로드된 데이터가 있으면 재로드 방지 (선택 사항)
+            // if (techData.categories.length > 0) return; 
+
             const token = localStorage.getItem('access_token');
-            setIsLoading(true);
             try {
                 const res = await axios.get(`${API_URL}/blog/structure`, {
-                    params: {
-                        repo: selectedBlog.repo_name,
-                        branch: selectedBlog.default_branch,
-                        theme: selectedBlog.theme_type
-                    },
+                    params: { repo: targetBlog.repo_name, branch: targetBlog.default_branch, theme: targetBlog.theme_type },
                     headers: { Authorization: `Bearer ${token}` }
                 });
 
-                const { categories, posts } = res.data;
-                setCategories(categories);
-                setAllPosts(posts);
+                const updates = {
+                    categories: res.data.categories,
+                    posts: res.data.posts
+                };
 
-                if (mode === 'create' && categories.length > 0) {
-                    setSelectedCategory(categories[0]);
+                // 초기 카테고리 설정
+                if (techData.mode === 'create' && res.data.categories.length > 0 && !techData.category) {
+                    updates.category = res.data.categories[0];
                 }
-            } catch (err) {
-                console.error("Blog Structure Load Error:", err);
-                alert("블로그 정보를 불러오는데 실패했습니다.");
-            } finally {
-                setIsLoading(false);
-            }
+
+                setTechData(updates);
+            } catch (e) { console.error(e); }
         };
-        fetchStructure();
-    }, [selectedBlog, mode, API_URL]);
+        fetchTechStructure();
+    }, [techData.selectedBlog, API_URL]);
 
+    // [Fix] Docs 탭 구조(카테고리/포스트) 로딩 - 독립적 관리
+    useEffect(() => {
+        const targetBlog = docsData.selectedBlog;
+        if (!targetBlog) return;
 
-    // =========================================
-    // 3. Logic (Nav Order)
-    // =========================================
-    const calculateNextNavOrder = (currentCategory) => {
-        if (!allPosts || allPosts.length === 0) return 1;
-        const siblingPosts = allPosts.filter(post => {
-            if (!currentCategory || currentCategory === "Home" || currentCategory === "Root") {
-                return !post.category || post.category === "Home" || post.category === "Uncategorized";
+        const fetchDocsStructure = async () => {
+            const token = localStorage.getItem('access_token');
+            try {
+                const res = await axios.get(`${API_URL}/blog/structure`, {
+                    params: { repo: targetBlog.repo_name, branch: targetBlog.default_branch, theme: targetBlog.theme_type },
+                    headers: { Authorization: `Bearer ${token}` }
+                });
+
+                setDocsData({
+                    categories: res.data.categories,
+                    posts: res.data.posts
+                });
+            } catch (e) { console.error(e); }
+        };
+        fetchDocsStructure();
+    }, [docsData.selectedBlog, API_URL]);
+
+    // [AI 요청 핸들러]
+    const handleGenerateContent = (customPayload) => {
+        let payload = { ...customPayload };
+
+        if (activeTab === 'docs') {
+            if (!docsData.selectedBlog) return alert("블로그를 선택해주세요.");
+
+            // 1. 경로 추론
+            let targetPath = docsData.activeDocPath;
+            if (!targetPath && docsData.postTitle) {
+                const cleanTitle = docsData.postTitle.trim().replace(/\s+/g, '-');
+                const cleanCategory = docsData.category ? docsData.category.trim() : "";
+                targetPath = cleanCategory ? `${cleanCategory}/${cleanTitle}.md` : `${cleanTitle}.md`;
             }
-            return post.category === currentCategory;
-        });
-        if (siblingPosts.length === 0) return 1;
-        let maxOrder = 0;
-        siblingPosts.forEach(post => {
-            const order = parseInt(post.nav_order, 10);
-            if (!isNaN(order) && order > maxOrder) maxOrder = order;
-        });
-        return maxOrder + 1;
+
+            // 2. 현재 작성 내용 Context
+            const currentContent = docsData.markdownContent || "";
+
+            payload = {
+                ...payload,
+                source_repo: docsData.selectedBlog.repo_name,
+                blog_repo: docsData.selectedBlog.repo_name,
+                doc_title: docsData.postTitle || "Untitled",
+                doc_path: targetPath,
+                doc_context: currentContent
+            };
+        } else {
+            if (!techData.targetRepo) return alert("소스 저장소를 선택해주세요.");
+            payload = { ...payload, template_type: 'tech_blog', source_repo: techData.targetRepo, blog_repo: techData.selectedBlog.repo_name, selected_category: techData.category };
+        }
+        startGeneration(payload);
     };
 
-
-    // =========================================
-    // 4. Handlers
-    // =========================================
-
-    // 4-1. 포스트 선택 (Front Matter 분리 로직 적용)
+    // 포스트 선택
     const handleSelectPost = async (post) => {
-        if (!selectedBlog) return;
+        if (!post.path || post.path.startsWith('__virtual__')) return;
+        const targetBlog = activeTab === 'tech' ? techData.selectedBlog : docsData.selectedBlog;
+        if (!targetBlog) return;
+
         const token = localStorage.getItem('access_token');
         setIsLoading(true);
         try {
             const res = await axios.get(`${API_URL}/blog/blogs/post`, {
-                params: {
-                    repo: selectedBlog.repo_name,
-                    path: post.path,
-                    branch: selectedBlog.default_branch
-                },
+                params: { repo: targetBlog.repo_name, path: post.path, branch: targetBlog.default_branch },
                 headers: { Authorization: `Bearer ${token}` }
             });
+            const { metadata, body } = parseFrontMatter(res.data.content);
+            const commonUpdates = {
+                postTitle: metadata.title || post.title || "",
+                markdownContent: body,
+                mode: 'update',
+                originalPath: post.path,
+                originalSha: res.data.sha,
+                imageInfo: metadata.image ? (typeof metadata.image === 'object' ? metadata.image : { path: metadata.image }) : { path: "", alt: "" }
+            };
 
-            // [Fix] Front Matter 파싱 및 분리
-            const rawFileContent = res.data.content;
-            const { metadata, body } = parseFrontMatter(rawFileContent);
-
-            // 1. 에디터에는 본문만 표시
-            setMarkdownContent(body);
-            setOriginalFileInfo({ path: post.path, sha: res.data.sha });
-
-            // 2. UI 세팅 패널에 메타데이터 매핑
-            setPostTitle(metadata.title || post.title || "");
-
-            // Tags (Array -> Comma String)
-            if (Array.isArray(metadata.tags)) {
-                setTags(metadata.tags.join(', '));
-            } else if (typeof metadata.tags === 'string') {
-                setTags(metadata.tags);
+            if (activeTab === 'tech') {
+                setTechData({ ...commonUpdates, category: post.category, tags: metadata.tags ? (Array.isArray(metadata.tags) ? metadata.tags.join(', ') : metadata.tags) : "" });
             } else {
-                setTags("");
+                setDocsData({ ...commonUpdates, activeDocPath: post.path, category: metadata.parent ? (metadata.grand_parent ? `${metadata.grand_parent}/${metadata.parent}` : metadata.parent) : "" });
             }
-
-            // Categories (Array -> Main/Sub String)
-            if (Array.isArray(metadata.categories) && metadata.categories.length > 0) {
-                // [Chirpy] categories: [Main, Sub] 형태
-                setSelectedCategory(metadata.categories.join('/'));
-            } else if (post.category && post.category !== 'Uncategorized') {
-                // [Fallback] 구조 정보 사용
-                setSelectedCategory(post.category);
-            } else if (selectedBlog.theme_type === 'docs' && metadata.parent) {
-                // [Docs] parent가 있으면 그것이 카테고리(상위폴더) 역할
-                // Grand Parent까지 있으면 결합 (e.g., Grand/Parent)
-                const cat = metadata.grand_parent ? `${metadata.grand_parent}/${metadata.parent}` : metadata.parent;
-                setSelectedCategory(cat);
-            } else {
-                setSelectedCategory("");
-            }
-
-            // Options & Nav Order
-            setOptions({
-                math: metadata.math === true,
-                mermaid: metadata.mermaid === true,
-                pin: metadata.pin === true,
-                nav_order: metadata.nav_order || ""
-            });
-
-            // Description
-            setDescription(metadata.description || "");
-
-            // Image
-            // Chirpy 이미지 포맷: image: { path: "...", alt: "..." } 또는 image: "path"
-            if (metadata.image) {
-                if (typeof metadata.image === 'object') {
-                    setImageInfo({
-                        path: metadata.image.path || "",
-                        alt: metadata.image.alt || "",
-                        lqip: metadata.image.lqip || ""
-                    });
-                } else if (typeof metadata.image === 'string') {
-                    setImageInfo({ path: metadata.image, alt: "" });
-                }
-            } else {
-                setImageInfo({ path: "", alt: "" });
-            }
-
+            setIsDirty(false);
         } catch (err) {
             console.error(err);
-            alert("글 내용을 불러오지 못했습니다.");
+            alert("파일을 불러오지 못했습니다.");
         } finally {
             setIsLoading(false);
         }
     };
 
-    // 4-2. AI 내용 생성
-    const handleGenerateContent = async (customPayload) => {
-        const token = localStorage.getItem('access_token');
+    // 업로드
+    const handleUpload = async () => {
+        const data = currentData;
+        if (!data.postTitle || !data.markdownContent) return alert("제목과 내용을 입력해주세요.");
+        if (!data.selectedBlog) return alert("블로그를 선택해주세요.");
+
+        handleSaveWorkspace();
+
+        if (!window.confirm("업로드 하시겠습니까?")) return;
+
         setIsLoading(true);
+        const token = localStorage.getItem('access_token');
         try {
-            let apiUrl = `${API_URL}/blog/generate`;
-            let payload = {};
+            let finalContent = data.markdownContent;
+            let finalImageInfo = { ...data.imageInfo };
 
-            if (customPayload && customPayload.type === 'docs_copilot') {
-                apiUrl = `${API_URL}/blog/docs/generate-content`;
-                payload = customPayload;
-            } else {
-                if (!targetRepo || !selectedBlog) {
-                    setIsLoading(false);
-                    return alert("소스 레포와 블로그를 선택해주세요.");
-                }
-                payload = {
-                    source_repo: targetRepo,
-                    period_days: period,
-                    template_type: templateType,
-                    user_prompt: userPrompt,
-                    blog_repo: selectedBlog.repo_name,
-                    selected_category: selectedCategory
-                };
-            }
-            console.log(`🚀 [API Request] ${apiUrl}`, payload);
-            const res = await axios.post(apiUrl, payload, { headers: { Authorization: `Bearer ${token}` } });
-            const data = res.data;
+            const uploadTasks = Array.from(pendingFiles.current.entries()).map(async ([blobUrl, file]) => {
+                const isContent = finalContent.includes(blobUrl);
+                const isHeader = finalImageInfo.path === blobUrl;
+                if (!isContent && !isHeader) return;
+                const formData = new FormData();
+                formData.append("file", file);
+                formData.append("repo_name", data.selectedBlog.repo_name);
+                const upRes = await axios.post(`${API_URL}/blog/upload/image`, formData, { headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" } });
+                if (isContent) finalContent = finalContent.replaceAll(blobUrl, upRes.data.path);
+                if (isHeader) finalImageInfo = { ...finalImageInfo, path: upRes.data.path, lqip: upRes.data.lqip };
+            });
+            await Promise.all(uploadTasks);
 
-            if (customPayload && customPayload.type === 'docs_copilot') {
-                if (data.markdown_template) setMarkdownContent(data.markdown_template);
-            } else {
-                setMarkdownContent(data.markdown_template);
-                setAiRecommendations({
-                    recommended_topics: data.recommended_topics,
-                    key_concepts: data.key_concepts,
-                    code_examples: data.code_examples
+            const tagList = data.tags ? (Array.isArray(data.tags) ? data.tags : data.tags.split(',').map(t => t.trim()).filter(Boolean)) : [];
+            const themeType = activeTab === 'tech' ? 'chirpy' : activeTab;
+            const payload = {
+                mode: data.mode,
+                blog_repo: data.selectedBlog.repo_name,
+                branch: data.selectedBlog.default_branch,
+                theme_type: themeType,
+                title: data.postTitle,
+                category: data.category || "General",
+                markdown_content: finalContent,
+                tags: tagList,
+                image: (finalImageInfo.path && finalImageInfo.path.trim() !== "") ? finalImageInfo : null,
+                options: data.options || {},
+                file_path: data.mode === 'update' ? data.originalPath : null,
+                original_sha: data.mode === 'update' ? data.originalSha : null
+            };
+
+            const res = await axios.post(`${API_URL}/blog/upload`, payload, { headers: { Authorization: `Bearer ${token}` } });
+            if (res.data.status === 'processing') {
+                // 비동기 작업 추적 시작
+                notify("📤 포스트 업로드가 시작되었습니다! 메인 화면에서 진행 상황을 확인하세요.", "success");
+
+                startDeploy(res.data.task_id, {
+                    taskType: 'blog_posting',
+                    blogInfo: {
+                        postTitle: data.postTitle,
+                        blogName: data.selectedBlog.blog_title || data.selectedBlog.repo_name,
+                        mode: data.mode
+                    }
                 });
-                if (data.recommended_topics?.[0]) setPostTitle(data.recommended_topics[0].title);
+
+                pendingFiles.current.clear();
+                setIsDirty(false);
+
+                // 메인 화면으로 이동하여 진행 상황 확인
+                navigate('/');
+            } else {
+                notify(`업로드 실패: ${res.data.message}`, "error");
             }
-        } catch (err) {
-            console.error("AI Gen Error:", err);
-            alert("AI 생성 실패: " + (err.response?.data?.detail || err.message));
+        } catch (e) {
+            console.error("Upload Error:", e);
+            notify(`업로드 중 오류가 발생했습니다: ${e.response?.data?.detail || e.message}`, "error");
         } finally {
             setIsLoading(false);
         }
     };
 
-    // 4-3. 이미지 처리
     const handleAddPendingImage = (file) => {
         const blobUrl = URL.createObjectURL(file);
         pendingFiles.current.set(blobUrl, file);
         return blobUrl;
     };
 
-    const uploadImageToGithub = async (file) => {
-        const token = localStorage.getItem('access_token');
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("repo_name", selectedBlog.repo_name);
-
-        const res = await axios.post(`${API_URL}/blog/upload/image`, formData, {
-            headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" }
-        });
-        return res.data;
-    };
-
-    // 4-4. 업로드
-    const handleUpload = async () => {
-        if (!postTitle || !markdownContent) return alert("제목과 내용을 입력해주세요.");
-        if (!selectedBlog) return alert("블로그를 선택해주세요.");
-
-        const token = localStorage.getItem('access_token');
-        if (!window.confirm("블로그에 업로드하시겠습니까?")) return;
-
-        setIsLoading(true);
-        try {
-            // (1) 본문 내 이미지 업로드 & 치환
-            let finalContent = markdownContent;
-            let finalImageInfo = { ...imageInfo };
-
-            const uploadTasks = Array.from(pendingFiles.current.entries()).map(async ([blobUrl, file]) => {
-                const isUsedInContent = finalContent.includes(blobUrl);
-                const isUsedInHeader = finalImageInfo.path === blobUrl;
-
-                if (!isUsedInContent && !isUsedInHeader) return;
-
-                const uploadedData = await uploadImageToGithub(file);
-
-                if (isUsedInContent) finalContent = finalContent.replaceAll(blobUrl, uploadedData.path);
-                if (isUsedInHeader) finalImageInfo = {
-                    path: uploadedData.path,
-                    lqip: uploadedData.lqip,
-                    alt: finalImageInfo.alt || uploadedData.alt
-                };
-            });
-
-            await Promise.all(uploadTasks);
-
-            // (2) Docs Nav Order 자동 할당
-            let finalOptions = { ...options };
-            if (selectedBlog.theme_type === 'docs') {
-                if (!finalOptions.nav_order && finalOptions.nav_order !== 0) {
-                    const nextOrder = calculateNextNavOrder(selectedCategory);
-                    finalOptions.nav_order = nextOrder;
-                }
-            }
-
-            // (3) 전송
-            const tagList = tags.split(',').map(t => t.trim()).filter(Boolean);
-            const payload = {
-                mode: mode,
-                blog_repo: selectedBlog.repo_name,
-                branch: selectedBlog.default_branch,
-                theme_type: selectedBlog.theme_type,
-
-                title: postTitle,
-                category: selectedCategory,
-                markdown_content: finalContent, // [중요] 여기엔 Front Matter가 없는 순수 본문만 들어감
-
-                tags: tagList,
-                description: description || null,
-                image: finalImageInfo.path ? finalImageInfo : null,
-                options: finalOptions,
-
-                file_path: mode === 'update' ? originalFileInfo.path : null,
-                original_sha: mode === 'update' ? originalFileInfo.sha : null
-            };
-
-            console.log("📤 [Upload] Payload:", payload);
-
-            const res = await axios.post(`${API_URL}/blog/upload`, payload, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-
-            if (res.data.status === 'processing') {
-                alert(`작업 시작: ${res.data.task_id}`);
-                pendingFiles.current.clear();
-            } else {
-                alert("업로드 실패: " + res.data.message);
-            }
-        } catch (err) {
-            console.error(err);
-            alert("업로드 중 오류가 발생했습니다.");
-        } finally {
-            setIsLoading(false);
-        }
-    };
+    const hasAIHistory = activeTab === 'tech' ? !!aiHistory.tech : (!!aiHistory.docsContent || !!aiHistory.docsScan);
+    const hasUserWorkspace = activeTab === 'tech' ? !!userWorkspace.tech : !!userWorkspace.docs;
 
     return (
         <>
-            <FloatingBackButton />
+            {!activeTab && <FloatingBackButton />}
             <div className="h-screen bg-gray-50 flex overflow-hidden font-sans">
-                {/* 1. Posting Settings (Left Panel) */}
+                {/* 자식 컴포넌트에 Props 전달 (기능 손실 없음) */}
                 <PostingSettings
-                    mode={mode} setMode={setMode}
-                    isLoading={isLoading}
+                    activeTab={activeTab}
+                    setActiveTab={setActiveTab}
+                    isProcessing={activeTab === 'tech' ? isTechProcessing : isDocsProcessing}
+                    currentTaskType={activeTab === 'tech' ? techTaskType : docsTaskType}
+
+                    techData={techData} setTechData={setTechData}
+                    docsData={docsData} setDocsData={setDocsData}
+
                     blogList={blogList}
-                    categories={categories}
-                    posts={allPosts}
                     sourceRepos={sourceRepos}
-                    selectedBlog={selectedBlog} setSelectedBlog={setSelectedBlog}
-                    selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory}
-                    targetRepo={targetRepo} setTargetRepo={setTargetRepo}
-                    period={period} setPeriod={setPeriod}
-                    templateType={templateType} setTemplateType={setTemplateType}
-                    userPrompt={userPrompt} setUserPrompt={setUserPrompt}
-                    postTitle={postTitle} setPostTitle={setPostTitle}
-                    tags={tags} setTags={setTags}
-                    description={description} setDescription={setDescription}
-                    imageInfo={imageInfo} setImageInfo={setImageInfo}
-                    options={options} setOptions={setOptions}
-                    onSelectPost={handleSelectPost}
+                    categories={activeTab === 'tech' ? (techData.categories || []) : (docsData.categories || [])}
+                    posts={activeTab === 'tech' ? (techData.posts || []) : (docsData.posts || [])}
+                    isLoading={isLoading}
+
                     onGenerate={handleGenerateContent}
+                    onSelectPost={handleSelectPost}
                     onUpload={handleUpload}
                     onAddImage={handleAddPendingImage}
+
+                    // [중요] 수정된 데이터 매핑 전달
+                    docsSourceFiles={docsData.sourceFiles} // 전체 트리 파일
+                    aiRecommendations={techData.aiResult}
+
+                    onRestoreTechAI={handleRestoreTechAI}
+                    onRestoreDocsScan={handleRestoreDocsScan}
+                    hasTechHistory={!!aiHistory.tech}
+                    hasDocsScanHistory={!!aiHistory.docsScan}
+                    onRestoreAI={handleRestoreAI}
+
+                    onSaveWorkspace={handleSaveWorkspace}
+                    onRestoreUserWorkspace={handleRestoreUserWorkspace}
+                    hasUserWorkspace={hasUserWorkspace}
                 />
 
-                {/* 2. Markdown Editor (Center) */}
+                {/* Editor */}
                 <MarkdownEditor
-                    category={selectedCategory} setCategory={setSelectedCategory}
-                    postTitle={postTitle} setPostTitle={setPostTitle}
-                    markdownContent={markdownContent} setMarkdownContent={setMarkdownContent}
+                    visible={!!activeTab}
+
+                    postTitle={currentData.postTitle}
+                    setPostTitle={(val) => activeTab === 'tech' ? setTechData({ postTitle: val }) : setDocsData({ postTitle: val })}
+                    markdownContent={currentData.markdownContent}
+                    setMarkdownContent={(val) => activeTab === 'tech' ? setTechData({ markdownContent: val }) : setDocsData({ markdownContent: val })}
+                    category={currentData.category}
+                    setCategory={(val) => activeTab === 'tech' ? setTechData({ category: val }) : setDocsData({ category: val })}
+
+                    onRestoreAI={handleRestoreAI}
+                    onRestoreUser={handleRestoreUserWorkspace}
+                    hasAIHistory={hasAIHistory}
+                    hasUserWorkspace={hasUserWorkspace}
+
+                    // [New] 부모 제어 모드
+                    sourceMode={editorMode}
+                    onModeSwitch={handleModeSwitch}
+
+                    uploadPath={currentData.mode === 'update'
+                        ? currentData.originalPath
+                        : `${currentData.category || 'Root'}/${currentData.postTitle || 'Untitled'}.md`
+                    }
+
                     onUpload={handleUpload}
                     isUploadLoading={isLoading}
                     onAddImage={handleAddPendingImage}
+                    onSaveUser={handleSaveWorkspace} // [New] 추가 필요
                 />
 
-                {/* 3. AI Assistant (Right Panel) */}
-                {mode === 'create' && aiRecommendations && (
+                {/* AI Panel (Tech Only) */}
+                {activeTab === 'tech' && techData.aiResult && (
                     <AIAssistant
-                        isGenerating={isLoading}
-                        aiRecommendations={aiRecommendations}
-                        onApplyTopic={setPostTitle}
-                        onApplyExample={(code) => setMarkdownContent(prev => prev + `\n\n\`\`\`\n${code}\n\`\`\`\n`)}
+                        isGenerating={false}
+                        aiRecommendations={techData.aiResult}
+                        onApplyTopic={(val) => setTechData(prev => ({ ...prev, postTitle: val }))}
+                        onApplyExample={(code) => setTechData(prev => ({ ...prev, markdownContent: prev.markdownContent + `\n${code}` }))}
                     />
                 )}
             </div>

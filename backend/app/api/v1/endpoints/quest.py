@@ -48,47 +48,56 @@ def read_quests_list(
     ).all()
     
     uq_map = {uq.quest_id: uq for uq in user_quests}
-    today = datetime.now(timezone.utc).date()
+    from app.utils.datetime_utils import now_utc, now_kst, to_kst, get_monday_of_week_kst
+    
+    now = now_utc()
+    today_kst = now_kst().date()
+    current_monday_kst = to_kst(get_monday_of_week_kst(now)).date()
 
     result = []
     
     for q in active_quests:
         # ------------------------------------------------------------
         # [CRITICAL FIX] Enum 처리 안전 장치
-        # DB 드라이버에 따라 q.frequency가 Enum 객체일 수도, 문자열일 수도 있음
         # ------------------------------------------------------------
         freq_val = q.frequency.value if hasattr(q.frequency, 'value') else str(q.frequency)
-        
-        # 'QuestFrequency.DAILY' 처럼 들어올 경우 'DAILY'만 추출
         if "." in freq_val:
             freq_val = freq_val.split(".")[-1]
             
-        status_val = QuestStatus.NOT_STARTED.value # 기본값
+        status_val = QuestStatus.NOT_STARTED.value
+        weekly_count = 0
 
         # 진행 상황이 있으면 상태 업데이트
         uq = uq_map.get(q.id)
         if uq:
             status_val = uq.status.value if hasattr(uq.status, 'value') else str(uq.status)
+            weekly_count = uq.weekly_checkin_count if hasattr(uq, 'weekly_checkin_count') else 0
             
-            # [기간 체크 로직] 이미 완료(COMPLETED/CLAIMED)했더라도, 날짜가 지났으면 리셋
+            # [기간 체크 로직] KST 기준으로 날짜가 지났으면 리셋하여 표시
             if uq.completed_at:
-                last_completed = uq.completed_at.date()
+                last_completed_kst = to_kst(uq.completed_at).date()
                 
-                # 데일리 퀘스트: 오늘 날짜가 아니면 NOT_STARTED로 표시
-                if "DAILY" in freq_val and last_completed != today:
+                # 1. 데일리 퀘스트: 오늘 날짜(KST)가 아니면 NOT_STARTED로 표시
+                if "DAILY" in freq_val and last_completed_kst != today_kst:
                     status_val = QuestStatus.NOT_STARTED.value
                 
-                # 위클리 퀘스트: 이번 주가 아니면 (추후 로직 고도화 필요) NOT_STARTED
-                # (현재는 일단 데일리만 리셋 처리)
+                # 2. 위클리 퀘스트: 이번 주(월요일 기준 KST)가 아니면 리셋 표시
+                elif "WEEKLY" in freq_val:
+                    last_monday_kst = to_kst(get_monday_of_week_kst(uq.completed_at)).date()
+                    if last_monday_kst != current_monday_kst:
+                        status_val = QuestStatus.NOT_STARTED.value
+                        weekly_count = 0
+        
+        # 아직 uq가 없더라도 위클리 퀘스트라면 카운트는 0으로 유지 (기본값)
 
         # DTO 생성
         result.append(QuestDto(
             id=q.id,
             text=q.title,
             exp=q.exp_reward,
-            status=status_val, # 문자열로 전달
-            type=freq_val,     # 문자열로 전달
-            weekly_checkin_count=uq.weekly_checkin_count if uq and hasattr(uq, 'weekly_checkin_count') else 0
+            status=status_val,
+            type=freq_val,
+            weekly_checkin_count=weekly_count
         ))
         
     return result

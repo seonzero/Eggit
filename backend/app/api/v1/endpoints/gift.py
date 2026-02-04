@@ -12,8 +12,10 @@ router = APIRouter()
 
 @router.get("/today")
 def check_today_gift(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    today = datetime.now().strftime("%Y-%m-%d")
-    now_time = datetime.now().time() # 현재 시간
+    from app.utils.datetime_utils import now_kst
+    now = now_kst()
+    today = now.strftime("%Y-%m-%d")
+    now_time = now.time() # 현재 시간 (KST)
     
     # [Option] 18:00 이전이면, 데이터가 있어도 '선물 없음'으로 처리 (엄격 모드)
     # KST 기준 18시, 서버 시간이 UTC라면 로직 조정 필요
@@ -44,8 +46,9 @@ def open_gift(gift_id: int, current_user: User = Depends(get_current_user), db: 
         raise HTTPException(status_code=404, detail="Gift not found")
         
     if not gift.is_opened:
+        from app.utils.datetime_utils import now_utc
         gift.is_opened = True
-        gift.opened_at = datetime.now()
+        gift.opened_at = now_utc()
         db.commit()
         
     # 퀴즈 정답(answer_idx)은 클라이언트에 보내지 않거나, 숨겨서 보냄

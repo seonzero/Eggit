@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 class AiDocsBlogGenerator:
     def __init__(self):
         self.llm = ChatOpenAI(
-            model=settings.OPENAI_MODEL_NAME, # gpt-4o 필수 (추론 능력 중요)
+            model="gpt-4o", # gpt-4o 필수 (추론 능력 중요)
             api_key=settings.OPENAI_API_KEY,
             temperature=0.3, # 창의성을 약간 높여서 다양한 구조 제안 유도
         )

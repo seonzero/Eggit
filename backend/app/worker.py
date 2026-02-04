@@ -1,30 +1,57 @@
+# app/worker.py
+
 import asyncio
 import logging
+import traceback
+import sys  # [Fix] 표준 출력 강제 출력을 위해 추가
 from datetime import datetime
-from celery import Celery
-from app.core.config import settings
+from celery import Celery, signals
+from celery.schedules import crontab
 from celery.utils.log import get_task_logger
+
+from app.core.config import settings
+from app.db.session import SessionLocal 
+from app.models.dashboard import BlogPost 
+from app.models.quest import QuestTitle 
+from app.models.user import User
+from app.models.gift import DailyGift
+from app.core.security import decrypt_token
+
 # 서비스 임포트
 from app.services.blog.github_blog_service import BlogDeployService
 from app.services.github.github_client import GithubClient
 from app.services.github.github_context_builder import GithubContextBuilder
-from app.services.ai.ai_docs_site_generator import AiDocsBlogGenerator  # AI 서비스
+from app.services.ai.ai_docs_site_generator import AiDocsBlogGenerator
 from app.services.blog.blog_post_builder import BlogPostBuilder
 from app.schemas.blog import FinalPostRequest
-from github import Github, GithubException
-from app.db.session import SessionLocal  # DB 세션 생성용
-from app.models.dashboard import BlogPost     # 대시보드 로그 모델
-from app.models.quest import QuestTitle        # 퀘스트 타이틀 Enum
-from app.services import quest_service         # 퀘스트 처리 서비스
-
-# [New] Gift 관련 임포트
+from app.services import quest_service 
+from app.services.ai.ai_posting_service import AiPostingService 
+from app.services.ai.docs_generator import DocsGeneratorService
 from app.services.ai.gift_generator import GiftGeneratorService
-from app.models.user import User
-from app.models.gift import DailyGift
-from app.core.security import decrypt_token
 from app.services.gift_service_logic import run_gift_generation_sync
-# [Fix] 로거 설정을 변경 (기존 logging.getLogger 삭제)
-# Celery 워커 환경에 최적화된 로거를 가져옵니다.
+from github import Github, GithubException
+
+# =================================================================
+# [Logging Configuration] 로깅 강제 설정
+# =================================================================
+# Celery가 실행될 때, 우리가 만든 앱 서비스('app.services')의 로그가 
+# Celery 로그 스트림에 확실히 나타나도록 설정을 주입합니다.
+@signals.setup_logging.connect
+def setup_logging(**kwargs):
+    """
+    Celery의 기본 로깅 설정을 오버라이드하거나 보강하여
+    app 모듈 내부의 INFO 로그가 씹히지 않도록 함.
+    """
+    logging.basicConfig(
+        level=logging.INFO,
+        format='[%(asctime)s: %(levelname)s/%(processName)s] %(message)s',
+        handlers=[logging.StreamHandler(sys.stdout)] # 표준 출력으로 강제
+    )
+    # 특정 모듈 로그 레벨 강제 지정
+    logging.getLogger("app.services.ai").setLevel(logging.INFO)
+    logging.getLogger("app.worker").setLevel(logging.INFO)
+
+# 워커 로거
 logger = get_task_logger(__name__)
 
 celery_app = Celery(
@@ -37,7 +64,12 @@ celery_app.conf.update(
     task_serializer="json",
     result_serializer="json",
     accept_content=["json"],
-    result_expires=3600,  # 결과 1시간 유지
+    result_expires=3600, 
+    timezone='Asia/Seoul', 
+    enable_utc=False, 
+    # [Fix] 워커가 자식 프로세스 로그를 가로채도록 설정
+    worker_redirect_stdouts=True,
+    worker_redirect_stdouts_level='INFO',
 )
 
 
@@ -46,9 +78,6 @@ celery_app.conf.update(
 # =================================================================
 @celery_app.task(bind=True)
 def task_deploy_chirpy(self, token: str, repo_name: str, user_info: dict):
-    """
-    [Async] 메인 기술 블로그(Chirpy 테마) 배포 작업
-    """
     try:
         service = BlogDeployService(user_token=token)
         service.deploy_chirpy_blog(repo_name, user_info)
@@ -63,20 +92,10 @@ def task_deploy_chirpy(self, token: str, repo_name: str, user_info: dict):
 # =================================================================
 @celery_app.task(bind=True)
 def task_deploy_docs(self, token: str, target_repo: str, project_info: dict):
-    """
-    [Async] AI 기반 문서 사이트 배포 작업
-    Process:
-    1. GitHubRepo 분석 (Context Builder)
-    2. AI 구조 생성 (LangChain)
-    3. 로컬 템플릿 생성 및 파일 주입 (BlogDeployService)
-    4. GitHub gh-pages 배포
-    """
     logger.info(f"🚀 Starting Docs Deployment for: {target_repo}")
 
     async def generate_ai_content():
-        # 1. 데이터 수집
         builder = GithubContextBuilder(token, target_repo)
-        # 구조 생성에 필요한 핵심 데이터만 수집
         context = await (
             builder
             .with_tree()
@@ -91,7 +110,6 @@ def task_deploy_docs(self, token: str, target_repo: str, project_info: dict):
 
         context["repo_name"] = target_repo
 
-        # 2. AI 구조 생성
         logger.info("🧠 Generating documentation structure with AI...")
         ai_service = AiDocsBlogGenerator()
         structure_data = await ai_service.generate_structure(context)
@@ -99,16 +117,13 @@ def task_deploy_docs(self, token: str, target_repo: str, project_info: dict):
         return structure_data
 
     try:
-        # 비동기 로직 실행 (Context 수집 + AI 생성)
         try:
             loop = asyncio.get_event_loop()
         except RuntimeError:
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
             
-        # AI 결과 받아오기 (실패해도 배포는 진행되도록 None 처리)
         docs_structure = None
-
         try:
             docs_structure = loop.run_until_complete(generate_ai_content())
             if docs_structure and "root_structure" in docs_structure:
@@ -117,12 +132,8 @@ def task_deploy_docs(self, token: str, target_repo: str, project_info: dict):
                 logger.warning("⚠️ AI structure generation returned empty.")
         except Exception as ai_error:
             logger.error(f"❌ AI Generation skipped due to error: {ai_error}")
-            # AI 실패 시에도 기본 템플릿 배포는 진행
 
-        # 3. 파일 생성 및 배포 (BlogDeployService가 통합 처리)
         service = BlogDeployService(user_token=token)
-        
-        # docs_structure를 넘겨주면 서비스 내부에서 로컬 파일 생성 후 푸시함
         service.deploy_docs_site(target_repo, project_info, docs_structure=docs_structure)
         
         return {
@@ -145,7 +156,6 @@ def task_analyze_repo_context(self, token: str, request_data: dict):
     repo_url = request_data.get("target_repo")
     branch = request_data.get("branch", "main")
     period_days = request_data.get("period_days", 3)
-    
     include_list = request_data.get("include", ["tree", "diffs", "prs", "tech", "readme"])
 
     logger.info(f"🛠 [Analysis] Starting dynamic analysis for: {repo_url}")
@@ -153,14 +163,12 @@ def task_analyze_repo_context(self, token: str, request_data: dict):
     async def run_builder():
         builder = GithubContextBuilder(token, repo_url)
         builder.set_branch(branch).set_period(period_days)
-        
         if "tree" in include_list: builder.with_tree()
         if "diffs" in include_list: builder.with_diffs()
         if "prs" in include_list: builder.with_prs()
         if "tech" in include_list: builder.with_tech_stack()
         if "readme" in include_list: builder.with_readme()
         if "features" in include_list: builder.with_features()
-
         return await builder.build()
 
     try:
@@ -171,10 +179,8 @@ def task_analyze_repo_context(self, token: str, request_data: dict):
             asyncio.set_event_loop(loop)
 
         result_data = loop.run_until_complete(run_builder())
-
         if not result_data:
             return {"status": "empty", "message": "No data found."}
-
         return result_data
 
     except Exception as e:
@@ -189,7 +195,6 @@ def task_analyze_repo_context(self, token: str, request_data: dict):
 def task_generate_docs_structure(self, token: str, request_data: dict):
     repo_url = request_data.get("target_repo")
     branch = request_data.get("branch", "main")
-    
     repo_name = repo_url.split("/")[-1] if "/" in repo_url else repo_url
 
     logger.info(f"🧠 [AI Debug] Generating Docs Structure for: {repo_url}")
@@ -197,24 +202,13 @@ def task_generate_docs_structure(self, token: str, request_data: dict):
     async def run_pipeline():
         builder = GithubContextBuilder(token, repo_url)
         builder.set_branch(branch)
-        
         context = await (
-            builder
-            .with_tree()
-            .with_readme()
-            .with_tech_stack()
-            .build()
+            builder.with_tree().with_readme().with_tech_stack().build()
         )
-        
-        if not context:
-            return None
-
+        if not context: return None
         context["repo_name"] = repo_name
-
         ai_service = AiDocsBlogGenerator()
-        structure_data = await ai_service.generate_structure(context)
-        
-        return structure_data
+        return await ai_service.generate_structure(context)
 
     try:
         try:
@@ -224,49 +218,31 @@ def task_generate_docs_structure(self, token: str, request_data: dict):
             asyncio.set_event_loop(loop)
 
         result = loop.run_until_complete(run_pipeline())
-        
         if not result:
             return {"status": "failed", "message": "Failed to collect repo data."}
-
-        return {
-            "status": "success",
-            "result": result
-        }
+        return {"status": "success", "result": result}
 
     except Exception as e:
         logger.error(f"❌ [AI Debug] Task Failed: {str(e)}")
         raise self.retry(exc=e, countdown=5, max_retries=2)
     
+
 # =================================================================
-# 5. AI 포스팅용 워커 
+# 5. 포스팅 업로드 워커
 # =================================================================
 @celery_app.task(bind=True)
 def task_post_to_blog(self, token: str, post_data_dict: dict, user_id: int):
-    """
-    [Async] 블로그 포스팅 업로드 + 대시보드 기록 + 퀘스트 완료
-    [FIX v3 FINAL]
-    1. 레포지토리 이름 및 브랜치 자동 보정 (유지)
-    2. ✨ UPSERT 로직 추가: 파일 존재 여부를 먼저 확인하여 Create/Update 자동 분기
-       -> 409 Conflict (파일 중복 생성 시도) 에러 원천 차단
-    """
     try:
         req = FinalPostRequest(**post_data_dict)
         g = Github(token)
-        
-        # ---------------------------------------------------------
-        # 1. 레포지토리 이름 강제 보정 (username 누락 방지)
-        # ---------------------------------------------------------
         target_repo_name = req.blog_repo.strip()
         if "/" not in target_repo_name:
             auth_user = g.get_user() 
             target_repo_name = f"{auth_user.login}/{target_repo_name}"
         
         repo = g.get_repo(target_repo_name)
-
-        # ---------------------------------------------------------
-        # 2. 브랜치 자동 탐색 (Docs=gh-pages / Tech=default)
-        # ---------------------------------------------------------
         target_branch = req.branch
+        
         try:
             repo.get_branch(target_branch)
         except Exception:
@@ -280,11 +256,7 @@ def task_post_to_blog(self, token: str, post_data_dict: dict, user_id: int):
                 target_branch = repo.default_branch
             logger.info(f"🔧 Branch Adjusted: '{req.branch}' -> '{target_branch}'")
 
-        # ---------------------------------------------------------
-        # 3. 컨텐츠 생성 및 파일 경로 확정
-        # ---------------------------------------------------------
         builder = BlogPostBuilder(req)
-        # Update 모드에서 기존 경로가 있으면 그걸 우선 사용
         if req.mode == 'update' and req.file_path:
             target_path = req.file_path
             _, content = builder.build()
@@ -293,58 +265,40 @@ def task_post_to_blog(self, token: str, post_data_dict: dict, user_id: int):
 
         commit_msg = f"[{req.mode.upper()}] {req.title} (via Eggit)"
 
-        # ---------------------------------------------------------
-        # 4. ✨ GitHub 파일 업로드 (Upsert: 조회 후 생성/수정 결정) [핵심 수정]
-        # ---------------------------------------------------------
         try:
-            # (1) 먼저 파일이 있는지 찔러봅니다.
             contents = repo.get_contents(target_path, ref=target_branch)
-            
-            # (2) 파일이 존재하면 -> 무조건 Update (덮어쓰기)
-            # 프론트가 create로 보냈어도 파일이 있으면 update로 처리해야 409가 안 납니다.
             logger.info(f"📂 File exists at {target_path}. Overwriting...")
-            repo.update_file(
-                path=target_path, 
-                message=commit_msg, 
-                content=content, 
-                sha=contents.sha,  # ✨ 핵심: 서버에 있는 최신 SHA 사용
-                branch=target_branch
-            )
-            
+            repo.update_file(target_path, commit_msg, content, contents.sha, branch=target_branch)
         except GithubException as e:
             if e.status == 404:
-                # (3) 파일이 없으면 -> Create
                 logger.info(f"✨ File not found at {target_path}. Creating new...")
-                repo.create_file(
-                    path=target_path, 
-                    message=commit_msg, 
-                    content=content, 
-                    branch=target_branch
-                )
+                repo.create_file(target_path, commit_msg, content, branch=target_branch)
             else:
-                # 404가 아닌 다른 에러는 진짜 문제이므로 throw
                 raise e
 
-        # ---------------------------------------------------------
-        # 5. DB 기록 및 퀘스트 처리
-        # ---------------------------------------------------------
         db = SessionLocal()
         try:
             username = target_repo_name.split("/")[0]
-            
             if req.theme_type == "chirpy":
                 slug = target_path.split("/")[-1].replace(".md", "")
                 if "-" in slug and len(slug) > 11: slug = slug[11:] 
                 post_url = f"https://{username}.github.io/posts/{slug}/"
             else:
+                # [Fix] Docs URL 생성 로직 수정 (html 제거, Trailing Slash 추가)
                 repo_only_name = target_repo_name.split("/")[-1]
-                if target_path.endswith("index.md"):
-                    path_part = target_path[:-8] 
-                elif target_path.endswith(".md"):
-                    path_part = target_path[:-3] + ".html" 
-                else:
-                    path_part = target_path
-                post_url = f"https://{username}.github.io/{repo_only_name}/{path_part}"
+                
+                # 1. 파일 경로에서 확장자 제거
+                clean_path = target_path.replace(".md", "")
+                
+                # 2. index 파일인 경우 경로에서 생략 (Folder Root)
+                if clean_path.endswith("index"):
+                    clean_path = clean_path[:-5]
+                
+                # 3. Trailing Slash 보장 (경로가 비어있지 않은 경우)
+                if clean_path and not clean_path.endswith("/"):
+                    clean_path += "/"
+                
+                post_url = f"https://{username}.github.io/{repo_only_name}/{clean_path}"
 
             new_activity = BlogPost(
                 user_id=user_id,
@@ -355,9 +309,8 @@ def task_post_to_blog(self, token: str, post_data_dict: dict, user_id: int):
                 post_url=post_url
             )
             db.add(new_activity)
-
             target_quest = QuestTitle.TECH_BLOG_CUSTOM if req.theme_type == "chirpy" else QuestTitle.PROJECT_DOC
-            quest_result = quest_service.complete_quest_by_title(db, user_id=user_id, quest_title=target_quest)
+            quest_service.complete_quest_by_title(db, user_id=user_id, quest_title=target_quest)
             db.commit()
 
         except Exception as db_err:
@@ -403,13 +356,14 @@ def task_cleanup_old_quest_records():
         if not repeatable_quest_ids:
             return "No repeatable quests to cleanup."
 
-        # 2. 한 달(30일) 전 기준점 계산
-        thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
+        # 2. 30일 전 기준점 계산
+        from app.utils.datetime_utils import days_ago_utc
+        thirty_days_ago = days_ago_utc(30)
 
         # 3. 해당 퀘스트 중 기준점 이전의 기록만 삭제
         deleted_count = db.query(UserQuest).filter(
             UserQuest.quest_id.in_(repeatable_quest_ids),
-            UserQuest.completed_at < thirty_days_ago
+            UserQuest.completed_at < thirty_days_ago.replace(tzinfo=None)
         ).delete(synchronize_session=False)
         
         db.commit()
@@ -427,45 +381,38 @@ def task_cleanup_old_quest_records():
 # 6. [Daily Gift] 선물 생성 워커 (개별 유저용)
 # =================================================================
 @celery_app.task(bind=True)
-def task_generate_user_gift(self, user_id: int):
+def task_generate_user_gift(self, user_id: int, force_update: bool = False):
     """
     [Async] 특정 유저를 위한 데일리 선물 생성 (공통 로직 호출)
+    - force_update: True일 경우 기존 선물을 덮어씀
     """
     try:
-        run_gift_generation_sync(user_id)
+        run_gift_generation_sync(user_id, force_update=force_update)
     except Exception as e:
         logger.error(f"❌ Worker Gift Task Failed: {e}")
 
-# =================================================================
-# 7. [Scheduler] 데일리 선물 생성 스케줄러 (전체 유저 대상)
-# =================================================================
 @celery_app.task(bind=True)
 def task_schedule_daily_gifts(self):
     """
-    매일 정해진 시간에 모든 활성 유저의 선물을 생성하는 트리거
+    매일 정해진 시간(17:30 KST)에 모든 활성 유저의 선물을 *새로 생성하여 덮어씌움*
     """
     db = SessionLocal()
     try:
-        target_date = datetime.now().strftime("%Y-%m-%d")
+        from app.utils.datetime_utils import now_kst
+        target_date = now_kst().strftime("%Y-%m-%d")
         
         # 1. 활성 유저 조회
         users = db.query(User).filter(User.is_active == True).all()
-        logger.info(f"⏰ Starting daily gift scheduling for {len(users)} users...")
+        logger.info(f"⏰ Starting daily gift scheduling for {len(users)} users (Target: {target_date}, Force Update)...")
         
         count = 0
         for user in users:
-            # 2. 이미 오늘 선물이 있는지 확인 (중복 생성 방지)
-            exists = db.query(DailyGift).filter(
-                DailyGift.user_id == user.id,
-                DailyGift.target_date == target_date
-            ).first()
-            
-            if not exists:
-                # 3. 개별 생성 태스크 호출 (병렬 처리)
-                task_generate_user_gift.delay(user.id)
-                count += 1
+            # [Change] 조건(exists) 체크 없이 무조건 재생성(force_update=True) 요청
+            # 사용자의 요구: "매 한국시간 오후 5시30분 마다 새로 선물들이 생성되어 덮어씌워지는 로직"
+            task_generate_user_gift.delay(user.id, force_update=True)
+            count += 1
                 
-        logger.info(f"✅ Scheduled {count} gift generation tasks.")
+        logger.info(f"✅ Scheduled {count} gift generation tasks (Overwrite Mode).")
         
     except Exception as e:
         logger.error(f"❌ Daily Gift Schedule Failed: {e}")
@@ -473,19 +420,106 @@ def task_schedule_daily_gifts(self):
         db.close()
 
 
+# =================================================================
+# 8. [핵심] AI 통합 생성 워커 (시각화 데이터 전달 강화)
+# =================================================================
+@celery_app.task(bind=True)
+def task_generate_draft(self, token: str, request_data: dict):
+    """
+    [Async] AI 통합 작업 처리 워커
+    """
+    req_type = request_data.get('type') or request_data.get('template_type') or 'tech_blog'
+    repo_target = request_data.get('repo_name') or request_data.get('source_repo')
+    
+    # [Debug Visual] 들어오는 요청 데이터 확인
+    logger.info("="*60)
+    logger.info(f"📥 [Worker Recv] Request Type: {req_type}")
+    logger.info(f"📂 Target Repo: {repo_target}")
+    logger.info(f"📊 Request Data Keys: {list(request_data.keys())}")
+    logger.info("="*60)
 
-# --- Celery Beat 설정 (주기적 실행) ---
-from celery.schedules import crontab
+    try:
+        try:
+            loop = asyncio.get_event_loop()
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
 
+        async def run_dispatch():
+            # -----------------------------------------------------
+            # [Case 1] Docs Content Generation (문서 내용 생성)
+            # -----------------------------------------------------
+            if req_type == 'docs_copilot':
+                logger.info("📄 [Docs Copilot] Initializing Service...")
+                service = DocsGeneratorService(token=token)
+                
+                # [Fix] 수정한 서비스 메서드 서명에 맞춰 모든 인자 전달
+                markdown_result = await service.generate_content(
+                    repo_name=repo_target,
+                    branch=request_data.get('branch', 'main'),
+                    doc_path=request_data.get('doc_path', 'new_doc.md'),
+                    reference_files=request_data.get('reference_files', []),
+                    
+                    # [Critical] 서비스 내부의 로깅이 동작하려면 이 값들이 들어가야 함
+                    user_prompt=request_data.get('user_prompt', ''),
+                    doc_title=request_data.get('doc_title'),     # DTO 필드명 확인
+                    doc_context=request_data.get('doc_context')  # DTO 필드명 확인
+                )
+                
+                logger.info("✅ [Docs Copilot] Content Generated Successfully.")
+                return {
+                    "task_type": "docs_copilot",
+                    "markdown_template": markdown_result
+                }
+
+            # -----------------------------------------------------
+            # [Case 2] Docs Source Recommendation (파일 추천)
+            # -----------------------------------------------------
+            elif req_type == 'docs_recommend':
+                logger.info("🔍 [Docs Recommend] Initializing Service...")
+                service = DocsGeneratorService(token=token)
+                
+                files = await service.recommend_related_files(
+                    repo_name=repo_target,
+                    branch=request_data.get('branch', 'main'),
+                    doc_title=request_data.get('doc_title', ''),
+                    doc_context=request_data.get('doc_context', '')
+                )
+                
+                safe_files = files
+                if isinstance(files, list) and len(files) > 0 and hasattr(files[0], 'model_dump'):
+                    safe_files = [f.model_dump(mode='json') for f in files]
+
+                return {
+                    "task_type": "docs_recommend",
+                    "recommendations": safe_files
+                }
+
+            # -----------------------------------------------------
+            # [Case 3] Tech Blog Posting
+            # -----------------------------------------------------
+            else:
+                service = AiPostingService(token)
+                result = await service.generate_post(request_data)
+                return { "task_type": "tech_blog", **result.model_dump(mode='json') }
+
+        result_data = loop.run_until_complete(run_dispatch())
+        return result_data
+
+    except Exception as e:
+        error_msg = f"❌ [AI Task Failed] {str(e)}"
+        logger.error(error_msg)
+        logger.error(traceback.format_exc())
+        raise e
+
+# --- Celery Beat Schedule ---
 celery_app.conf.beat_schedule = {
     "weekly-quest-cleanup": {
         "task": "app.worker.task_cleanup_old_quest_records",
         "schedule": crontab(hour=0, minute=0, day_of_week="monday"),
     },
-# 2. [New] 데일리 선물 생성 (매일 18:00 KST = 09:00 UTC)
-# [변경] 매일 17:30 KST (UTC 08:30)에 미리 생성 시작
     "daily-gift-generation": {
         "task": "app.worker.task_schedule_daily_gifts",
-        "schedule": crontab(hour=8, minute=30), # UTC 08:30 -> KST 17:30
+        "schedule": crontab(hour=15, minute=0), # UTC 15:00 -> KST 00:00 (Midnight)
     },
 }
