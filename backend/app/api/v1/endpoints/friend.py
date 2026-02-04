@@ -7,6 +7,7 @@ from app.api import deps
 from app.models.user import User
 from app.models.friend import Friendship, FriendStatus
 from app.schemas.friend import FriendRequestCreate, FriendResponse, FriendInfo, PendingRequestInfo, SentRequestInfo
+from app.utils.friendship_utils import get_accepted_friendships, get_accepted_friendship
 
 router = APIRouter()
 
@@ -115,14 +116,8 @@ def get_friend_list(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_user),
 ):
-    # ACCEPTED 상태인 친구 관계 조회 (내가 요청한 것 + 내가 받은 것)
-    friendships = db.query(Friendship).filter(
-        Friendship.status == FriendStatus.ACCEPTED,
-        or_(
-            Friendship.requester_id == current_user.id,
-            Friendship.addressee_id == current_user.id
-        )
-    ).all()
+    # ACCEPTED 상태인 친구 관계 조회 - friendship_utils 사용
+    friendships = get_accepted_friendships(db, current_user.id)
     
     # ConnectionManager를 사용하여 온라인 상태 확인
     from app.core.socket_manager import manager
@@ -179,14 +174,8 @@ def delete_friend(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_user),
 ):
-    # 1. 친구 관계 조회 (양방향 확인)
-    friendship = db.query(Friendship).filter(
-        Friendship.status == FriendStatus.ACCEPTED,
-        or_(
-            (Friendship.requester_id == current_user.id) & (Friendship.addressee_id == friend_user_id),
-            (Friendship.requester_id == friend_user_id) & (Friendship.addressee_id == current_user.id)
-        )
-    ).first()
+    # 1. 친구 관계 조회 - friendship_utils.py
+    friendship = get_accepted_friendship(db, current_user.id, friend_user_id)
     
     if not friendship:
         raise HTTPException(status_code=404, detail="친구 관계를 찾을 수 없습니다.")
@@ -270,7 +259,7 @@ def visit_friend_home(
     from app.models.visit import UserVisit
     from app.models.quest import QuestTitle
     from app.services import quest_service
-    from datetime import datetime, timezone
+    from app.utils.datetime_utils import get_kst_date
     
     # 1. 대상 유저 존재 확인
     target_user = db.query(User).filter(User.id == friend_id).first()
@@ -281,11 +270,11 @@ def visit_friend_home(
         raise HTTPException(status_code=400, detail="자신의 홈피 방문은 카운팅되지 않습니다.")
 
     # 2. 오늘 이미 방문했는지 확인
-    today = datetime.now(timezone.utc).date()
+    today_kst = get_kst_date()
     existing_visit = db.query(UserVisit).filter(
         UserVisit.visitor_id == current_user.id,
         UserVisit.owner_id == friend_id,
-        UserVisit.visit_date == today
+        UserVisit.visit_date == today_kst
     ).first()
     
     visit_result = "already_visited_today"
@@ -296,7 +285,7 @@ def visit_friend_home(
             new_visit = UserVisit(
                 visitor_id=current_user.id,
                 owner_id=friend_id,
-                visit_date=today
+                visit_date=today_kst
             )
             db.add(new_visit)
             

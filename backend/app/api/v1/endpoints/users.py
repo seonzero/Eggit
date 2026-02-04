@@ -15,6 +15,8 @@ from app.models.quest import UserQuest
 from app.models.guestbook import Guestbook
 from app.models.visit import UserVisit
 from app.models.calendar import Calendar
+from app.models.gift import DailyGift
+from app.models.checkin import DailyCheckinLog
 
 router = APIRouter()
 
@@ -90,6 +92,8 @@ async def delete_user_account(
     user_id = current_user.id
     try:
         # 1. 연관 데이터 삭제 (순서 준수: FK 제약 조건)
+        db.query(DailyCheckinLog).filter(DailyCheckinLog.user_id == user_id).delete()
+        db.query(DailyGift).filter(DailyGift.user_id == user_id).delete()
         db.query(UserQuest).filter(UserQuest.user_id == user_id).delete()
         db.query(Calendar).filter(Calendar.user_id == user_id).delete()
         db.query(UserVisit).filter(or_(UserVisit.visitor_id == user_id, UserVisit.owner_id == user_id)).delete()

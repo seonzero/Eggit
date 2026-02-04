@@ -7,6 +7,7 @@ from app.models.user import User
 from app.models.guestbook import Guestbook
 from app.schemas.guestbook import GuestbookCreate, GuestbookResponse
 from app.services import quest_service
+from app.utils.datetime_utils import now_utc, to_iso8601
 
 router = APIRouter()
 
@@ -20,12 +21,11 @@ def create_guestbook_entry(
     if not owner:
         raise HTTPException(status_code=404, detail="User not found")
 
-    from datetime import datetime, timezone
     new_entry = Guestbook(
         owner_id=entry.owner_id,
         author_id=current_user.id,
         content=entry.content,
-        created_at=datetime.now(timezone.utc)
+        created_at=now_utc()
     )
     db.add(new_entry)
     db.commit()
@@ -35,8 +35,14 @@ def create_guestbook_entry(
     quest_service.check_guestbook_quest_achievements(db, current_user.id)
     
     # 응답 생성 (필드 할당 최적화)
-    resp = GuestbookResponse.model_validate(new_entry)
-    resp.author_name = current_user.username
+    resp = GuestbookResponse(
+        id=new_entry.id,
+        owner_id=new_entry.owner_id,
+        author_id=new_entry.author_id,
+        content=new_entry.content,
+        created_at=to_iso8601(new_entry.created_at),
+        author_name=current_user.username
+    )
     return resp
 
 @router.get("/{owner_id}", response_model=List[GuestbookResponse])
@@ -44,12 +50,18 @@ def get_guestbook_list(
     owner_id: int,
     db: Session = Depends(deps.get_db)
 ):
-    entries = db.query(Guestbook).filter(Guestbook.owner_id == owner_id).order_by(Guestbook.created_at.asc()).all()
+    entries = db.query(Guestbook).filter(Guestbook.owner_id == owner_id).order_by(Guestbook.created_at.desc()).all()
     
     result = []
     for e in entries:
-        resp = GuestbookResponse.model_validate(e)
-        resp.author_name = e.author.username if e.author else "Unknown"
+        resp = GuestbookResponse(
+            id=e.id,
+            owner_id=e.owner_id,
+            author_id=e.author_id,
+            content=e.content,
+            created_at=to_iso8601(e.created_at),
+            author_name=e.author.username if e.author else "Unknown"
+        )
         result.append(resp)
         
     return result

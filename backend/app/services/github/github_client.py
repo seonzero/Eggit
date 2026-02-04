@@ -131,7 +131,8 @@ class GithubClient:
             summary_buffer = []
             current_length = 0 # 현재 누적 글자 수
             
-            since_date = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+            from app.utils.datetime_utils import now_utc
+            since_date = (now_utc() - timedelta(days=days)).isoformat()
 
             for repo in repos:
                 # [Limit Check] 이미 용량이 꽉 찼으면 더 이상 조회하지 않음
@@ -239,9 +240,11 @@ class GithubClient:
                 date_str = r.json()["commit"]["committer"]["date"]
                 end_date = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
             else:
-                end_date = datetime.now(timezone.utc)
+                from app.utils.datetime_utils import now_utc
+                end_date = now_utc()
         except:
-            end_date = datetime.now(timezone.utc)
+            from app.utils.datetime_utils import now_utc
+            end_date = now_utc()
             
         start_date = end_date - timedelta(days=days)
         return start_date, end_date

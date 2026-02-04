@@ -4,7 +4,7 @@ from app.core.config import settings
 from app.core.socket_manager import manager
 from app.db.session import SessionLocal
 from app.models.friend import Friendship, FriendStatus
-from sqlalchemy import or_
+from app.utils.friendship_utils import get_friend_ids
 import json
 
 router = APIRouter()
@@ -21,7 +21,7 @@ async def presence_endpoint(
     # 먼저 연결 수락
     await websocket.accept()
     
-    # 🍪 토큰 가져오기: 쿼리 파라미터 우선, 없으면 쿠키에서
+    # 토큰 가져오기: 쿼리 파라미터 우선, 없으면 쿠키에서
     if not token:
         # 쿠키에서 토큰 추출 시도
         token = websocket.cookies.get("access_token")
@@ -47,21 +47,10 @@ async def presence_endpoint(
     # 사용자를 온라인 상태로 등록
     manager.add_user_connection(user_id, websocket)
     
-    # 친구 목록 조회 (상태 변화를 알려줄 대상)
+    # 친구 목록 조회 - friendship_utils 사용
     db = SessionLocal()
     try:
-        friendships = db.query(Friendship).filter(
-            Friendship.status == FriendStatus.ACCEPTED,
-            or_(
-                Friendship.requester_id == user_id,
-                Friendship.addressee_id == user_id
-            )
-        ).all()
-        
-        friend_ids = []
-        for fs in friendships:
-            friend_id = fs.addressee_id if fs.requester_id == user_id else fs.requester_id
-            friend_ids.append(friend_id)
+        friend_ids = get_friend_ids(db, user_id)
         
         # 친구들에게 내가 온라인 상태임을 알림
         online_notification = json.dumps({
@@ -93,7 +82,7 @@ async def presence_endpoint(
     try:
         # 연결 유지 (ping-pong 또는 메시지 수신 대기)
         while True:
-            # 클라이언트로부터 메시지 수신 (heartbeat 등)
+            # 클라이언트로부터 메시지 수신
             data = await websocket.receive_text()
             # presence 엔드포인트는 단순히 연결 유지만 하므로 메시지 처리 불필요
             
@@ -108,18 +97,7 @@ async def presence_endpoint(
         # 친구들에게 내가 오프라인 상태임을 알림
         db = SessionLocal()
         try:
-            friendships = db.query(Friendship).filter(
-                Friendship.status == FriendStatus.ACCEPTED,
-                or_(
-                    Friendship.requester_id == user_id,
-                    Friendship.addressee_id == user_id
-                )
-            ).all()
-            
-            friend_ids = []
-            for fs in friendships:
-                friend_id = fs.addressee_id if fs.requester_id == user_id else fs.requester_id
-                friend_ids.append(friend_id)
+            friend_ids = get_friend_ids(db, user_id)
             
             offline_notification = json.dumps({
                 "type": "user_offline",

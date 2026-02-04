@@ -403,13 +403,14 @@ def task_cleanup_old_quest_records():
         if not repeatable_quest_ids:
             return "No repeatable quests to cleanup."
 
-        # 2. 한 달(30일) 전 기준점 계산
-        thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
+        # 2. 30일 전 기준점 계산
+        from app.utils.datetime_utils import days_ago_utc
+        thirty_days_ago = days_ago_utc(30)
 
         # 3. 해당 퀘스트 중 기준점 이전의 기록만 삭제
         deleted_count = db.query(UserQuest).filter(
             UserQuest.quest_id.in_(repeatable_quest_ids),
-            UserQuest.completed_at < thirty_days_ago
+            UserQuest.completed_at < thirty_days_ago.replace(tzinfo=None)
         ).delete(synchronize_session=False)
         
         db.commit()
@@ -446,7 +447,8 @@ def task_schedule_daily_gifts(self):
     """
     db = SessionLocal()
     try:
-        target_date = datetime.now().strftime("%Y-%m-%d")
+        from app.utils.datetime_utils import now_kst
+        target_date = now_kst().strftime("%Y-%m-%d")
         
         # 1. 활성 유저 조회
         users = db.query(User).filter(User.is_active == True).all()

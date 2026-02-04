@@ -11,28 +11,15 @@ from app.core.socket_manager import manager
 from app.models.chat import ChatMessage
 from app.models.user import User
 from app.models.friend import Friendship, FriendStatus
-# security import는 사용하지 않으므로 제거됨
 from jose import jwt, JWTError
 from app.core.config import settings
 from app.db.session import SessionLocal
+from app.utils.friendship_utils import check_friendship
 
 router = APIRouter()
 
 
-# 채팅 메시지 응답 스키마
-class ChatMessageResponse(BaseModel):
-    id: int
-    sender_id: int
-    receiver_id: int
-    message: str
-    created_at: datetime
-    is_mine: bool
-    
-    class Config:
-        from_attributes = True
-
-
-# 프론트엔드용 메시지 응답 스키마 (sender 필드 사용)
+# 메시지 응답 스키마
 class FrontendMessageResponse(BaseModel):
     id: int
     text: str
@@ -49,23 +36,12 @@ class SendMessageRequest(BaseModel):
     text: str
 
 
-# 친구 관계 확인 헬퍼 함수
-def check_friendship(db: Session, user_id: int, friend_id: int) -> bool:
-    """두 유저가 친구인지 확인"""
-    friendship = db.query(Friendship).filter(
-        Friendship.status == FriendStatus.ACCEPTED,
-        or_(
-            (Friendship.requester_id == user_id) & (Friendship.addressee_id == friend_id),
-            (Friendship.requester_id == friend_id) & (Friendship.addressee_id == user_id)
-        )
-    ).first()
-    return friendship is not None
-
-
-# 프론트엔드용 채팅 내역 조회 (GET /api/v1/chat/{friend_id}/messages)
+# 채팅 내역 조회 (GET /api/v1/chat/{friend_id}/messages)
 @router.get("/{friend_id}/messages", response_model=List[FrontendMessageResponse])
 def get_chat_messages(
     friend_id: int,
+    skip: int = 0,
+    limit: int = 100,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_user),
 ):
@@ -77,22 +53,23 @@ def get_chat_messages(
     friend = db.query(User).filter(User.id == friend_id).first()
     friend_username = friend.username if friend else "Unknown"
     
-    # 3. 대화 내역 조회 (나와 상대방 사이의 모든 메시지)
+    # 3. 대화 내역 조회
     messages = db.query(ChatMessage).filter(
         or_(
             (ChatMessage.sender_id == current_user.id) & (ChatMessage.receiver_id == friend_id),
             (ChatMessage.sender_id == friend_id) & (ChatMessage.receiver_id == current_user.id)
         )
-    ).order_by(ChatMessage.created_at.asc()).all()
+    ).order_by(ChatMessage.created_at.asc()).offset(skip).limit(limit).all()
     
     # 4. 프론트엔드 형식으로 변환
+    from app.utils.datetime_utils import to_iso8601
     result = []
     for msg in messages:
         result.append(FrontendMessageResponse(
             id=msg.id,
             text=msg.message,
             sender="me" if msg.sender_id == current_user.id else friend_username,
-            timestamp=msg.created_at.isoformat() + "Z" if msg.created_at else None
+            timestamp=to_iso8601(msg.created_at)
         ))
     
     return result
@@ -120,50 +97,13 @@ def send_message(
     db.refresh(new_message)
     
     # 3. 응답 반환
+    from app.utils.datetime_utils import to_iso8601
     return {
         "id": new_message.id,
         "text": new_message.message,
         "sender": "me",
-        "timestamp": new_message.created_at.isoformat() + "Z"
+        "timestamp": to_iso8601(new_message.created_at)
     }
-
-
-# 채팅 히스토리 조회 (GET /api/v1/chat/history/{friend_id}) - 기존 API 유지
-@router.get("/history/{friend_id}", response_model=List[ChatMessageResponse])
-def get_chat_history(
-    friend_id: int,
-    skip: int = 0,
-    limit: int = 50,
-    db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
-):
-    # 1. 친구 관계 확인
-    if not check_friendship(db, current_user.id, friend_id):
-        raise HTTPException(status_code=403, detail="친구 관계가 아니므로 채팅 내역을 볼 수 없습니다.")
-    
-    # 2. 대화 내역 조회 (나와 상대방 사이의 모든 메시지)
-    messages = db.query(ChatMessage).filter(
-        or_(
-            (ChatMessage.sender_id == current_user.id) & (ChatMessage.receiver_id == friend_id),
-            (ChatMessage.sender_id == friend_id) & (ChatMessage.receiver_id == current_user.id)
-        )
-    ).order_by(ChatMessage.created_at.desc()).offset(skip).limit(limit).all()
-    
-    # 3. 결과를 시간순으로 정렬 후 반환 (오래된 순)
-    messages = list(reversed(messages))
-    
-    result = []
-    for msg in messages:
-        result.append(ChatMessageResponse(
-            id=msg.id,
-            sender_id=msg.sender_id,
-            receiver_id=msg.receiver_id,
-            message=msg.message,
-            created_at=msg.created_at,
-            is_mine=(msg.sender_id == current_user.id)
-        ))
-    
-    return result
 
 
 # WebSocket은 헤더에 토큰을 넣기 힘들어서, 쿼리 파라미터로 받습니다.
@@ -244,12 +184,13 @@ async def chat_endpoint(
                 sender_user = db.query(User).filter(User.id == user_id).first()
                 sender_username = sender_user.username if sender_user else "Unknown"
 
+                from app.utils.datetime_utils import to_iso8601
                 # 6-1. 보낸 사람(나)에게 전송할 메시지
                 message_for_sender = {
                     "id": new_message.id,
                     "text": new_message.message,
                     "sender": "me",
-                    "timestamp": new_message.created_at.isoformat() + "Z",
+                    "timestamp": to_iso8601(new_message.created_at),
                 }
                 
                 # 6-2. 받는 사람에게 전송할 메시지
@@ -257,7 +198,7 @@ async def chat_endpoint(
                     "id": new_message.id,
                     "text": new_message.message,
                     "sender": sender_username,  # 보낸 사람의 username
-                    "timestamp": new_message.created_at.isoformat() + "Z",
+                    "timestamp": to_iso8601(new_message.created_at),
                 }
             finally:
                 db.close()
@@ -278,12 +219,13 @@ async def chat_endpoint(
 
             # 8. 상대방의 다른 모든 연결(Presence 등)에게도 글로벌 알림 전송 (배경 알림용)
             if manager.is_user_online(friend_id):
+                from app.utils.datetime_utils import now_utc, to_iso8601
                 global_notification = {
                     "type": "new_message",
                     "sender_id": user_id,
                     "sender_username": sender_username,
                     "text": data, # 원본 메시지
-                    "timestamp": datetime.now().isoformat() + "Z"
+                    "timestamp": to_iso8601(now_utc())
                 }
                 friend_connections = manager.user_connections.get(friend_id, set())
                 for friend_ws in friend_connections:
@@ -294,10 +236,9 @@ async def chat_endpoint(
                             pass
 
     except WebSocketDisconnect:
-        # 연결 끊김 처리
-        manager.disconnect(user_id, friend_id)
-        manager.remove_user_connection(user_id, websocket)  # 온라인 상태에서 제거
+        print(f"[WebSocket] User {user_id} disconnected")
     except Exception as e:
-        print(f"Error: {e}")
+        print(f"[WebSocket] Error: {e}")
+    finally:
         manager.disconnect(user_id, friend_id)
-        manager.remove_user_connection(user_id, websocket)  # 온라인 상태에서 제거
+        manager.remove_user_connection(user_id, websocket)
