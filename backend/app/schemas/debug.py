@@ -26,4 +26,10 @@ class GithubAnalysisResult(BaseModel):
     readme_summary: Optional[str] = None     # Readme (Docs)
     feature_summary: Optional[str] = None  # [New] 구조 요약
     change_summary: Optional[List[str]] = None
-    analyzed_at: str = Field(default_factory=lambda: datetime.now().isoformat())
+    analyzed_at: str = Field(default_factory=lambda: "2024-01-01T00:00:00Z") # Default placeholder
+    
+    @classmethod
+    def create_result(cls, **kwargs):
+        from app.utils.datetime_utils import now_utc, to_iso8601
+        kwargs['analyzed_at'] = to_iso8601(now_utc())
+        return cls(**kwargs)

@@ -107,12 +107,29 @@ class ReorderRequest(BaseModel):
 # =================================================================
 
 class GenerateContentRequest(BaseModel):
-    source_repo: str
-    period_days: int = 3
-    template_type: Literal["tech_blog", "docs"] = "tech_blog"
+    # --- 공통 필드 ---
+    # 프론트엔드 호환성을 위해 alias나 optional 처리
+    source_repo: Optional[str] = None 
+    repo_name: Optional[str] = None # Docs 모드에서 주로 사용
+    
+    blog_repo: Optional[str] = None
     user_prompt: Optional[str] = ""
-    blog_repo: str
+    template_type: str = "tech_blog" # tech_blog | docs_copilot | docs_recommend
+    type: Optional[str] = None       # 프론트엔드에서 type으로 보낼 경우 대비
+
+    # --- Tech Blog 전용 ---
+    period_days: Optional[int] = 3
     selected_category: Optional[str] = "General"
+
+    # --- Docs Copilot / Recommend 전용 ---
+    branch: Optional[str] = "main"
+    doc_path: Optional[str] = None
+    doc_title: Optional[str] = None     # 추천 기능용
+    doc_context: Optional[str] = None   # 추천 기능용
+    reference_files: Optional[List[str]] = []
+
+    class Config:
+        extra = "ignore" # 정의되지 않은 필드가 와도 에러 내지 않음
 
 # AI 하위 모델 정의
 class TopicItem(BaseModel):

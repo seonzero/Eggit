@@ -22,10 +22,10 @@ class AiPostingService:
         
         # 1. LLM 초기화
         self.llm = ChatOpenAI(
-            model=settings.OPENAI_MODEL_NAME, # "gpt-4o" 권장
+            model=settings.OPENAI_MODEL_NAME, 
             api_key=settings.OPENAI_API_KEY,
             temperature=0.7,
-            max_tokens=4000
+            max_tokens=20000
         )
         
         # 2. Structured Output 설정 (Pydantic 강제 - 호환성 유지)
@@ -80,8 +80,8 @@ class AiPostingService:
             feature_summary = str(feature_summary)
 
         # 토큰 제한 방지 (Safety Truncation)
-        MAX_CHANGES_LENGTH = 8000
-        MAX_SUMMARY_LENGTH = 3000
+        MAX_CHANGES_LENGTH = 10000
+        MAX_SUMMARY_LENGTH = 5000
         
         if len(detailed_changes) > MAX_CHANGES_LENGTH:
             detailed_changes = detailed_changes[:MAX_CHANGES_LENGTH] + "\n\n...(Truncated)"

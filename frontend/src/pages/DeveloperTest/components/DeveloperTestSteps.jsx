@@ -173,7 +173,7 @@ export const EggView = ({ animState, onEggClick }) => {
         return (
             <GridBg>
                 <div className="relative z-10 animate-shake">
-                    <img src={eggImage} alt="cracking egg" className="w-[30rem] h-[30rem] object-contain drop-shadow-[10px_10px_0_0_rgba(45,55,72,0.1)] opacity-90" />
+                    <img src={eggImage} alt="cracking egg" className="w-[30rem] h-[30rem] object-contain drop-shadow-[10px_10px_0_0_rgba(45,55,72,0.1)]" />
                 </div>
             </GridBg>
         );

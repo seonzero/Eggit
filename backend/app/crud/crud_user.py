@@ -8,11 +8,12 @@ def get_by_github_id(db: Session, github_id: int):
     return db.query(User).filter(User.github_id == github_id).first()
 
 def create_or_update_user(db: Session, github_user: dict, tokens: dict):
+    from app.utils.datetime_utils import now_utc
     # 1. 토큰 만료 시간 계산
     expires_in = tokens.get("expires_in") # 보통 초 단위
     expires_at = None
     if expires_in:
-        expires_at = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
+        expires_at = now_utc() + timedelta(seconds=expires_in)
 
     # 2. 이미 존재하는 유저인지 확인
     user = get_by_github_id(db, github_id=github_user["id"])

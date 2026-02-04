@@ -1,5 +1,7 @@
 import React from 'react';
-import { Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Trash2, ExternalLink, ArrowRight } from 'lucide-react';
+import { useGeneration } from '../../contexts/GenerationContext';
 
 const SystemLogsPanel = ({
     chatPanelRef,
@@ -14,8 +16,69 @@ const SystemLogsPanel = ({
     handleDeleteGuestbook,
     guestbookText,
     setGuestbookText,
-    handleWriteGuestbook
+    handleWriteGuestbook,
+    // [NEW] deployment 관련 props
+    deployStatus,
+    resultUrl
 }) => {
+    const navigate = useNavigate();
+    const { tasks, removeTask } = useGeneration();
+
+    // [New] 완료된 작업 목록 필터링 (다중 작업 지원)
+    const completedTasks = Object.entries(tasks || {})
+        .filter(([_, task]) => task.status === 'success')
+        .map(([id, task]) => {
+            const taskType = task.type || task.requestPayload?.template_type || '';
+            const isTech = taskType.includes('tech_blog') || (task.requestPayload?.template_type === 'tech_blog');
+            return {
+                id,
+                isTech,
+                label: isTech ? 'Tech 블로그 완성! (확인하기)' : 'Docs 문서 완성! (확인하기)',
+                targetTab: isTech ? 'tech' : 'docs',
+                taskData: task,
+                taskType: isTech ? 'tech_blog' : taskType // 정확한 타입 전달
+            };
+        });
+
+    const handleTaskResultClick = (item) => {
+        const { id, targetTab, taskData, taskType } = item;
+        const link = `/blog/post?tab=${targetTab}`;
+        const payload = taskData.requestPayload || {};
+
+        // 작업 제거 (이동 후 목록에서 사라짐)
+        removeTask(id);
+
+        navigate(link, {
+            state: {
+                restoreId: id,
+                aiResult: taskData.result,
+                taskType: taskType,
+                activeTab: targetTab,
+                blogRepo: payload.blog_repo || payload.source_repo,
+                sourceRepo: payload.source_repo,
+                category: payload.selected_category
+            }
+        });
+    };
+
+    // [New] 로그 아이템 클릭 핸들러 (개별 작업 이동)
+    const handleLogClick = (log) => {
+        if (!log.link) return;
+
+        if (log.navState) {
+            // 작업 완료 처리 (목록에서 제거)
+            if (log.navState.restoreId) {
+                removeTask(log.navState.restoreId);
+            }
+            // 해당 탭 및 데이터와 함께 이동
+            navigate(log.link, {
+                state: log.navState
+            });
+        } else {
+            navigate(log.link);
+        }
+    };
+
     return (
         <div
             ref={chatPanelRef}
@@ -49,32 +112,56 @@ const SystemLogsPanel = ({
                 {/* Logs Area */}
                 <div className={`flex-1 overflow-y-auto px-5 py-4 space-y-2 no-scrollbar ${chatMinimized ? 'hidden' : ''}`}>
                     {chatLogs.map((log) => (
-                        <div key={log.id} className="flex items-center justify-between group/log animate-slide-in">
+                        <div
+                            key={log.id}
+                            onClick={() => handleLogClick(log)}
+                            className={`flex items-center justify-between group/log animate-slide-in ${log.link ? 'cursor-pointer hover:bg-white/10 rounded px-2 -mx-2 transition-colors border border-transparent hover:border-white/20' : ''}`}
+                            title={log.link ? "클릭하여 결과 확인" : ""}
+                        >
                             <div className="flex items-start gap-2 min-w-0">
                                 <span className={`text-[10px] font-black ${log.type === 'complete' ? 'text-green-400' :
                                     log.type === 'greeting' ? 'text-blue-400' :
                                         log.type === 'quote' ? 'text-yellow-300' :
                                             log.type === 'guestbook' ? 'text-pink-400' : 'text-orange-400'
                                     } flex-shrink-0`}>[{log.timestamp}]</span>
-                                <span className={`text-sm font-bold leading-relaxed truncate ${log.type === 'quote' ? 'text-yellow-50' : 'text-white'}`}>
+                                <span className={`text-sm font-bold leading-relaxed truncate ${log.type === 'quote' ? 'text-yellow-50' : 'text-white'} ${log.link ? 'underline decoration-white/30 underline-offset-4' : ''}`}>
                                     {log.text}
                                 </span>
                             </div>
                             {log.type === 'guestbook' && (isMe || log.authorId === currentUser?.id) && (
                                 <button
-                                    onClick={() => handleDeleteGuestbook(log.dbId)}
+                                    onClick={(e) => { e.stopPropagation(); handleDeleteGuestbook(log.dbId); }}
                                     className="opacity-0 group-hover/log:opacity-100 p-1 hover:bg-white/10 rounded transition-all text-red-400 flex-shrink-0"
                                     title="삭제"
                                 >
                                     <Trash2 size={14} />
                                 </button>
                             )}
+                            {/* Link Indicator */}
+                            {log.link && <ExternalLink size={14} className="text-white/50 ml-2" />}
                         </div>
                     ))}
                 </div>
 
+                {/* [NEW] 완료된 작업 목록 (다중 버튼 지원) */}
+                {completedTasks.length > 0 && !chatMinimized && (
+                    <div className="px-5 py-3 bg-gradient-to-r from-green-500/20 to-blue-500/20 border-t border-white/10 space-y-2 max-h-32 overflow-y-auto custom-scrollbar">
+                        {completedTasks.map((item) => (
+                            <button
+                                key={item.id}
+                                onClick={() => handleTaskResultClick(item)}
+                                className="flex items-center justify-center gap-2 w-full py-2.5 bg-white/90 hover:bg-white text-gray-900 rounded-lg font-bold text-sm transition-all hover:scale-105 shadow-lg group animate-fade-in"
+                            >
+                                <ExternalLink size={16} className="group-hover:rotate-12 transition-transform" />
+                                <span>{item.label}</span>
+                                <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
+                            </button>
+                        ))}
+                    </div>
+                )}
+
                 {/* Friend Guestbook Input */}
-                {!isMe && !chatMinimized && (
+                {!isMe && !chatMinimized && completedTasks.length === 0 && (
                     <form onSubmit={handleWriteGuestbook} className="px-5 py-3 bg-white/5 border-t border-white/10 flex gap-2">
                         <input
                             type="text"

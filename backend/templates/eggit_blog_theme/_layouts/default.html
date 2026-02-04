@@ -90,7 +90,7 @@ layout: compress
         const isLocal = hostname.includes('localhost') || hostname.includes('127.0.0.1');
 
         // [2] API 주소 자동 전환 (배포되면 실서버, 로컬이면 로컬서버)
-        const apiBaseUrl = isLocal ? 'http://localhost:8000' : 'https://api.eggit.com';
+        const apiBaseUrl = isLocal ? 'http://localhost:8000' : 'https://i14b107.p.ssafy.io';
 
         // [3] 유저명 자동 추출 (핵심)
         // - 배포 환경(github.io): 도메인 앞자리('user'.github.io)를 가져옴 -> 자동화 완료
