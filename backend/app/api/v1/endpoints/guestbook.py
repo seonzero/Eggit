@@ -50,7 +50,7 @@ def get_guestbook_list(
     owner_id: int,
     db: Session = Depends(deps.get_db)
 ):
-    entries = db.query(Guestbook).filter(Guestbook.owner_id == owner_id).order_by(Guestbook.created_at.asc()).all()
+    entries = db.query(Guestbook).filter(Guestbook.owner_id == owner_id).order_by(Guestbook.created_at.desc()).all()
     
     result = []
     for e in entries:
