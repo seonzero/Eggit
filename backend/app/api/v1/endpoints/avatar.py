@@ -50,14 +50,14 @@ def read_my_avatar(
     
     # Calculate today's exp
     from app.models.quest import UserQuest, Quest, QuestStatus
-    from datetime import datetime, timezone
+    from app.utils.datetime_utils import get_kst_date
     from sqlalchemy import func
     
-    today = datetime.now(timezone.utc).date()
+    today_kst = get_kst_date()
     today_quests = db.query(UserQuest).join(Quest).filter(
         UserQuest.user_id == current_user.id,
         UserQuest.status == QuestStatus.CLAIMED,
-        func.date(UserQuest.completed_at) == today
+        func.date(UserQuest.completed_at) == today_kst
     ).all()
     
     today_exp = sum(uq.quest.exp_reward for uq in today_quests)

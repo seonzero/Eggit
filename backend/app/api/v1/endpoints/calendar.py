@@ -9,15 +9,18 @@ from app.schemas.calendar import CalendarEventDto
 router = APIRouter()
 
 @router.get("/events", response_model=List[CalendarEventDto])
-def get_my_calendar_events(
+def get_calendar_events(
+    user_id: int = None,
     db: Session = Depends(deps.get_db),
     current_user = Depends(deps.get_current_user)
 ):
     """
-    내 모든 블로그 포스트 활동 로그를 가져옵니다.
+    모든 블로그 포스트 활동 로그를 가져옵니다.
     """
+    effective_user_id = user_id if user_id else current_user.id
+    
     posts = db.query(BlogPost).filter(
-        BlogPost.user_id == current_user.id
+        BlogPost.user_id == effective_user_id
     ).order_by(BlogPost.created_at.desc()).all()
 
     results = []

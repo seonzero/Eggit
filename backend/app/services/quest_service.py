@@ -3,7 +3,7 @@ from app.models.quest import Quest, UserQuest, QuestStatus, QuestTitle
 from app.services import avatar_service
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any
-from app.utils.datetime_utils import now_utc, get_monday_of_week_kst
+from app.utils.datetime_utils import now_utc, now_kst, to_kst, get_monday_of_week_kst, to_utc
 
 # ------------------------------------------------------------------
 # [Core] 주간 출석 체크 (월-일 중 5일 출석)
@@ -20,13 +20,14 @@ def check_weekly_attendance(db: Session, user_id: int) -> Optional[Dict[str, Any
 
     now = now_utc()
     monday = get_monday_of_week_kst(now)
+    monday_kst_date = to_kst(monday).date()
     
     # ✨ Daily CheckinLog 테이블에서 이번 주 출석 횟수 조회
     from app.models.checkin import DailyCheckinLog
     
     checkins = db.query(DailyCheckinLog).filter(
         DailyCheckinLog.user_id == user_id,
-        DailyCheckinLog.checkin_date >= monday.date()
+        DailyCheckinLog.checkin_date >= monday_kst_date
     ).all()
     
     checkin_count = len(checkins)
@@ -37,10 +38,10 @@ def check_weekly_attendance(db: Session, user_id: int) -> Optional[Dict[str, Any
     ).first()
     
     if user_quest:
-        if user_quest.status == QuestStatus.CLAIMED and user_quest.completed_at and user_quest.completed_at >= monday:
+        if user_quest.status == QuestStatus.CLAIMED and user_quest.completed_at and to_utc(user_quest.completed_at) >= monday:
             return None
         
-        is_new_week = user_quest.completed_at and user_quest.completed_at < monday
+        is_new_week = user_quest.completed_at and to_utc(user_quest.completed_at) < monday
         user_quest.weekly_checkin_count = checkin_count
         
         if is_new_week or (checkin_count >= 5 and user_quest.status != QuestStatus.COMPLETED):
@@ -84,8 +85,9 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
     if not daily_quest:
         return None
     
+    from app.utils.datetime_utils import now_kst, to_kst
     now = now_utc()
-    today = now.date()
+    today_kst = now_kst().date()
     
     from app.crud import crud_avatar
     avatar = crud_avatar.get_avatar_by_user_id(db, user_id)
@@ -100,7 +102,7 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
         # 오늘 출석 기록 시도
         checkin_log = DailyCheckinLog(
             user_id=user_id,
-            checkin_date=today
+            checkin_date=today_kst
         )
         db.add(checkin_log)
         db.flush()  # DB에 반영하여 UniqueConstraint 체크
@@ -126,6 +128,9 @@ def auto_check_in_user(db: Session, user_id: int) -> Optional[Dict[str, Any]]:
             db.add(user_quest)
         
         db.commit()
+
+        # ✨ 주간 출석 현황 즉시 업데이트 (사용자가 '보상 받기'를 누르기 전에도 circles가 채워지도록)
+        check_weekly_attendance(db, user_id)
         
         message = "출석 퀘스트 달성! '보상 받기' 버튼을 눌러 경험치를 수령하세요."
         
@@ -157,7 +162,7 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
     if not quest:
         return None
         
-    today = now_utc().date()
+    today = now_kst().date()
 
     
     existing_quest = db.query(UserQuest).filter(
@@ -166,7 +171,7 @@ def complete_quest_by_title(db: Session, user_id: int, quest_title: QuestTitle) 
     ).first() 
     
     if existing_quest:
-        last_completed = existing_quest.completed_at.date() if existing_quest.completed_at else None
+        last_completed = to_kst(existing_quest.completed_at).date() if existing_quest.completed_at else None
         freq_str = str(quest.frequency.name if hasattr(quest.frequency, 'name') else quest.frequency)
 
         # [DAILY]
@@ -288,7 +293,7 @@ def check_guestbook_quest_achievements(db: Session, user_id: int) -> Optional[Di
         UserQuest.user_id == user_id,
         UserQuest.quest_id == quest.id,
         UserQuest.status.in_([QuestStatus.COMPLETED, QuestStatus.CLAIMED]),
-        UserQuest.completed_at >= monday
+        UserQuest.completed_at >= monday.replace(tzinfo=None)
     ).first()
 
     if already_done:
@@ -297,7 +302,7 @@ def check_guestbook_quest_achievements(db: Session, user_id: int) -> Optional[Di
     from app.models.guestbook import Guestbook
     count = db.query(Guestbook).filter(
         Guestbook.author_id == user_id,
-        Guestbook.created_at >= monday
+        Guestbook.created_at >= monday.replace(tzinfo=None)
     ).count()
 
     if count >= 3:

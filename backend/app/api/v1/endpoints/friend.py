@@ -259,7 +259,7 @@ def visit_friend_home(
     from app.models.visit import UserVisit
     from app.models.quest import QuestTitle
     from app.services import quest_service
-    from datetime import datetime, timezone
+    from app.utils.datetime_utils import get_kst_date
     
     # 1. 대상 유저 존재 확인
     target_user = db.query(User).filter(User.id == friend_id).first()
@@ -270,11 +270,11 @@ def visit_friend_home(
         raise HTTPException(status_code=400, detail="자신의 홈피 방문은 카운팅되지 않습니다.")
 
     # 2. 오늘 이미 방문했는지 확인
-    today = datetime.now(timezone.utc).date()
+    today_kst = get_kst_date()
     existing_visit = db.query(UserVisit).filter(
         UserVisit.visitor_id == current_user.id,
         UserVisit.owner_id == friend_id,
-        UserVisit.visit_date == today
+        UserVisit.visit_date == today_kst
     ).first()
     
     visit_result = "already_visited_today"
@@ -285,7 +285,7 @@ def visit_friend_home(
             new_visit = UserVisit(
                 visitor_id=current_user.id,
                 owner_id=friend_id,
-                visit_date=today
+                visit_date=today_kst
             )
             db.add(new_visit)
             

@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, BookOpen, FileText, ExternalLink, RefreshCw, X } from 'lucide-react';
 import apiClient from '../../utils/apiClient';
 
-const BlogCalendar = () => {
+const BlogCalendar = ({ userId = null }) => {
     const [currentDate, setCurrentDate] = useState(new Date());
     const [events, setEvents] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -23,7 +23,8 @@ const BlogCalendar = () => {
     const fetchEvents = async () => {
         setLoading(true);
         try {
-            const res = await apiClient.get('/calendar/events');
+            const url = userId ? `/calendar/events?user_id=${userId}` : '/calendar/events';
+            const res = await apiClient.get(url);
             setEvents(res.data);
         } catch (err) {
             console.error("캘린더 데이터 로드 실패:", err);
@@ -48,7 +49,7 @@ const BlogCalendar = () => {
             window.removeEventListener('calendarUpdate', handleRefresh);
             document.removeEventListener('mousedown', handleClickOutside);
         };
-    }, []);
+    }, [userId]);
 
     // 2. 달력 계산
     const getDaysInMonth = (date) => {

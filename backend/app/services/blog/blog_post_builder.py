@@ -5,8 +5,9 @@ from app.schemas.blog import FinalPostRequest
 
 class BlogPostBuilder:
     def __init__(self, request: FinalPostRequest):
+        from app.utils.datetime_utils import now_kst
         self.req = request
-        self.now = datetime.now()
+        self.now = now_kst()
         self.date_str = self.now.strftime("%Y-%m-%d %H:%M:%S +0900")
         self.date_only = self.now.strftime("%Y-%m-%d")
 

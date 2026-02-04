@@ -29,7 +29,7 @@ class BlogPost(Base):
     post_url = Column(Text, nullable=False)
 
     # 4. 시간 정보
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+    created_at = Column(DateTime, server_default=func.now(), index=True)
 
     # 관계 설정
     user = relationship("User", back_populates="posts")
@@ -72,7 +72,6 @@ class UserDashboard(Base):
     github_stats = Column(JSON, default=dict, comment="커밋 수, 스타 수 등 깃허브 활동 데이터")
     
     last_github_updated_at = Column(DateTime, nullable=True, comment="깃허브 데이터 마지막 갱신 시점")
-
     # 관계 설정
     user = relationship("User", back_populates="dashboard")
 

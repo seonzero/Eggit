@@ -13,6 +13,6 @@ class GuestbookResponse(GuestbookBase):
     owner_id: int
     author_id: Optional[int] = None
     author_name: Optional[str] = None
-    created_at: datetime
+    created_at: str
 
     model_config = ConfigDict(from_attributes=True)
