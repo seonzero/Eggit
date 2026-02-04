@@ -13,8 +13,9 @@ const MainAvatarScene = ({
     currentQuote,
     avatarSrc,
     deployStatus,
-    deployMessage,
-    navigate
+    navigate,
+    showLogo = true,
+    showToggle = true
 }) => {
     return (
         <div className="flex flex-col h-full relative" style={{ zIndex: 0 }}>
@@ -28,25 +29,30 @@ const MainAvatarScene = ({
                 <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
 
                 {/* Logo Section */}
-                <div className="absolute top-6 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex justify-center w-full">
-                    <img src={TitleLogo} alt="Eggit Logo" className="w-48 h-auto opacity-90" />
-                </div>
+                {showLogo && (
+                    <div className="absolute top-6 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex justify-center w-full">
+                        <img src={TitleLogo} alt="Eggit Logo" className="w-48 h-auto opacity-90" />
+                    </div>
+                )}
 
                 {/* Outside Toggle */}
-                <div className="absolute top-4 right-4 z-20">
-                    <button
-                        onClick={() => setIsOutside(!isOutside)}
-                        className="w-14 h-14 bg-white/50 backdrop-blur-xl border-2 border-white rounded-2xl flex items-center justify-center cursor-pointer hover:bg-white/60 hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.15)] group"
-                        title={isOutside ? "집 안으로" : "밖으로"}
-                    >
-                        {isOutside ? (
-                            <Home size={28} className="text-indigo-600 group-hover:text-indigo-700" />
-                        ) : (
-                            <Sun size={28} className="text-amber-500 group-hover:text-amber-600" />
-                        )}
-                    </button>
-                </div>
+                {showToggle && (
+                    <div className="absolute top-4 right-4 z-20">
+                        <button
+                            onClick={() => setIsOutside(!isOutside)}
+                            className="w-14 h-14 bg-white/50 backdrop-blur-xl border-2 border-white rounded-2xl flex items-center justify-center cursor-pointer hover:bg-white/60 hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.15)] group"
+                            title={isOutside ? "집 안으로" : "밖으로"}
+                        >
+                            {isOutside ? (
+                                <Home size={28} className="text-indigo-600 group-hover:text-indigo-700" />
+                            ) : (
+                                <Sun size={28} className="text-amber-500 group-hover:text-amber-600" />
+                            )}
+                        </button>
+                    </div>
+                )}
             </div>
+
 
             {/* Avatar Area */}
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 5, paddingTop: '25%', paddingBottom: '5%' }}>

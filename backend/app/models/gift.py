@@ -23,5 +23,5 @@ class DailyGift(Base):
     is_opened = Column(Boolean, default=False)   # 상자 오픈 여부
     is_solved = Column(Boolean, default=False)   # 퀴즈 정답 맞춤 여부
     
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    created_at = Column(DateTime, server_default=func.now())
     user = relationship("User", back_populates="daily_gifts")

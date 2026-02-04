@@ -66,10 +66,10 @@ const RightSideDashboard = ({ analytics, isMe, onOpenGuestbook }) => {
                 {isMe && (
                     <button
                         onClick={onOpenGuestbook}
-                        className="bg-[#f5f5f5] hover:bg-violet-200/80 rounded-2xl p-3 flex flex-col justify-center items-center text-violet-700 transition-all shadow-md active:scale-95 h-24 group relative border-2 border-violet-300 overflow-hidden"
+                        className="bg-violet-100/80 hover:bg-violet-200 rounded-2xl p-3 flex flex-col justify-center items-center text-violet-700 transition-all shadow-md active:scale-95 h-24 group relative border-2 border-violet-300 overflow-hidden"
                     >
-                        <div className="absolute top-2 left-2 p-1 bg-[#F5F5F5] rounded-lg group-hover:bg-violet-300/50 transition-colors">
-                            <ArrowUpRight size={12} className="text-violet-600" />
+                        <div className="absolute top-2 left-2 p-1 bg-violet-200/70 rounded-lg group-hover:bg-violet-300 transition-colors">
+                            <ArrowUpRight size={12} className="text-violet-700" />
                         </div>
                         <BookOpen size={24} className="mb-1 group-hover:scale-110 transition-transform text-violet-600" />
                         <span className="text-[14px] font-black uppercase tracking-widest">방명록</span>

@@ -206,7 +206,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     useEffect(() => {
         loadAvatar();
         if (isMe) {
-            setChatLogs([{ id: 'greeting', type: 'greeting', text: '안녕! 오늘도 힘내서 코딩하자! 💪', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }]);
+            setChatLogs([]);
         } else {
             loadGuestbookLogs();
         }
@@ -226,14 +226,28 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         };
     }, [isMe, targetUserId]);
 
-    // Random quote
+    // Random quote sync
     useEffect(() => {
         if (!isMe) { setCurrentQuote(""); return; }
         if (deployStatus !== 'idle') return;
+
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
+
+        // 말풍선과 채팅 로그를 동시 업데이트 (동일 변수 사용)
         setCurrentQuote(randomQuote);
-        const newLog = { id: `quote-${Date.now()}`, type: 'quote', text: `🗨️ ${randomQuote}`, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
-        setChatLogs(prev => [...prev.slice(-19), newLog]);
+
+        const newLog = {
+            id: `quote-${Date.now()}`,
+            type: 'quote',
+            text: `🗨️ ${randomQuote}`,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+
+        setChatLogs(prev => {
+            // [Guard] 동일한 멘트가 이미 마지막 로그에 있다면 중복 추가 방지 (Strict Mode 등 대응)
+            if (prev.length > 0 && prev[prev.length - 1].text === `🗨️ ${randomQuote}`) return prev;
+            return [...prev.slice(-19), newLog];
+        });
     }, [isMe, deployStatus]);
 
     const handleWriteGuestbook = async (e) => {

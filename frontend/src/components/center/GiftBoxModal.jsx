@@ -82,11 +82,14 @@ const GiftBoxModal = ({ onClose }) => {
     if (step === 'closed') return null;
 
     return (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+        <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm"
+            onClick={onClose}
+        >
 
             {/* 1. 선물 상자 오픈 애니메이션 */}
             {step === 'opening' && (
-                <div className="flex flex-col items-center animate-bounce">
+                <div className="flex flex-col items-center animate-bounce" onClick={(e) => e.stopPropagation()}>
                     <Gift size={120} className="text-pink-500 drop-shadow-[0_0_20px_rgba(236,72,153,0.6)]" />
                     <p className="text-white font-bold mt-4 text-xl animate-pulse">선물을 여는 중...</p>
                 </div>
@@ -94,7 +97,7 @@ const GiftBoxModal = ({ onClose }) => {
 
             {/* 2. 선물 내용 (Windows 모달 스타일) */}
             {step === 'opened' && giftContent && (
-                <div className="w-[92%] max-w-3xl bg-white border-[3px] border-[#2D3748] overflow-hidden flex flex-col max-h-[90vh] animate-scale-in">
+                <div className="w-[92%] max-w-3xl bg-white border-[3px] border-[#2D3748] overflow-hidden flex flex-col max-h-[90vh] animate-scale-in" onClick={(e) => e.stopPropagation()}>
 
                     {/* Retro Title Bar */}
                     <div className="bg-[#B3E5FC] border-b-[3px] border-[#2D3748] px-5 py-3 flex items-center justify-between">
@@ -197,7 +200,7 @@ const GiftBoxModal = ({ onClose }) => {
                                             </div>
                                         </div>
                                     ) : quizResult === 'incorrect' ? (
-                                        <div className="w-full bg-[#FED7D7] border-[3px] border-[#2D3748] p-5 flex items-center gap-4 animate-evolution-shake shadow-[6px_6px_0_0_#FEB2B2]">
+                                        <div className="w-full bg-[#FED7D7] border-[3px] border-[#2D3748] p-5 flex items-center gap-4 animate-shake shadow-[6px_6px_0_0_#FEB2B2]">
                                             <AlertCircle className="text-[#C53030]" size={24} />
                                             <span className="font-black text-[#822727] text-lg" style={{ fontFamily: 'Umdot' }}>오답입니다. 다시 시도해보세요!</span>
                                         </div>

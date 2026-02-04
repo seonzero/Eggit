@@ -329,7 +329,56 @@ def task_post_to_blog(self, token: str, post_data_dict: dict, user_id: int):
 
 
 # =================================================================
-# 6. Daily Gift 워커
+# 5. 주간 퀘스트 데이터 정리 워커 (Cleanup)
+# =================================================================
+@celery_app.task
+def task_cleanup_old_quest_records():
+    """
+    매주 월요일 00:00에 실행
+    - 데일리/위클리 퀘스트 완료 기록 중 30일(1개월)이 지난 기록을 삭제하여 DB 최적화
+    - 'ONE_TIME' 방식이 아닌 것들만 선별삭제하며, 데이터 이력을 보존하기 위해 최근 1개월 데이터는 남겨둠
+    """
+    from app.db.session import SessionLocal
+    from app.models.quest import Quest, UserQuest, QuestFrequency
+    from datetime import datetime, timezone, timedelta
+    
+    db = SessionLocal()
+    try:
+        logger.info("🧹 Starting weekly quest cleanup (preserving last 30 days)...")
+        
+        # 1. 데일리/위클리 퀘스트 ID 목록 가져오기
+        repeatable_quest_ids = [
+            q.id for q in db.query(Quest.id).filter(
+                Quest.frequency.in_([QuestFrequency.DAILY, QuestFrequency.WEEKLY])
+            ).all()
+        ]
+        
+        if not repeatable_quest_ids:
+            return "No repeatable quests to cleanup."
+
+        # 2. 30일 전 기준점 계산
+        from app.utils.datetime_utils import days_ago_utc
+        thirty_days_ago = days_ago_utc(30)
+
+        # 3. 해당 퀘스트 중 기준점 이전의 기록만 삭제
+        deleted_count = db.query(UserQuest).filter(
+            UserQuest.quest_id.in_(repeatable_quest_ids),
+            UserQuest.completed_at < thirty_days_ago.replace(tzinfo=None)
+        ).delete(synchronize_session=False)
+        
+        db.commit()
+        logger.info(f"✅ Cleanup complete: Deleted {deleted_count} records older than 30 days.")
+        return f"Successfully deleted {deleted_count} records."
+        
+    except Exception as e:
+        logger.error(f"❌ Cleanup Task Failed: {e}")
+        db.rollback()
+        return str(e)
+    finally:
+        db.close()
+
+# =================================================================
+# 6. [Daily Gift] 선물 생성 워커 (개별 유저용)
 # =================================================================
 @celery_app.task(bind=True)
 def task_generate_user_gift(self, user_id: int, force_update: bool = False):
@@ -349,9 +398,8 @@ def task_schedule_daily_gifts(self):
     """
     db = SessionLocal()
     try:
-        # 오늘 날짜 기준
-        # (주의: 서버 시간대가 UTC라면 08:30 실행 시 날짜는 동일. KST 17:30이어도 날짜는 동일)
-        target_date = datetime.now().strftime("%Y-%m-%d")
+        from app.utils.datetime_utils import now_kst
+        target_date = now_kst().strftime("%Y-%m-%d")
         
         # 1. 활성 유저 조회
         users = db.query(User).filter(User.is_active == True).all()

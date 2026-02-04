@@ -2,7 +2,7 @@
  * 공통 패널 컴포넌트
  */
 export const Panel = ({ children, className = "", useTile = true }) => (
-    <div className={`flex flex-col relative ${useTile ? 'panel-border' : 'bg-white border-2 border-gray-300 shadow-sm'} ${className}`}>
+    <div className={`flex flex-col relative overflow-visible ${useTile ? 'panel-border' : 'bg-white border-2 border-gray-300 shadow-sm'} ${className}`}>
         <div className={`flex-1 overflow-auto ${useTile ? 'panel-content-tight' : 'p-5'}`}>
             {children}
         </div>

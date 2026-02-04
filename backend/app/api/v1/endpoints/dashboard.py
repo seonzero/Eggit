@@ -8,10 +8,22 @@ router = APIRouter()
 # 1. 대시보드 조회 API (Auth Required)
 @router.get("/summary")
 def get_dashboard(
+    user_id: int = None,
     db: Session = Depends(deps.get_db),
     current_user = Depends(deps.get_current_user)
 ):
-    return dashboard_service.get_combined_dashboard(db, current_user)
+    from app.models.user import User
+    
+    # 1. 대상 유저 결정 (특정 유저 ID가 있으면 그 유저, 없으면 나 자신)
+    if user_id:
+        target_user = db.query(User).filter(User.id == user_id).first()
+        if not target_user:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail="User not found")
+    else:
+        target_user = current_user
+
+    return dashboard_service.get_combined_dashboard(db, target_user)
 
 # 2. 방문자 트래킹 API (Public, No Auth)
 @router.post("/visit")

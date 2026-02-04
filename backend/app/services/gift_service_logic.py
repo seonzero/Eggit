@@ -32,8 +32,9 @@ async def generate_and_save_gift(user_id: int, db: Session = None, force_update:
             logger.warning(f"⚠️ User {user_id} not found or no token.")
             return
 
-        # 1. 오늘 이미 선물이 있는지 재확인
-        today_str = datetime.now().strftime("%Y-%m-%d")
+        from app.utils.datetime_utils import now_kst
+        # 1. 오늘 이미 선물이 있는지 재확인 (중복 방지)
+        today_str = now_kst().strftime("%Y-%m-%d")
         existing = db.query(DailyGift).filter(
             DailyGift.user_id == user.id, 
             DailyGift.target_date == today_str

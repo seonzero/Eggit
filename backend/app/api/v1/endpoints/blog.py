@@ -354,7 +354,8 @@ async def upload_blog_image(
         content = await file.read()
         
         # 1. 파일 경로 설정 (assets/img/posts/오늘날짜/파일명)
-        today_str = datetime.now().strftime("%Y/%m/%d")
+        from app.utils.datetime_utils import now_kst
+        today_str = now_kst().strftime("%Y/%m/%d")
         file_path = f"assets/img/posts/{today_str}/{file.filename}"
         
         # 2. GitHub에 파일 생성 (덮어쓰기 로직)

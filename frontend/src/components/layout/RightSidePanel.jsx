@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/useAuthStore';
 import useMessageStore from '../../store/useMessageStore';
@@ -40,14 +40,18 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     const { totalUnread = 0 } = useMessageStore();
 
     // [API] 데이터 로드
-    const loadData = async () => {
+    const loadData = useCallback(async () => {
         const token = localStorage.getItem('access_token');
         if (!token) return;
 
         try {
+            const questUrl = targetUserId ? `/quests/?user_id=${targetUserId}` : '/quests/';
+            const dashboardUrl = targetUserId ? `/dashboard/summary?user_id=${targetUserId}` : '/dashboard/summary';
+
+            console.log(`[RightSidePanel] Fetching data for user: ${targetUserId || 'me'}`);
             const [questsRes, dashboardRes] = await Promise.all([
-                apiClient.get('/quests/'),
-                apiClient.get('/dashboard/summary')
+                apiClient.get(questUrl),
+                apiClient.get(dashboardUrl)
             ]);
 
             if (Array.isArray(questsRes.data)) {
@@ -83,24 +87,24 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
         } catch (err) {
             console.error("데이터 로드 실패:", err);
         }
-    };
+    }, [targetUserId, lastWeeklyCount]); // targetUserId가 바뀔 때만 함수 재생성
 
     useEffect(() => {
         loadData();
 
-        const handleQuestUpdate = () => {
-            console.log("🔄 퀘스트 데이터 갱신 (Event)");
+        // 이벤트 리스너에서 최신 loadData를 참조하도록 설정
+        const handleUpdate = () => {
             loadData();
         };
 
-        window.addEventListener('questUpdated', handleQuestUpdate);
-        window.addEventListener('avatarUpdated', loadData);
+        window.addEventListener('questUpdated', handleUpdate);
+        window.addEventListener('avatarUpdated', handleUpdate);
 
         return () => {
-            window.removeEventListener('questUpdated', handleQuestUpdate);
-            window.removeEventListener('avatarUpdated', loadData);
+            window.removeEventListener('questUpdated', handleUpdate);
+            window.removeEventListener('avatarUpdated', handleUpdate);
         };
-    }, [isMe, targetUserId]);
+    }, [loadData]); // loadData(useCallback)가 변경될 때만 리스너 재등록
 
     // [Event] 사이드바 외부 클릭 감지
     useEffect(() => {
@@ -259,6 +263,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
                 onOpenGuestbook={openGuestbook}
             />
 
+            {/* Quest Panel */}
             <Panel className="flex-1 min-h-0">
                 <RightSideQuests
                     quests={quests}

@@ -10,6 +10,7 @@ from app.schemas.user import UserResponse
 from app.models.avatar import Avatar
 from app.models.dashboard import UserDashboard
 from app.services import quest_service
+from app.utils.datetime_utils import now_utc, now_kst
 
 # [New] 선물 관련 임포트
 from app.models.gift import DailyGift
@@ -41,7 +42,7 @@ async def login_github(
             today_visitors=0,
             tech_stack=[], 
             github_stats={},
-            last_github_updated_at=datetime.now()
+            last_github_updated_at=now_utc()
         )
         db.add(dashboard)
         db.commit()
@@ -56,7 +57,7 @@ async def login_github(
     # ============================================================================
     # 5. [Fixed] 데일리 선물 즉시 생성 (FastAPI BackgroundTasks 사용)
     # ============================================================================
-    today_str = datetime.now().strftime("%Y-%m-%d")
+    today_str = now_kst().strftime("%Y-%m-%d")
     existing_gift = db.query(DailyGift).filter(
         DailyGift.user_id == user.id,
         DailyGift.target_date == today_str
