@@ -115,6 +115,23 @@ export default function BlogPostingPage() {
     const [isLoading, setIsLoading] = useState(false);
     const pendingFiles = useRef(new Map());
     const processedTaskIdRef = useRef(new Set()); // [Fix] 중복 처리 방지 Refs
+    const [editorMode, setEditorMode] = useState('user'); // [New] 에디터 모드 (User/AI) 상태 관리
+
+    // [Fix] 다중 작업 상태 독립적 관리 (Tech/Docs 분리)
+    const techTask = Object.values(tasks || {}).find(t =>
+        t.status === 'processing' && (t.type === 'tech_blog' || t.requestPayload?.template_type === 'tech_blog')
+    );
+    const isTechProcessing = !!techTask;
+    const techTaskType = 'tech_blog';
+
+    const docsTask = Object.values(tasks || {}).find(t =>
+        t.status === 'processing' && (
+            t.type?.startsWith('docs') ||
+            t.requestPayload?.type?.startsWith('docs')
+        )
+    );
+    const isDocsProcessing = !!docsTask;
+    const docsTaskType = docsTask ? (docsTask.requestPayload?.type || docsTask.type) : null;
 
     // activeTab은 URL params와 동기화
     const activeTab = searchParams.get('tab') || storeActiveTab;
@@ -333,6 +350,10 @@ export default function BlogPostingPage() {
                 });
             }
         }
+        // [New] AI 결과 적용 시 자동으로 AI 모드로 전환
+        if (activeTab === targetTab) {
+            setEditorMode('ai');
+        }
     };
 
     // ========================================================================
@@ -350,51 +371,51 @@ export default function BlogPostingPage() {
 
     const handleRestoreUserWorkspace = () => {
         const target = activeTab === 'tech' ? userWorkspace.tech : userWorkspace.docs;
-        if (!target) return alert("저장된 사용자 작업 내용이 없습니다.");
-        if (window.confirm("사용자가 마지막으로 저장(Save)한 시점으로 되돌리시겠습니까?")) {
-            if (activeTab === 'tech') setTechData({ ...target });
-            else setDocsData({ ...target });
+        // [Fix] Alert 제거 & 데이터 없으면 빈 상태 로드 (Default)
+        if (!target) {
+            // 빈 상태로 초기화 (모드만 User로 변경)
+            return;
         }
+
+        if (activeTab === 'tech') setTechData({ ...target });
+        else setDocsData({ ...target });
     };
 
     const handleRestoreTechAI = () => {
-        if (!aiHistory.tech) return alert("저장된 Tech AI 데이터가 없습니다.");
-        if (window.confirm("현재 작성 내용을 지우고 AI 초안으로 되돌리시겠습니까?")) {
-            const h = aiHistory.tech;
-            setTechData({
-                markdownContent: h.markdown,
-                postTitle: h.title,
-                category: h.category,
-                tags: h.tags,
-                aiResult: h.aiResult,
-                imageInfo: h.imageInfo || { path: "", alt: "" },
-                options: h.options || { math: false, mermaid: false, pin: false },
-                mode: 'create'
-            });
+        const h = aiHistory.tech;
+        if (!h) {
+            // [Fix] Alert 제거, 빈 값이면 무시하거나 빈 상태
+            return;
         }
+        setTechData({
+            markdownContent: h.markdown,
+            postTitle: h.title,
+            category: h.category,
+            tags: h.tags,
+            aiResult: h.aiResult,
+            imageInfo: h.imageInfo || { path: "", alt: "" },
+            options: h.options || { math: false, mermaid: false, pin: false },
+            mode: 'create'
+        });
     };
 
     const handleRestoreDocsScan = () => {
-        if (!aiHistory.docsScan) return alert("저장된 파일 분석 결과가 없습니다.");
-        if (window.confirm("현재 파일 목록을 AI 추천 목록으로 되돌리시겠습니까?")) {
-            const h = aiHistory.docsScan;
-            setDocsData({
-                sourceFiles: h.sourceFiles,
-                selectedRefs: h.recommendedRefs
-            });
-        }
+        const h = aiHistory.docsScan;
+        if (!h) return;
+        setDocsData({
+            sourceFiles: h.sourceFiles,
+            selectedRefs: h.recommendedRefs
+        });
     };
 
     const handleRestoreDocsContent = () => {
-        if (!aiHistory.docsContent) return alert("저장된 문서 초안이 없습니다.");
-        if (window.confirm("현재 에디터 내용을 지우고 AI 초안으로 되돌리시겠습니까?")) {
-            const h = aiHistory.docsContent;
-            setDocsData({
-                markdownContent: h.markdown,
-                imageInfo: h.imageInfo || { path: "", alt: "" },
-                options: h.options || { nav_order: "" }
-            });
-        }
+        const h = aiHistory.docsContent;
+        if (!h) return;
+        setDocsData({
+            markdownContent: h.markdown,
+            imageInfo: h.imageInfo || { path: "", alt: "" },
+            options: h.options || { nav_order: "" }
+        });
     };
 
     const handleRestoreAI = () => {
@@ -402,8 +423,26 @@ export default function BlogPostingPage() {
         else {
             if (aiHistory.docsContent) handleRestoreDocsContent();
             else if (aiHistory.docsScan) handleRestoreDocsScan();
-            else alert("복원할 AI 데이터가 없습니다.");
         }
+    };
+
+    // [New] 통합 모드 스위칭 핸들러
+    const handleModeSwitch = (newMode) => {
+        if (newMode === editorMode) return;
+
+        // 1. 현재 User 작업 저장 (AI로 넘어갈 때)
+        if (editorMode === 'user' && newMode === 'ai') {
+            handleSaveWorkspace();
+        }
+
+        // 2. 데이터 교체
+        if (newMode === 'user') {
+            handleRestoreUserWorkspace();
+        } else {
+            handleRestoreAI();
+        }
+
+        setEditorMode(newMode);
     };
 
     // ========================================================================
@@ -637,8 +676,8 @@ export default function BlogPostingPage() {
                 <PostingSettings
                     activeTab={activeTab}
                     setActiveTab={setActiveTab}
-                    isProcessing={genStatus === 'processing'}
-                    currentTaskType={pendingRequest?.type || pendingRequest?.template_type}
+                    isProcessing={activeTab === 'tech' ? isTechProcessing : isDocsProcessing}
+                    currentTaskType={activeTab === 'tech' ? techTaskType : docsTaskType}
 
                     techData={techData} setTechData={setTechData}
                     docsData={docsData} setDocsData={setDocsData}
@@ -684,6 +723,10 @@ export default function BlogPostingPage() {
                     onRestoreUser={handleRestoreUserWorkspace}
                     hasAIHistory={hasAIHistory}
                     hasUserWorkspace={hasUserWorkspace}
+
+                    // [New] 부모 제어 모드
+                    sourceMode={editorMode}
+                    onModeSwitch={handleModeSwitch}
 
                     uploadPath={currentData.mode === 'update'
                         ? currentData.originalPath

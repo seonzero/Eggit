@@ -21,27 +21,17 @@ export default function MarkdownEditor({
     onRestoreAI,     // AI 초안 데이터 복원
     onSaveUser,      // [중요] 임시 저장 핸들러 (부모의 handleSaveWorkspace 연결)
     hasUserWorkspace,
-    hasAIHistory
+    hasAIHistory,
+    sourceMode,      // [New] 부모 제어 모드 State
+    onModeSwitch     // [New] 부모 제공 스위칭 핸들러
 }) {
     const [viewMode, setViewMode] = useState('code'); // code | preview
-    const [sourceMode, setSourceMode] = useState('user'); // user | ai
     const textareaRef = useRef(null);
 
-    // [Handler] 모드 변경 시 데이터 스왑
+    // [Handler] 모드 변경
     const handleModeSwitch = (mode) => {
         if (mode === sourceMode) return;
-
-        // 내 작업 모드에서 나갈 때 현재 상태 임시 저장
-        if (sourceMode === 'user' && onSaveUser) {
-            onSaveUser();
-        }
-
-        if (mode === 'user') {
-            onRestoreUser();
-        } else {
-            onRestoreAI();
-        }
-        setSourceMode(mode);
+        onModeSwitch(mode);
     };
 
     // [Handler] 임시 저장 (서버 업로드 X)

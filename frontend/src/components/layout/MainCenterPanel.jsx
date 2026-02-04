@@ -67,46 +67,72 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     }, [isMe]);
 
     // 2. AI 작업 상태 감지 및 Deployment Store 동기화
+    // 2. AI 작업 상태 감지 및 Deployment Store 동기화 (다중 작업 지원)
+    const prevTasksRef = useRef({});
+
     useEffect(() => {
-        if (!isMe || !tasks) return; // 자신의 홈에서만 작동
+        if (!isMe || !tasks) return;
 
-        // 활성 AI 작업 찾기 (가장 최근 작업)
-        const activeTaskEntry = Object.entries(tasks)
-            .reverse()
-            .find(([_, task]) => task.status !== 'idle');
+        Object.entries(tasks).forEach(([taskId, task]) => {
+            const prevTask = prevTasksRef.current[taskId];
+            const currentStatus = task.status;
+            const prevStatus = prevTask?.status;
 
-        if (!activeTaskEntry) return;
+            if (currentStatus === prevStatus) return;
 
-        const [taskId, task] = activeTaskEntry;
-        const taskType = task.type || '';
+            const taskType = task.type || task.requestPayload?.template_type || '';
+            const isTech = taskType.includes('tech_blog') || (task.requestPayload?.template_type === 'tech_blog');
+            const targetTab = isTech ? 'tech' : 'docs';
+            const logId = `task-${taskId}-${currentStatus}-${Date.now()}`;
+            const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-        // AI 작업 상태를 deployment 메시지로 변환
-        if (task.status === 'processing') {
-            const message = taskType.includes('tech')
-                ? "🤖 AI가 기술 블로그 글을 작성하고 있어요... ✍️"
-                : taskType.includes('docs')
-                    ? "📚 AI가 문서 사이트 내용을 생성하고 있어요... 🔨"
-                    : "🤖 AI 작업이 진행 중입니다... ⚙️";
+            let newLog = null;
 
-            setDeployStatus('loading', message, null, null);
+            if (currentStatus === 'processing' && prevStatus !== 'processing') {
+                const msg = isTech
+                    ? "🤖 AI가 기술 블로그 글을 작성하고 있어요... ✍️"
+                    : "📚 AI가 문서 사이트 내용을 생성하고 있어요... 🔨";
 
-        } else if (task.status === 'success') {
-            const message = taskType.includes('tech')
-                ? "✨ AI 글쓰기 완료! 정말 멋진 글이 탄생했어요! 🎉"
-                : taskType.includes('docs')
-                    ? "✨ 문서 생성 완료! 깔끔하게 정리되었어요! 📖"
-                    : "✨ AI 작업이 완료되었어요! 🎊";
+                newLog = { id: logId, type: 'info', text: msg, timestamp: timeStr };
+                setDeployStatus('loading', msg, null, null);
 
-            // 결과 URL: 포스팅 페이지로 이동
-            const targetTab = taskType.includes('tech') ? 'tech' : 'docs';
-            const resultUrl = `/blog/post?tab=${targetTab}`;
+            } else if (currentStatus === 'success' && prevStatus !== 'success') {
+                const msg = isTech
+                    ? "✨ AI 글쓰기 완료! 클릭하여 확인하세요! 🎉"
+                    : "✨ 문서 생성 완료! 클릭하여 확인하세요! 📖";
 
-            setDeployStatus('success', message, null, resultUrl);
+                const linkUrl = `/blog/post?tab=${targetTab}`;
+                const payload = task.requestPayload || {};
 
-        } else if (task.status === 'failure') {
-            const message = "❌ AI 작업 중 문제가 발생했어요. 다시 시도해주세요.";
-            setDeployStatus('error', message, null, null);
-        }
+                // [Important] 네비게이션 시 전달할 state 데이터 포함 (설정 복원용)
+                newLog = {
+                    id: logId, type: 'complete', text: msg, timestamp: timeStr,
+                    link: linkUrl,
+                    navState: {
+                        restoreId: taskId,
+                        aiResult: task.result,
+                        taskType,
+                        activeTab: targetTab,
+                        blogRepo: payload.blog_repo || payload.source_repo,
+                        sourceRepo: payload.source_repo,
+                        category: payload.selected_category
+                    }
+                };
+                setDeployStatus('success', msg, null, linkUrl);
+
+            } else if (currentStatus === 'failure' && prevStatus !== 'failure') {
+                const msg = "❌ AI 작업 중 문제가 발생했습니다.";
+                newLog = { id: logId, type: 'error', text: msg, timestamp: timeStr };
+                setDeployStatus('error', msg, null, null);
+            }
+
+            if (newLog) {
+                setChatLogs(prev => [...prev.slice(-19), newLog]);
+            }
+        });
+
+        // 상태 스냅샷 갱신
+        prevTasksRef.current = tasks;
     }, [tasks, isMe, setDeployStatus]);
 
     // 3. Deployment Status & Chat Logs
