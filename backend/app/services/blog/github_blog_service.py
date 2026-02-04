@@ -69,6 +69,8 @@ class BlogDeployService:
         
         if 'github' not in config: config['github'] = {}
         config['github']['username'] = user_info['github_username']
+        # [Add] 템플릿에서 방문자 추적 등에 사용할 소유자 정보
+        config['repo_owner'] = user_info['github_username']
 
         if 'social' not in config: config['social'] = {}
         config['social']['name'] = user_info.get('author_name', user_info['github_username'])
