@@ -203,12 +203,19 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         } catch (err) { console.error("방명록 로드 실패:", err); }
     };
 
+    // [Init] 챗 로그 초기화 및 로드
+    const hasInitialized = useRef(false);
     useEffect(() => {
         loadAvatar();
-        if (isMe) {
-            setChatLogs([]);
-        } else {
-            loadGuestbookLogs();
+
+        // 초기 1회 또는 대상 사용자가 바뀔 때만 초기화
+        if (!hasInitialized.current || targetUserId) {
+            if (isMe) {
+                setChatLogs([]); // 자동 인사말 제거 및 빈 기록으로 시작
+            } else {
+                loadGuestbookLogs();
+            }
+            hasInitialized.current = true;
         }
 
         const handleRefresh = () => {
@@ -233,21 +240,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
 
-        // 말풍선과 채팅 로그를 동시 업데이트 (동일 변수 사용)
+        // 말풍선 대사만 업데이트 (채팅 로그 기록 기능 제거)
         setCurrentQuote(randomQuote);
-
-        const newLog = {
-            id: `quote-${Date.now()}`,
-            type: 'quote',
-            text: `🗨️ ${randomQuote}`,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        };
-
-        setChatLogs(prev => {
-            // [Guard] 동일한 멘트가 이미 마지막 로그에 있다면 중복 추가 방지 (Strict Mode 등 대응)
-            if (prev.length > 0 && prev[prev.length - 1].text === `🗨️ ${randomQuote}`) return prev;
-            return [...prev.slice(-19), newLog];
-        });
     }, [isMe, deployStatus]);
 
     const handleWriteGuestbook = async (e) => {
