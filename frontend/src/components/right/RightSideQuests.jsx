@@ -7,8 +7,7 @@ const STATUS = {
     CLAIMED: 'CLAIMED'
 };
 
-const RightSideQuests = ({ quests, isMe, claimingIds, onClaimReward }) => {
-
+const RightSideQuests = ({ quests, isMe, claimingIds, onClaimReward, activeTab, setActiveTab }) => {
     const sortQuests = (questList) => {
         return [...questList].sort((a, b) => {
             const getScore = (status) => {
@@ -29,26 +28,26 @@ const RightSideQuests = ({ quests, isMe, claimingIds, onClaimReward }) => {
         const isProcessing = claimingIds.has(q.id);
 
         const baseClass = isDaily
-            ? 'group p-2.5 rounded-xl border transition-all duration-300 relative overflow-hidden'
+            ? 'group p-2.5 rounded-xl border transition-all duration-300 relative'
             : 'p-2.5 rounded-xl border-2 border-dashed transition-all duration-300';
 
         let stateClass = 'bg-white border-gray-200';
 
         if (isClaimed) {
             stateClass = isDaily
-                ? 'bg-gray-50 border-gray-100 opacity-60 scale-[0.98]'
-                : 'bg-indigo-50 border-indigo-100 opacity-60 scale-[0.98]';
+                ? 'bg-gray-100 border-gray-200 opacity-70 scale-[0.98]'
+                : 'bg-indigo-100 border-indigo-200 opacity-70 scale-[0.98]';
         } else if (isCompleted && isMe) {
             stateClass = isDaily
-                ? 'bg-blue-50/50 border-blue-400 cursor-pointer shadow-[0_0_15px_rgba(59,130,246,0.2)] hover:scale-[1.02] active:scale-95'
-                : 'bg-indigo-50 border-indigo-400 cursor-pointer shadow-[0_0_15px_rgba(79,70,229,0.2)] hover:scale-[1.02] active:scale-95';
+                ? 'bg-blue-100 border-blue-500 cursor-pointer shadow-[0_0_15px_rgba(59,130,246,0.25)] hover:scale-[1.01] active:scale-95'
+                : 'bg-indigo-100 border-indigo-500 cursor-pointer shadow-[0_0_15px_rgba(79,70,229,0.25)] hover:scale-[1.01] active:scale-95';
         } else if (!isDaily) {
             stateClass = 'bg-indigo-50/30 border-indigo-200';
         }
 
         const themeColor = isDaily ? 'blue' : 'indigo';
         const textColor = isDaily ? 'text-gray-800' : 'text-indigo-900';
-        const doneColor = isDaily ? 'text-gray-400' : 'text-indigo-800';
+        const doneColor = isDaily ? 'text-gray-500' : 'text-indigo-700';
 
         const handleClick = (e) => {
             if (isCompleted && !isClaimed && !isProcessing) {
@@ -69,9 +68,9 @@ const RightSideQuests = ({ quests, isMe, claimingIds, onClaimReward }) => {
                 <div className="flex items-start gap-2 relative z-10">
                     <div className="mt-1 flex-shrink-0">
                         {isClaimed ? (
-                            <span className={`text-${themeColor}-500 text-sm font-black`}>✓</span>
+                            <span className={`text-${themeColor}-600 text-sm font-black`}>✓</span>
                         ) : isCompleted ? (
-                            <div className={`w-2.5 h-2.5 rounded-full bg-${themeColor}-500 ${isProcessing ? 'animate-pulse' : ''}`}></div>
+                            <div className={`w-2.5 h-2.5 rounded-full bg-${themeColor}-600 ${isProcessing ? 'animate-pulse' : ''}`}></div>
                         ) : (
                             <div className={`w-2 h-2 rounded-full bg-${isDaily ? 'gray' : 'indigo'}-200 mt-1`}></div>
                         )}
@@ -102,7 +101,7 @@ const RightSideQuests = ({ quests, isMe, claimingIds, onClaimReward }) => {
                             )}
                         </div>
                         {isCompleted && isMe && !isClaimed && (
-                            <p className={`text-[10px] font-black text-${themeColor}-500 mt-0.5 animate-bounce`}>
+                            <p className={`text-[10px] font-black text-${themeColor}-600 mt-0.5 animate-bounce`}>
                                 {isProcessing ? '보상 수령 중...' : '클릭하여 보상 받기! ✨'}
                             </p>
                         )}
@@ -119,42 +118,54 @@ const RightSideQuests = ({ quests, isMe, claimingIds, onClaimReward }) => {
         );
     };
 
+    const currentQuests = activeTab === 'daily' ? dailyQuests : weeklyQuests;
+    const isDaily = activeTab === 'daily';
+    const themeColor = isDaily ? 'blue' : 'indigo';
+
     return (
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <div className="flex-1 flex flex-col min-h-0 mb-6">
-                <div className="flex items-center justify-between mb-3 px-1">
-                    <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></div>
-                        <span className="font-black text-gray-800 uppercase tracking-wider text-[11px]">일일 퀘스트</span>
-                    </div>
-                    <span className="text-[10px] font-bold text-blue-600 bg-blue-100/50 px-2 py-0.5 rounded-full">
-                        {dailyQuests.filter(q => q.status === STATUS.CLAIMED).length} / {dailyQuests.length}
+        <div className="flex-1 min-h-0 flex flex-col px-1 pt-4">
+            {/* Header with Toggle */}
+            <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                    <div className={`w-2 h-2 rounded-full bg-${themeColor}-500 ${isDaily ? 'animate-pulse' : ''}`}></div>
+                    <span className={`font-black text-${themeColor}-${isDaily ? '800' : '700'} uppercase tracking-wider text-[11px]`}>
+                        {isDaily ? '일일 퀘스트' : '주간 퀘스트'}
                     </span>
                 </div>
 
-                <div className="flex-1 overflow-y-auto space-y-3 custom-scrollbar px-1">
-                    {dailyQuests.length > 0 ? (
-                        dailyQuests.map(q => renderQuestItem(q, true))
-                    ) : (
-                        <div className="h-full flex items-center justify-center text-gray-300 text-xs text-center leading-relaxed">
-                            등록된 일일 퀘스트가 없습니다.<br />나중에 다시 확인해주세요!
+                <div className="flex items-center gap-2">
+                    <span className={`text-[10px] font-bold text-${themeColor}-600 bg-${themeColor}-100/50 px-2 py-0.5 rounded-full`}>
+                        {currentQuests.filter(q => q.status === STATUS.CLAIMED).length} / {currentQuests.length}
+                    </span>
+
+                    {/* Toggle Switch */}
+                    <button
+                        onClick={() => setActiveTab(activeTab === 'daily' ? 'weekly' : 'daily')}
+                        className={`relative w-14 h-6 rounded-full transition-colors duration-300 ${isDaily ? 'bg-blue-400' : 'bg-indigo-400'
+                            }`}
+                        title={isDaily ? '주간 퀘스트로 전환' : '일일 퀘스트로 전환'}
+                    >
+                        <div
+                            className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-md transition-transform duration-300 flex items-center justify-center ${isDaily ? 'translate-x-0' : 'translate-x-8'
+                                }`}
+                        >
+                            <span className="text-[8px] font-black">
+                                {isDaily ? '일' : '주'}
+                            </span>
                         </div>
-                    )}
+                    </button>
                 </div>
             </div>
 
-            <div className="h-fit flex flex-col min-h-0 pt-4 border-t border-black/5 px-1">
-                <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                        <span className="font-black text-indigo-700 uppercase tracking-wider text-[11px]">주간 도전과제</span>
+            {/* Quest List */}
+            <div className="flex-1 overflow-y-auto overflow-x-hidden space-y-3 custom-scrollbar">
+                {currentQuests.length > 0 ? (
+                    currentQuests.map(q => renderQuestItem(q, isDaily))
+                ) : (
+                    <div className="h-full flex items-center justify-center text-gray-300 text-xs text-center leading-relaxed">
+                        등록된 {isDaily ? '일일' : '주간'} 퀘스트가 없습니다.<br />나중에 다시 확인해주세요!
                     </div>
-                    <span className="text-[10px] font-bold text-indigo-600 bg-indigo-100/50 px-2 py-0.5 rounded-full">
-                        {weeklyQuests.filter(q => q.status === STATUS.CLAIMED).length} / {weeklyQuests.length}
-                    </span>
-                </div>
-                <div className="space-y-3">
-                    {weeklyQuests.map(q => renderQuestItem(q, false))}
-                </div>
+                )}
             </div>
         </div>
     );
