@@ -5,9 +5,10 @@ import apiClient from '../../utils/apiClient';
 import useMessageStore from '../../store/useMessageStore';
 import useNotificationStore from '../../store/useNotificationStore';
 
-const ChatSidebar = ({ isOpen, onClose }) => {
+const ChatSidebar = ({ isOpen, onClose, pendingFriendId, onClearPending }) => {
     const navigate = useNavigate();
     const { notify, confirm } = useNotificationStore();
+    const { setChatSidebarOpen } = useMessageStore();
     const [activeChat, setActiveChat] = useState(null);
     const [friendsList, setFriendsList] = useState([]);
     const [pendingRequests, setPendingRequests] = useState([]);
@@ -42,26 +43,27 @@ const ChatSidebar = ({ isOpen, onClose }) => {
     useEffect(() => {
         if (isOpen) {
             loadFriendData();
-            // WebSocket을 통해 실시간 메시지 수신
+            setChatSidebarOpen(true);
+        } else {
+            setChatSidebarOpen(false);
         }
-    }, [isOpen]);
+    }, [isOpen, setChatSidebarOpen]);
 
-    // Listen for openChat events from notification clicks
+    // pendingFriendId prop이 변경되면 해당 친구와의 채팅 열기
     useEffect(() => {
-        const handleOpenChat = (event) => {
-            const { friendId } = event.detail;
-
-            // Find the friend in the list
-            const friend = friendsList.find(f => f.user_id === friendId);
+        if (pendingFriendId && friendsList.length > 0) {
+            const friend = friendsList.find(f => f.user_id === pendingFriendId);
             if (friend) {
                 setActiveChat(friend);
-                clearUnreadCount(friendId);
+                clearUnreadCount(pendingFriendId);
+                onClearPending();
+                // Scroll to bottom after messages load
+                setTimeout(() => {
+                    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+                }, 300);
             }
-        };
-
-        window.addEventListener('openChat', handleOpenChat);
-        return () => window.removeEventListener('openChat', handleOpenChat);
-    }, [friendsList, clearUnreadCount]);
+        }
+    }, [pendingFriendId, friendsList, clearUnreadCount, onClearPending]);
 
     // Close modal when clicking outside
     useEffect(() => {
@@ -140,14 +142,28 @@ const ChatSidebar = ({ isOpen, onClose }) => {
         websocket.onmessage = (event) => {
             try {
                 const data = JSON.parse(event.data);
+
+                // Validate and parse timestamp
+                let timestamp = null;
+                if (data.timestamp) {
+                    const parsedDate = new Date(data.timestamp);
+                    timestamp = isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+                } else {
+                    timestamp = new Date();
+                }
+
                 // Parse backend response (backend sends: text, timestamp)
                 const newMessage = {
-                    id: data.id,
-                    text: data.text,
+                    id: data.id || `msg-${Date.now()}-${Math.random()}`, // Unique ID
+                    text: data.text || data.message || '',
                     sender: data.sender || (data.sender_id === activeChat.user_id ? 'friend' : 'me'),
-                    timestamp: new Date(data.timestamp)
+                    timestamp: timestamp
                 };
-                setMessages(prev => [...prev, newMessage]);
+
+                // Only add message if it has content
+                if (newMessage.text.trim()) {
+                    setMessages(prev => [...prev, newMessage]);
+                }
                 // Clear unread count while chatting
                 clearUnreadCount(activeChat.user_id);
             } catch (e) {
@@ -439,13 +455,18 @@ const ChatSidebar = ({ isOpen, onClose }) => {
                         <div className="flex-1 flex flex-col bg-gray-50/20 overflow-hidden">
                             <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
                                 {messages.map((msg, index) => (
-                                    <div key={msg.id || index} className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}>
+                                    <div key={msg.id || `msg-${index}-${msg.timestamp}`} className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}>
                                         <div className={`max-w-[80%] px-4 py-2.5 rounded-2xl text-[13px] font-bold shadow-sm ${msg.sender === 'me' ? 'bg-blue-500 text-white rounded-tr-none' : 'bg-white text-gray-800 border-2 border-gray-100 rounded-tl-none'
                                             }`}>
                                             {msg.text || msg.message}
                                         </div>
                                         <span className="text-[9px] font-black text-gray-400 mt-1.5 px-1 uppercase tracking-tighter">
-                                            {msg.timestamp || msg.created_at ? new Date(msg.timestamp || msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                                            {(() => {
+                                                const timeValue = msg.timestamp || msg.created_at;
+                                                if (!timeValue) return '';
+                                                const date = new Date(timeValue);
+                                                return isNaN(date.getTime()) ? '' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                                            })()}
                                         </span>
                                     </div>
                                 ))}

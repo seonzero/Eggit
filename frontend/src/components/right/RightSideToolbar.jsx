@@ -18,6 +18,7 @@ const RightSideToolbar = ({
     const [iframeLoading, setIframeLoading] = useState(true);
     const [showFallback, setShowFallback] = useState(false);
     const [userInfo, setUserInfo] = useState(null);
+    const [pendingFriendId, setPendingFriendId] = useState(null); // 알림에서 클릭한 친구 ID
 
     // Fetch user info when settings tab is opened
     useEffect(() => {
@@ -48,6 +49,18 @@ const RightSideToolbar = ({
             return () => clearTimeout(timer);
         }
     }, [activeTab]);
+
+    // Listen for notification clicks to open chat
+    useEffect(() => {
+        const handleOpenChatFromNotification = (event) => {
+            const { friendId } = event.detail;
+            setPendingFriendId(friendId);
+            toggleTab('chat');
+        };
+
+        window.addEventListener('openChatFromNotification', handleOpenChatFromNotification);
+        return () => window.removeEventListener('openChatFromNotification', handleOpenChatFromNotification);
+    }, [toggleTab]);
 
     return (
         <div
@@ -222,7 +235,7 @@ const RightSideToolbar = ({
                         </div>
                     </div>
                 )}
-                {activeTab === 'chat' && <ChatSidebar isOpen={true} onClose={() => toggleTab(null)} />}
+                {activeTab === 'chat' && <ChatSidebar isOpen={true} onClose={() => toggleTab(null)} pendingFriendId={pendingFriendId} onClearPending={() => setPendingFriendId(null)} />}
             </div>
         </div>
     );
