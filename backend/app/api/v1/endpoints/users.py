@@ -1,12 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
-from app.api.deps import get_db, get_current_user  # 의존성 주입 가정
-from app.core.security import decrypt_token # 아까 작성한 복호화 함수
-from app.services.github.github_service import GitHubService # 작성하신 서비스 클래스
-from app.models.user import User # User 모델
 from app.api.deps import get_db, get_current_user
 from app.core.security import decrypt_token
+from app.services.github.github_service import GitHubService
 from app.models.user import User
 from app.models.friend import Friendship
 from app.models.chat import ChatMessage
@@ -42,8 +39,24 @@ async def read_users_me(
         "email": current_user.email,
         "username": current_user.username,
         "avatar_url": current_user.avatar_url,
+        "tutorial_completed": current_user.tutorial_completed, # [Add] 튜토리얼 상태 추가
         "created_at": current_user.created_at,
         "github_raw_info": github_raw_data 
+    }
+
+@router.patch("/tutorial/complete")
+async def complete_tutorial(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """튜토리얼 완료 상태로 변경"""
+    current_user.tutorial_completed = True
+    db.add(current_user)
+    db.commit()
+    db.refresh(current_user)
+    return {
+        "message": "Tutorial marked as completed",
+        "tutorial_completed": current_user.tutorial_completed
     }
 
 @router.get("/by-username/{username}")

@@ -31,7 +31,7 @@ export default function BlogPreview({
                 backgroundSize: '24px 24px'
             }}></div>
 
-            <div className="w-full max-w-5xl h-[85vh] bg-white rounded-xl shadow-2xl overflow-hidden border border-gray-200 flex flex-col z-10 transition-all duration-500 ease-in-out">
+            <div className="w-full max-w-5xl h-[85vh] bg-white rounded-xl shadow-2xl overflow-hidden border border-gray-200 flex flex-col z-10 transition-all duration-500 ease-in-out blog-preview">
 
                 {/* [Modified] Windows Style Browser Header */}
                 <div className="bg-[#f3f3f3] h-10 flex items-center justify-between px-4 border-b border-gray-300 select-none">

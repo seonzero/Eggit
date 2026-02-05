@@ -149,7 +149,7 @@ export default function MarkdownEditor({
     ];
 
     return (
-        <div className="flex-1 bg-gray-50 p-4 flex flex-col h-full overflow-hidden font-sans animate-fade-in">
+        <div className="flex-1 bg-gray-50 p-4 flex flex-col h-full overflow-hidden font-sans animate-fade-in markdown-editor">
 
             {/* Top Toolbar: Path info & Mode Tabs */}
             <div className="flex justify-between items-end mb-3 px-1">
@@ -195,6 +195,7 @@ export default function MarkdownEditor({
                     <div className="flex-1 mr-6">
                         <input
                             type="text"
+                            name="title"
                             value={postTitle}
                             onChange={(e) => setPostTitle(e.target.value)}
                             placeholder="글 제목을 입력하세요..."
@@ -254,7 +255,7 @@ export default function MarkdownEditor({
                             onChange={(e) => setMarkdownContent(e.target.value)}
                             onDrop={handleDrop}
                             onDragOver={(e) => e.preventDefault()}
-                            className="w-full h-full p-8 border-none focus:ring-0 font-mono text-[14px] resize-none leading-relaxed custom-scrollbar outline-none text-gray-800 bg-white"
+                            className="w-full h-full p-8 border-none focus:ring-0 font-mono text-[14px] resize-none leading-relaxed custom-scrollbar outline-none text-gray-800 bg-white image-dropzone"
                             placeholder="이곳에 마크다운 내용을 작성하거나 이미지를 드래그 앤 드롭 하세요..."
                             spellCheck={false}
                         />

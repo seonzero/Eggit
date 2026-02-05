@@ -19,7 +19,7 @@ const useDeploymentStore = create((set, get) => ({
 
     let message = '';
     if (taskType === 'blog_creation') {
-      message = '열심히 알을 깨고 있어요! (Git Push 중...) 🥚🔨';
+      message = '새로운 블로그를 짓고 있어요! (Git Push 중...) 🏗️🏠';
     } else if (taskType === 'blog_posting') {
       message = '포스트를 깃허브에 업로드하는 중... ✍️📤';
     } else {

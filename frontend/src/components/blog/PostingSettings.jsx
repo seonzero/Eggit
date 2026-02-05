@@ -386,7 +386,7 @@ const DocsSettings = ({
                 <select
                     value={data.selectedBlog?.repo_name || ""}
                     onChange={handleBlogChange}
-                    className="w-full p-2 border rounded-lg text-sm bg-gray-50 outline-none"
+                    className="w-full p-2 border rounded-lg text-sm bg-gray-50 outline-none blog-selector"
                 >
                     <option value="">저장소 선택...</option>
                     {blogList.filter(b => b.theme_type === 'docs').map(b => <option key={b.repo_name} value={b.repo_name}>{b.blog_title}</option>)}
@@ -437,7 +437,7 @@ const DocsSettings = ({
                                         placeholder="문서 제목"
                                         className="w-full p-2 border rounded text-xs"
                                     />
-                                    <button onClick={handleScan} className="w-full py-2 bg-purple-600 text-white rounded text-xs font-bold shadow-sm hover:bg-purple-700">분석 시작</button>
+                                    <button onClick={handleScan} className="w-full py-2 bg-purple-600 text-white rounded text-xs font-bold shadow-sm hover:bg-purple-700 ai-assistant-button">분석 시작</button>
                                 </div>
                             ) : panelState === 'scan' ? (
                                 <div className="space-y-3 animate-fade-in">
@@ -456,7 +456,7 @@ const DocsSettings = ({
                                         placeholder="추가 요청사항..."
                                         className="w-full p-2 border rounded text-xs min-h-[50px] outline-none bg-white"
                                     />
-                                    <button onClick={handleGenerate} className="w-full py-2 bg-purple-600 text-white rounded text-xs font-bold shadow-sm hover:bg-purple-700">생성하기</button>
+                                    <button onClick={handleGenerate} className="w-full py-2 bg-purple-600 text-white rounded text-xs font-bold shadow-sm hover:bg-purple-700 ai-assistant-button">생성하기</button>
                                 </div>
                             ) : (
                                 <div className="flex flex-col gap-2">
@@ -465,7 +465,7 @@ const DocsSettings = ({
                                             <Plus size={16} /> 새 문서
                                         </button>
                                         {data.mode === 'update' && data.activeDocPath && (
-                                            <button onClick={handleScan} className="flex-1 py-3 bg-purple-600 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-lg hover:bg-purple-700 transition-all animate-pulse-subtle">
+                                            <button onClick={handleScan} className="flex-1 py-3 bg-purple-600 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-lg hover:bg-purple-700 transition-all animate-pulse-subtle ai-assistant-button">
                                                 <Sparkles size={16} /> AI 스캔
                                             </button>
                                         )}
@@ -488,7 +488,7 @@ const DocsSettings = ({
                 )}
             </div>
             <div className="p-4 border-t bg-gray-50">
-                <button onClick={onUpload} disabled={isLoading || !data.selectedBlog} className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold text-sm shadow-xl hover:bg-black disabled:bg-gray-300">
+                <button onClick={onUpload} disabled={isLoading || !data.selectedBlog} className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold text-sm shadow-xl hover:bg-black disabled:bg-gray-300 save-post-button">
                     {data.mode === 'create' ? '발행하기' : '저장하기'}
                 </button>
             </div>
@@ -617,7 +617,7 @@ const TechSettings = ({
                 <select
                     value={data.selectedBlog?.repo_name || ""}
                     onChange={handleBlogChange}
-                    className="w-full p-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-teal-100"
+                    className="w-full p-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-teal-100 blog-selector"
                 >
                     <option value="">블로그 선택...</option>
                     {blogList.filter(b => b.theme_type !== 'docs').map((blog) => (<option key={blog.repo_name} value={blog.repo_name}>{blog.blog_title}</option>))}
@@ -762,7 +762,7 @@ const TechSettings = ({
             </div>
 
             <div className="p-4 border-t bg-gray-50">
-                <button onClick={onUpload} disabled={isLoading || !data.selectedBlog} className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold text-sm shadow-xl hover:bg-black disabled:bg-gray-300">
+                <button onClick={onUpload} disabled={isLoading || !data.selectedBlog} className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold text-sm shadow-xl hover:bg-black disabled:bg-gray-300 save-post-button">
                     {data.mode === 'create' ? '발행하기' : '저장하기'}
                 </button>
             </div>
@@ -784,7 +784,7 @@ export default function PostingSettings(props) {
                         <h2 className="text-2xl font-black text-gray-900">블로그 타입 선택</h2>
                         <p className="text-xs text-gray-400">작성할 문서의 종류를 선택해주세요</p>
                     </div>
-                    <div className="space-y-4">
+                    <div className="space-y-4 posting-type-selector">
                         <button onClick={() => setActiveTab('tech')} className="w-full p-6 border-2 rounded-2xl hover:border-teal-500 hover:bg-teal-50 transition-all text-left group relative">
                             {isProcessing && currentTaskType === 'tech_blog' && (
                                 <span className="absolute top-4 right-4 flex h-3 w-3">
@@ -812,7 +812,7 @@ export default function PostingSettings(props) {
     }
 
     return (
-        <div className="w-80 bg-white border-r border-gray-200 flex flex-col h-full font-sans shadow-2xl">
+        <div className="w-80 bg-white border-r border-gray-200 flex flex-col h-full font-sans shadow-2xl blog-posting-settings">
             {activeTab === 'tech' ? (
                 <TechSettings
                     data={props.techData}

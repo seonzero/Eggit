@@ -269,7 +269,7 @@ const ChatSidebar = ({ isOpen, onClose, pendingFriendId, onClearPending }) => {
                                 <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Manage Friends</h4>
                                 <button
                                     onClick={() => setEditMode(!editMode)}
-                                    className={`px-3 py-1 text-[10px] font-black rounded-full transition-all border-2 ${editMode ? 'bg-blue-500 border-blue-500 text-white shadow-lg shadow-blue-500/20' : 'border-gray-100 text-gray-400 hover:text-gray-900'}`}
+                                    className={`px-3 py-1 text-[10px] font-black rounded-full transition-all border-2 friend-manage-button ${editMode ? 'bg-blue-500 border-blue-500 text-white shadow-lg shadow-blue-500/20' : 'border-gray-100 text-gray-400 hover:text-gray-900'}`}
                                 >
                                     {editMode ? 'DONE' : 'EDIT'}
                                 </button>
@@ -285,7 +285,7 @@ const ChatSidebar = ({ isOpen, onClose, pendingFriendId, onClearPending }) => {
                                             .catch(err => notify('친구 요청 실패! 사용자를 찾을 수 없습니다.', 'error'));
                                     }
                                 }} className="space-y-2 animate-slide-up">
-                                    <input name="username" placeholder="Search username..." className="w-full px-4 py-3 bg-gray-50 border-2 border-gray-100 rounded-xl text-sm font-black outline-none focus:border-blue-500 transition-all font-sans" />
+                                    <input name="username" placeholder="Search username..." className="w-full px-4 py-3 bg-gray-50 border-2 border-gray-100 rounded-xl text-sm font-black outline-none focus:border-blue-500 transition-all font-sans friend-search-input" />
                                     <button type="submit" className="w-full py-3 bg-blue-500 text-white text-[10px] font-black rounded-xl uppercase tracking-widest">Send Request</button>
                                 </form>
                             )}

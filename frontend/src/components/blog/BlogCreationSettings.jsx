@@ -98,10 +98,10 @@ export default function BlogCreationSettings({
     };
 
     return (
-        <div className="w-96 bg-gray-50 p-6 flex flex-col gap-6 h-full overflow-y-auto border-r border-gray-200 scrollbar-hide font-sans">
+        <div className="w-96 bg-gray-50 p-6 flex flex-col gap-6 h-full overflow-y-auto border-r border-gray-200 scrollbar-hide font-sans blog-settings-container">
 
             {/* 1. Template Selection (기존 동일) */}
-            <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-200">
+            <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-200 template-selector">
                 <h3 className="font-bold text-lg mb-4 text-gray-800 flex items-center gap-2">
                     🛠 Blog Template
                 </h3>
@@ -143,7 +143,7 @@ export default function BlogCreationSettings({
                     {/* 기본 정보 입력 필드 (기존 동일) */}
                     <div>
                         <label className="block text-sm font-semibold mb-1 text-gray-700">Project Name <span className="text-red-500">*</span></label>
-                        <input type="text" value={blogTitle} onChange={(e) => setBlogTitle(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 outline-none" />
+                        <input type="text" name="blog_title" value={blogTitle} onChange={(e) => setBlogTitle(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 outline-none" />
                     </div>
 
                     {blogTemplate === 'tech' && (
@@ -159,7 +159,7 @@ export default function BlogCreationSettings({
                     </div>
 
                     {/* Theme Customization (기존 동일) */}
-                    <div className="border-t border-gray-100 mt-4 pt-4">
+                    <div className="border-t border-gray-100 mt-4 pt-4 theme-color-picker">
                         <h4 className="text-sm font-bold text-gray-800 mb-3 flex items-center gap-2">
                             <Palette size={16} /> Theme Customization
                         </h4>
@@ -331,11 +331,11 @@ export default function BlogCreationSettings({
                     )}
                 </div>
 
-                <div className="mt-8">
+                <div className="mt-8 create-blog-button-container">
                     <button
                         onClick={onDeploy}
                         disabled={isLoading || !blogTitle}
-                        className={`w-full py-3 px-4 rounded-xl font-bold text-white shadow-lg transition-all ${isLoading ? 'bg-gray-400' : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:scale-[1.02] active:scale-[0.98]'}`}
+                        className={`w-full py-3 px-4 rounded-xl font-bold text-white shadow-lg transition-all create-blog-button ${isLoading ? 'bg-gray-400' : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:scale-[1.02] active:scale-[0.98]'}`}
                     >
                         {isLoading ? 'Creating...' : '🚀 Create Blog'}
                     </button>

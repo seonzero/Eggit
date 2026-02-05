@@ -7,12 +7,16 @@ import ConfirmModal from '../../components/common/ConfirmModal';
 import useRepoStore from '../../store/useRepoStore';
 import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
+import useUserStore from '../../store/useUserStore';
+import TutorialOverlay from '../../components/common/TutorialOverlay';
+import apiClient from '../../utils/apiClient';
 
 export default function BlogCreationPage() {
     const navigate = useNavigate();
     const { fetchRepos } = useRepoStore();
     const { notify } = useNotificationStore();
     const { startDeploy, failDeploy } = useDeploymentStore();
+    const { user } = useUserStore();
 
     // 1. 기본 상태
     const [repositoryName, setRepositoryName] = useState('');
@@ -44,7 +48,7 @@ export default function BlogCreationPage() {
         card_bg: "#ffffff"
     });
 
-    const username = "my-username";
+    const username = user?.username || "guest";
 
     // Theme Preset Logic
     useEffect(() => {
@@ -88,7 +92,6 @@ export default function BlogCreationPage() {
 
         try {
             const token = localStorage.getItem('access_token');
-            const API_BASE_URL = import.meta.env.VITE_API_URL;
 
             let urlPath = '';
             let payload = {};
@@ -121,32 +124,8 @@ export default function BlogCreationPage() {
                 };
             }
 
-            const response = await fetch(`${API_BASE_URL}${urlPath}`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify(payload)
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json();
-
-                if (response.status === 409) {
-                    setModalConfig({
-                        isOpen: true,
-                        title: "⚠️ Blog Already Exists",
-                        message: `해당 블로그(또는 브랜치)가 이미 존재합니다.\n기존 내용을 삭제하고 덮어씌우시겠습니까?\n(이 작업은 되돌릴 수 없습니다)`,
-                        onConfirm: () => handleDeploy(true)
-                    });
-                    return;
-                }
-
-                throw new Error(errorData.detail || `Server Error: ${response.status}`);
-            }
-
-            const data = await response.json();
+            const response = await apiClient.post(urlPath, payload);
+            const data = response.data;
 
             // 배포 성공 알림 및 전역 상태 갱신
             notify("🎉 블로그 생성이 시작되었습니다! 메인 화면에서 진행 상황을 확인하세요.", "success");
@@ -163,10 +142,22 @@ export default function BlogCreationPage() {
 
         } catch (error) {
             console.error("❌ Deployment Error:", error);
-            notify(`배포 요청 실패: ${error.message}`, "error");
-            failDeploy(error.message);
+
+            if (error.response?.status === 409) {
+                setModalConfig({
+                    isOpen: true,
+                    title: "⚠️ Blog Already Exists",
+                    message: `해당 블로그(또는 브랜치)가 이미 존재합니다.\n기존 내용을 삭제하고 덮어씌우시겠습니까?\n(이 작업은 되돌릴 수 없습니다)`,
+                    onConfirm: () => handleDeploy(true)
+                });
+                return;
+            }
+
+            notify(`배포 요청 실패: ${error.response?.data?.detail || error.message}`, "error");
+            failDeploy(error.response?.data?.detail || error.message);
         } finally {
-            if (!modalConfig.isOpen) {
+            // 모달이 열리는 경우(409)를 제외하고 로딩 해제
+            if (!modalConfig.isOpen || isForce) {
                 setIsLoading(false);
             }
         }
@@ -224,6 +215,8 @@ export default function BlogCreationPage() {
                     avatarUrl={avatarUrl}
                 />
             </div>
+
+            <TutorialOverlay page="blog-creation" />
         </>
     );
 }

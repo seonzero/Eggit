@@ -82,7 +82,7 @@ const SystemLogsPanel = ({
     return (
         <div
             ref={chatPanelRef}
-            className="absolute bottom-4 left-4 right-4"
+            className="absolute bottom-4 left-4 right-4 system-logs-container"
             style={{
                 zIndex: 10,
                 height: chatMinimized ? '48px' : `${chatHeight}px`,

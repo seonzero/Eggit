@@ -7,6 +7,7 @@ import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
 import useRefreshStore from '../../store/useRefreshStore';
 import { useGeneration } from '../../contexts/GenerationContext';
+import useTutorialStore from '../../store/useTutorialStore';
 
 // Sub-components
 import GiftInteractionLayer from '../center/GiftInteractionLayer';
@@ -32,6 +33,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const { deployStatus, deployMessage, resultUrl, resetStatus, setDeployStatus } = useDeploymentStore();
     const { avatarRefreshKey, questRefreshKey, refreshQuest } = useRefreshStore();
     const { tasks } = useGeneration(); // AI 작업 상태 가져오기
+    const { isCompleted } = useTutorialStore();
 
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -50,7 +52,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const [showGiftModal, setShowGiftModal] = useState(false);
     // 0. 선물 데이터 체크 함수 추출
     const checkGift = async () => {
-        if (!isMe) return;
+        if (!isMe || !isCompleted) return;
         try {
             const res = await apiClient.get('/gift/today');
             if (res.data.has_gift) {
@@ -65,8 +67,10 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
     // 1. 초기 선물 체크
     useEffect(() => {
-        checkGift();
-    }, [isMe]);
+        if (isCompleted) {
+            checkGift();
+        }
+    }, [isMe, isCompleted]);
 
     // 2. AI 작업 상태 감지 및 Deployment Store 동기화
     // 2. AI 작업 상태 감지 및 Deployment Store 동기화 (다중 작업 지원)

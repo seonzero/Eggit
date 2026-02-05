@@ -11,6 +11,7 @@ import { useGeneration } from "../../contexts/GenerationContext";
 import useDeploymentStore from "../../store/useDeploymentStore";
 import useNotificationStore from "../../store/useNotificationStore";
 import useBlogPostingStore from "../../store/useBlogPostingStore";
+import TutorialOverlay from "../../components/common/TutorialOverlay";
 
 // ============================================================================
 // [Helper] YAML Front Matter Parser
@@ -749,6 +750,8 @@ export default function BlogPostingPage() {
                     />
                 )}
             </div>
+
+            <TutorialOverlay page="blog-posting" />
         </>
     );
 }

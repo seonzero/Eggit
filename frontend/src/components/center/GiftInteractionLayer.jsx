@@ -22,7 +22,7 @@ const GiftInteractionLayer = ({ isMe, giftStatus, showGiftModal, setShowGiftModa
                 <div className="fixed inset-0 pointer-events-none" style={{ zIndex: 100 }}>
                     <div className="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[2px] animate-fade-in pointer-events-auto">
                         <button
-                            className="flex flex-col items-center cursor-pointer group outline-none border-none bg-transparent"
+                            className="flex flex-col items-center cursor-pointer group outline-none border-none bg-transparent gift-box"
                             onClick={() => setShowGiftModal(true)}
                         >
                             <div className="relative mb-6 transform transition-transform duration-300 group-hover:scale-110">
@@ -45,7 +45,7 @@ const GiftInteractionLayer = ({ isMe, giftStatus, showGiftModal, setShowGiftModa
 
                     <button
                         onClick={() => setShowGiftModal(true)}
-                        className="w-14 h-14 bg-white/50 backdrop-blur-xl border-2 border-white rounded-2xl flex items-center justify-center cursor-pointer hover:bg-white/60 hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.15)] group"
+                        className="w-14 h-14 bg-white/50 backdrop-blur-xl border-2 border-white rounded-2xl flex items-center justify-center cursor-pointer hover:bg-white/60 hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.15)] group gift-box"
                         title="오늘의 선물 다시 보기"
                     >
                         <div className="relative">
