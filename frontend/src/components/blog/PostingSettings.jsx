@@ -426,6 +426,12 @@ const DocsSettings = ({
             </div>
 
             <div className="p-4 bg-white border-t border-gray-100 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                <div className="mb-2 p-2 bg-yellow-50 border border-yellow-100 rounded-lg flex items-start gap-2">
+                    <span className="text-yellow-500 mt-0.5 text-[10px]">ℹ️</span>
+                    <p className="text-[9px] text-gray-600 font-medium leading-tight">
+                        GitHub Pages 배포까지 최대 5분 소요될 수 있습니다.
+                    </p>
+                </div>
                 <button
                     onClick={onUpload}
                     disabled={isLoading || !data.selectedBlog}
@@ -676,6 +682,12 @@ const TechSettings = ({
 
             {/* Footer */}
             <div className="p-4 bg-white border-t border-gray-100 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                <div className="mb-2 p-2 bg-yellow-50 border border-yellow-100 rounded-lg flex items-start gap-2">
+                    <span className="text-yellow-500 mt-0.5 text-[10px]">ℹ️</span>
+                    <p className="text-[9px] text-gray-600 font-medium leading-tight">
+                        GitHub Pages 배포까지 최대 5분 소요될 수 있습니다.
+                    </p>
+                </div>
                 <button
                     onClick={onUpload}
                     disabled={isLoading || !data.selectedBlog}

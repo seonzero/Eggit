@@ -288,6 +288,13 @@ export default function BlogCreationSettings({
 
             {/* Footer Action */}
             <div className="p-4 bg-white border-t border-gray-100 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                <div className="mb-3 p-2 bg-yellow-50 border border-yellow-100 rounded-lg flex items-start gap-2">
+                    <span className="text-yellow-500 mt-0.5">ℹ️</span>
+                    <p className="text-[10px] text-gray-600 font-medium leading-tight">
+                        블로그 생성 및 포스팅 완료 시, <strong>GitHub Pages 빌드까지 수분(최대 5분) 소요</strong>될 수 있습니다.
+                        반영이 안 되면 잠시 후 다시 확인해주세요.
+                    </p>
+                </div>
                 <button
                     onClick={onDeploy}
                     disabled={isLoading || !blogTitle}

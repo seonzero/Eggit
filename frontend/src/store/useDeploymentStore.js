@@ -62,13 +62,13 @@ const useDeploymentStore = create((set, get) => ({
           if (currentTaskType === 'blog_creation') {
             // result에 blog_url이 있다고 가정
             resultUrl = result?.blog_url || result?.pages_url || null;
-            successMessage = '짜잔! 블로그가 세상에 나왔어요! 🎉';
+            successMessage = '짜잔! 블로그가 세상에 나왔어요! 🎉\n(GitHub 배포: 약 1~5분 소요)';
           } else if (currentTaskType === 'blog_posting') {
             // 포스팅 완료 시 블로그로 이동
             resultUrl = result?.post_url || result?.blog_url || null;
-            successMessage = `포스트 "${currentBlogInfo?.postTitle || ''}" 발행 완료! 🎊`;
+            successMessage = `포스트 "${currentBlogInfo?.postTitle || ''}" 발행 완료! 🎊\n(GitHub 배포: 약 1~5분 소요)`;
           } else {
-            successMessage = '작업이 완료되었습니다! ✅';
+            successMessage = '작업이 완료되었습니다! ✅\n(GitHub 배포: 약 1~5분 소요)';
           }
 
           set({
