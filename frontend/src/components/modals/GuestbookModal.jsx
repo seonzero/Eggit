@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Send, User, Clock, Trash2, X, Home, ExternalLink } from 'lucide-react';
+import { Send, User, Clock, Trash2, X, Home, ExternalLink, Pin } from 'lucide-react';
 import apiClient from '../../utils/apiClient';
 import useUserStore from '../../store/useUserStore';
 import useGuestbookStore from '../../store/useGuestbookStore';
@@ -89,6 +89,17 @@ const GuestbookModal = ({ targetUserId = null }) => {
                 notify("삭제 실패했습니다.", "error");
             }
         }, "삭제", "delete");
+    };
+
+    const handleTogglePin = async (id) => {
+        try {
+            await apiClient.put(`/guestbook/${id}/pin`);
+            await fetchMessages();
+            notify("고정 상태가 변경되었습니다.", "success");
+        } catch (err) {
+            console.error("방명록 고정 실패:", err);
+            notify("고정 처리에 실패했습니다.", "error");
+        }
     };
 
     const formatKST = (dateString) => {
@@ -231,8 +242,14 @@ const GuestbookModal = ({ targetUserId = null }) => {
                                     {Array.isArray(messages) && messages.map((msg) => (
                                         <div
                                             key={msg.id}
-                                            className="panel-border-guestbook p-3 group transition-all"
+                                            className={`panel-border-guestbook p-3 group transition-all ${msg.is_pinned ? 'bg-indigo-50/50 border-indigo-200 shadow-sm' : ''}`}
                                         >
+                                            {msg.is_pinned === 1 && (
+                                                <div className="flex items-center gap-1.5 mb-2 px-1">
+                                                    <Pin size={12} className="text-indigo-600 fill-indigo-600" />
+                                                    <span className="text-[10px] font-black text-indigo-600 uppercase tracking-wider">Pinned Notice</span>
+                                                </div>
+                                            )}
                                             <div className="flex items-start gap-3">
                                                 {/* Profile Section with Popup Menu */}
                                                 <div className="relative flex-shrink-0">
@@ -289,15 +306,26 @@ const GuestbookModal = ({ targetUserId = null }) => {
                                                                 {formatKST(msg.created_at)}
                                                             </div>
                                                         </div>
-                                                        {(currentUser?.id === effectiveUserId || currentUser?.id === msg.author_id) && (
-                                                            <button
-                                                                onClick={() => handleDeleteMessage(msg.id)}
-                                                                className="opacity-0 group-hover:opacity-100 p-1 text-red-300 hover:text-red-500 transition-all flex-shrink-0"
-                                                                title="삭제"
-                                                            >
-                                                                <Trash2 size={14} />
-                                                            </button>
-                                                        )}
+                                                        <div className="flex items-center gap-1">
+                                                            {currentUser?.id === effectiveUserId && (
+                                                                <button
+                                                                    onClick={() => handleTogglePin(msg.id)}
+                                                                    className={`${msg.is_pinned ? 'opacity-100 text-indigo-600' : 'opacity-0 group-hover:opacity-100 text-gray-300 hover:text-indigo-400'} p-1 transition-all flex-shrink-0`}
+                                                                    title={msg.is_pinned ? "고정 해제" : "상단 고정"}
+                                                                >
+                                                                    <Pin size={14} className={msg.is_pinned ? "fill-indigo-600" : ""} />
+                                                                </button>
+                                                            )}
+                                                            {(currentUser?.id === effectiveUserId || currentUser?.id === msg.author_id) && (
+                                                                <button
+                                                                    onClick={() => handleDeleteMessage(msg.id)}
+                                                                    className="opacity-0 group-hover:opacity-100 p-1 text-red-300 hover:text-red-500 transition-all flex-shrink-0"
+                                                                    title="삭제"
+                                                                >
+                                                                    <Trash2 size={14} />
+                                                                </button>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                     <p className="text-gray-600 font-bold leading-relaxed break-words text-xs py-0.5">
                                                         {msg.content}

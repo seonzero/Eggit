@@ -41,7 +41,8 @@ def create_guestbook_entry(
         author_id=new_entry.author_id,
         content=new_entry.content,
         created_at=to_iso8601(new_entry.created_at),
-        author_name=current_user.username
+        author_name=current_user.username,
+        is_pinned=new_entry.is_pinned
     )
     return resp
 
@@ -50,7 +51,7 @@ def get_guestbook_list(
     owner_id: int,
     db: Session = Depends(deps.get_db)
 ):
-    entries = db.query(Guestbook).filter(Guestbook.owner_id == owner_id).order_by(Guestbook.created_at.desc()).all()
+    entries = db.query(Guestbook).filter(Guestbook.owner_id == owner_id).order_by(Guestbook.is_pinned.desc(), Guestbook.created_at.desc()).all()
     
     result = []
     for e in entries:
@@ -60,7 +61,8 @@ def get_guestbook_list(
             author_id=e.author_id,
             content=e.content,
             created_at=to_iso8601(e.created_at),
-            author_name=e.author.username if e.author else "Unknown"
+            author_name=e.author.username if e.author else "Unknown",
+            is_pinned=e.is_pinned
         )
         result.append(resp)
         
@@ -85,3 +87,30 @@ def delete_guestbook_entry(
     db.delete(entry)
     db.commit()
     return {"message": "방명록이 삭제되었습니다."}
+
+@router.put("/{guestbook_id}/pin")
+def toggle_pin_guestbook_entry(
+    guestbook_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user)
+):
+    """
+    방명록 고정/해제 (홈피 주인만 가능)
+    """
+    entry = db.query(Guestbook).filter(Guestbook.id == guestbook_id).first()
+    if not entry:
+        raise HTTPException(status_code=404, detail="방명록을 찾을 수 없습니다.")
+    
+    if entry.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="고정 권한이 없습니다. 홈피 주인만 가능합니다.")
+    
+    # Toggle pinned status (0 -> 1, 1 -> 0)
+    entry.is_pinned = 1 if entry.is_pinned == 0 else 0
+    db.commit()
+    db.refresh(entry)
+    
+    return {
+        "id": entry.id,
+        "is_pinned": entry.is_pinned,
+        "message": "고정 상태가 변경되었습니다."
+    }

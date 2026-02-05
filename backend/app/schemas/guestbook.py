@@ -14,5 +14,6 @@ class GuestbookResponse(GuestbookBase):
     author_id: Optional[int] = None
     author_name: Optional[str] = None
     created_at: str
+    is_pinned: int = 0
 
     model_config = ConfigDict(from_attributes=True)

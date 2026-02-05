@@ -200,9 +200,16 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 id: `guest-${msg.id}`, dbId: msg.id, type: 'guestbook', authorId: msg.author_id,
                 text: `${msg.author_name}: ${msg.content}`,
                 timestamp: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                rawTimestamp: new Date(msg.created_at).getTime()
+                rawTimestamp: new Date(msg.created_at).getTime(),
+                isPinned: msg.is_pinned === 1
             }));
-            setChatLogs(logs.sort((a, b) => a.rawTimestamp - b.rawTimestamp).slice(-50));
+            // Sort: Normal messages by time, then Pinned messages at the very bottom
+            // This places pinned messages right above the "Write" input field.
+            const sortedLogs = logs.sort((a, b) => {
+                if (a.isPinned !== b.isPinned) return a.isPinned ? 1 : -1;
+                return a.rawTimestamp - b.rawTimestamp;
+            });
+            setChatLogs(sortedLogs.slice(-50));
         } catch (err) { console.error("방명록 로드 실패:", err); }
     };
 
