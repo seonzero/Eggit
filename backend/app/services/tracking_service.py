@@ -35,6 +35,7 @@ def process_visit_log(db: Session, username: str, client_ip: str):
             db.add(dashboard)
         
         dashboard.total_visitors += 1
+        dashboard.today_visitors = (dashboard.today_visitors or 0) + 1
         db.commit()
         print(f"✅ Visit counted for {username}")
 

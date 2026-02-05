@@ -27,6 +27,7 @@ export default function MarkdownEditor({
 }) {
     const [viewMode, setViewMode] = useState('code'); // code | preview
     const textareaRef = useRef(null);
+    const [errorMsg, setErrorMsg] = useState(""); // [New] 에러 메시지 상태
 
     // [Handler] 모드 변경
     const handleModeSwitch = (mode) => {
@@ -90,10 +91,20 @@ export default function MarkdownEditor({
 
     const handleDrop = (e) => {
         e.preventDefault();
+        setErrorMsg("");
+
         const files = e.dataTransfer.files;
         if (files && files.length > 0) {
             const file = files[0];
             if (!file.type.startsWith('image/')) return;
+
+            // [Fix] 이미지 용량 체크 (5MB)
+            if (file.size > 5 * 1024 * 1024) {
+                setErrorMsg("이미지 용량이 큽니다 (5MB 제한). 업로드 불가.");
+                setTimeout(() => setErrorMsg(""), 3000); // 3초 후 자동 제거
+                return;
+            }
+
             if (onAddImage) {
                 const blobUrl = onAddImage(file);
                 insertMarkdown(`\n\n![${file.name}](${blobUrl})\n\n`, '', '');
@@ -200,6 +211,7 @@ export default function MarkdownEditor({
                             placeholder="글 제목을 입력하세요..."
                             className="w-full text-xl font-black text-gray-900 placeholder-gray-300 outline-none bg-transparent"
                         />
+                        {errorMsg && <p className="text-xs text-red-500 font-bold mt-1 animate-bounce">⚠️ {errorMsg}</p>}
                     </div>
 
                     <div className="flex items-center gap-3">
