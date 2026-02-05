@@ -9,7 +9,7 @@ import useMessageStore from '../../store/useMessageStore';
  * - 1초 후 자동 사라짐
  */
 const MessageNotificationStack = () => {
-    const { notifications, removeNotification, removeNotificationBySender } = useMessageStore();
+    const { notifications, removeNotification, removeNotificationBySender, isChatSidebarOpen } = useMessageStore();
 
     // 알림 자동 제거 타이머 (1초로 단축)
     useEffect(() => {
@@ -22,18 +22,19 @@ const MessageNotificationStack = () => {
         }
     }, [notifications, removeNotification]);
 
-    if (notifications.length === 0) return null;
+    if (notifications.length === 0 || isChatSidebarOpen) return null;
 
     const handleNotificationClick = (senderId) => {
+        console.log('🔔 [MessageNotificationStack] Notification clicked for senderId:', senderId);
+
         // 알림 제거
         removeNotificationBySender(senderId);
 
         // ChatSidebar 열기 및 해당 유저 채팅 시작
-        // RightSidePanel의 activeTab을 'chat'으로 설정하고
-        // ChatSidebar에서 해당 friend를 선택하도록 이벤트 발생
-        const event = new CustomEvent('openChat', {
+        const event = new CustomEvent('openChatFromNotification', {
             detail: { friendId: senderId }
         });
+        console.log('📤 [MessageNotificationStack] Dispatching openChatFromNotification event with friendId:', senderId);
         window.dispatchEvent(event);
     };
 
