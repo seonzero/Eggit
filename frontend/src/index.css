@@ -79,6 +79,22 @@ body {
   animation: float 4s ease-in-out infinite;
 }
 
+@keyframes tutorial-float {
+
+  0%,
+  100% {
+    transform: translateY(0) rotate(-0.5deg);
+  }
+
+  50% {
+    transform: translateY(-12px) rotate(1deg);
+  }
+}
+
+.animate-tutorial-float {
+  animation: tutorial-float 2.8s ease-in-out infinite;
+}
+
 /* Typewriter Cursor animation */
 @keyframes blink {
 

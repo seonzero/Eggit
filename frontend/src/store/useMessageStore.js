@@ -49,7 +49,12 @@ const useMessageStore = create((set) => ({
     // 특정 senderId의 알림 제거 (채팅창 열 때 사용)
     removeNotificationBySender: (senderId) => set((state) => ({
         notifications: state.notifications.filter(n => n.senderId !== senderId)
-    }))
+    })),
+
+    // ChatSidebar 열림 상태
+    isChatSidebarOpen: false,
+
+    setChatSidebarOpen: (isOpen) => set({ isChatSidebarOpen: isOpen })
 }));
 
 export default useMessageStore;

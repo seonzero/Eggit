@@ -25,7 +25,7 @@ class AiPostingService:
             model=settings.OPENAI_MODEL_NAME, 
             api_key=settings.OPENAI_API_KEY,
             temperature=0.7,
-            max_tokens=20000
+            max_tokens=15000
         )
         
         # 2. Structured Output 설정 (Pydantic 강제 - 호환성 유지)

@@ -14,6 +14,7 @@ class Guestbook(Base):
     author_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     content = Column(Text, nullable=False)
     created_at = Column(DateTime, default=func.now())
+    is_pinned = Column(Integer, default=0)  # 0: normal, 1: pinned (using Integer for flexibility)
 
     # Relationships
     owner = relationship("User", foreign_keys=[owner_id], back_populates="received_guestbook_messages")

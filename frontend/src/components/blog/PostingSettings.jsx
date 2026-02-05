@@ -2,8 +2,8 @@ import {
     GitBranch, Book, RefreshCw, PenTool, FileText, Sparkles, UploadCloud,
     Tag, Search, ArrowUp, ArrowDown, Save, X, List,
     ChevronRight, ChevronDown, Plus, Folder, Check,
-    Image as ImageIcon, Hash, Pin, Loader2, RotateCcw, Rocket, MonitorUp,
-    FolderPlus, FolderOpen, Home, Github, Globe, Layout, RefreshCcw, Settings, Upload, Layers
+    Image as ImageIcon, Hash, Pin, Loader2, RotateCcw,
+    FolderPlus, FolderOpen, Home, Github, Globe, Layout, RefreshCcw, Settings, Upload
 } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
@@ -279,10 +279,14 @@ const DocsSettings = ({
     isProcessing, currentTaskType, onClose, docsSourceFiles, onRestoreAI, hasDocsScanHistory,
     onSaveWorkspace, onRestoreUserWorkspace, hasUserWorkspace
 }) => {
+    const [panelState, setPanelState] = useState('idle');
     const [docsTree, setDocsTree] = useState({ home: null, folders: [], files: [] });
     const [isReordering, setIsReordering] = useState(false);
     const [isCustomCategory, setIsCustomCategory] = useState(false);
     const [newCategory, setNewCategory] = useState("");
+    const [isMinimized, setIsMinimized] = useState(false);
+
+
 
     const currentActivePath = data.mode === 'update'
         ? data.activeDocPath
@@ -291,7 +295,9 @@ const DocsSettings = ({
     useEffect(() => {
         if (posts) {
             const tree = buildTreeWithDraft(posts, {
-                mode: data.mode, title: data.postTitle, category: data.category
+                mode: data.mode,
+                title: data.postTitle,
+                category: data.category
             });
             setDocsTree(tree);
         }
@@ -299,7 +305,9 @@ const DocsSettings = ({
 
     useEffect(() => {
         if (docsSourceFiles && docsSourceFiles.length > 0) {
+            setPanelState('scan');
             if (!data.selectedRefs || data.selectedRefs.length === 0) {
+                // 추천 파일 자동 선택 (recommended 속성 기반)
                 const aiPicks = docsSourceFiles.filter(f => f.recommended).map(f => f.path);
                 setData({ selectedRefs: aiPicks });
             }
@@ -314,8 +322,46 @@ const DocsSettings = ({
     const handleSelectDoc = (node) => {
         if (!node.isDraft) {
             onSelectPost(node);
+            setPanelState('idle');
             setData({ selectedRefs: [] });
         }
+    };
+
+    // [FIX] 스캔 요청 시에도 Context 제공
+    const handleScan = () => {
+        if (!data.postTitle) return alert("문서 제목을 입력해주세요.");
+        if (!data.selectedBlog) return alert("블로그를 선택해주세요.");
+
+        // 부모 컴포넌트의 handleGenerateRequest(onGenerate)를 호출
+        // payload에 필요한 정보들을 담아 보냄
+        onGenerate({
+            type: 'docs_recommend',
+            doc_title: data.postTitle,
+            doc_path: data.activeDocPath
+            // doc_context는 부모에서 합쳐서 보내거나 여기서 보내야 함.
+            // 여기서는 onGenerate 호출 시 부모(Page)가 doc_context를 합칠 수 있도록 설계됨.
+        });
+    };
+
+    const handleSourceToggle = (path) => {
+        const prevRefs = data.selectedRefs || [];
+        let nextRefs;
+        if (prevRefs.includes(path)) {
+            nextRefs = prevRefs.filter(p => p !== path);
+        } else {
+            if (prevRefs.length >= 10) return alert("최대 10개까지 선택 가능합니다.");
+            nextRefs = [...prevRefs, path];
+        }
+        setData({ selectedRefs: nextRefs });
+    };
+
+    const handleGenerate = () => {
+        if (!data.selectedRefs || data.selectedRefs.length === 0) return alert("참고할 파일을 최소 1개 이상 선택해주세요.");
+        onGenerate({
+            type: 'docs_copilot',
+            reference_files: data.selectedRefs,
+            user_prompt: data.userPrompt
+        });
     };
 
     const handleCategoryChange = (e) => {
@@ -329,116 +375,126 @@ const DocsSettings = ({
     };
 
     return (
-        <div className="flex flex-col h-full bg-slate-50 relative font-sans">
-            <div className="px-5 py-4 bg-white border-b border-gray-200 shadow-sm z-10">
-                <div className="flex items-center justify-between mb-3">
-                    <span className="text-[10px] font-black tracking-widest text-purple-600 flex items-center gap-1.5 bg-purple-50 px-2 py-1 rounded">
-                        <Book size={10} strokeWidth={3} /> DOCS SITE
-                    </span>
+        <div className="flex flex-col h-full bg-white relative">
+            {/* [Removed] TabLoadingOverlay */}
+            <div className="p-4 border-b">
+                <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-purple-700 flex items-center gap-1"><Book size={14} /> Docs Site</span>
                     <div className="flex items-center gap-1">
                         <HomeButton />
-                        <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-md text-gray-400 hover:text-gray-600"><X size={14} /></button>
+                        <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded" title="탭 닫기"><X size={16} /></button>
                     </div>
                 </div>
-
-                <div className="space-y-2">
-                    <select
-                        value={data.selectedBlog?.repo_name || ""}
-                        onChange={handleBlogChange}
-                        className="w-full text-xs font-bold text-gray-700 bg-gray-50 border-0 rounded-lg p-2.5 outline-none ring-1 ring-gray-200 focus:ring-purple-500 transition-all cursor-pointer hover:bg-gray-100"
-                    >
-                        <option value="">문서 저장소 선택...</option>
-                        {blogList.filter(b => b.theme_type === 'docs').map(b => <option key={b.repo_name} value={b.repo_name}>{b.blog_title}</option>)}
-                    </select>
-
-                    {data.selectedBlog && (
-                        <div className="flex bg-gray-100 p-1 rounded-lg">
-                            <button
-                                onClick={() => setData(prev => ({ ...prev, mode: 'create', postTitle: "", activeDocPath: null }))}
-                                className={`flex-1 text-[10px] py-1.5 rounded-md font-bold transition-all flex items-center justify-center gap-1 ${data.mode === 'create' ? 'bg-white shadow text-purple-700' : 'text-gray-400 hover:text-gray-600'}`}
-                            >
-                                <Plus size={12} /> New Doc
-                            </button>
-                            {/* Docs는 Update 모드가 트리 선택으로 진입하므로 버튼은 비활성/정보용 */}
-                            <button
-                                disabled
-                                className={`flex-1 text-[10px] py-1.5 rounded-md font-bold transition-all flex items-center justify-center gap-1 ${data.mode === 'update' ? 'bg-white shadow text-blue-700' : 'text-gray-300'}`}
-                            >
-                                <FileText size={12} /> Existing
-                            </button>
-                        </div>
-                    )}
-                </div>
+                <select
+                    value={data.selectedBlog?.repo_name || ""}
+                    onChange={handleBlogChange}
+                    className="w-full p-2 border rounded-lg text-sm bg-gray-50 outline-none"
+                >
+                    <option value="">저장소 선택...</option>
+                    {blogList.filter(b => b.theme_type === 'docs').map(b => <option key={b.repo_name} value={b.repo_name}>{b.blog_title}</option>)}
+                </select>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+            {/* [Workspace Toolbar] */}
+            <div className="px-4 py-2 border-b bg-gray-50 flex gap-2">
+                <button
+                    onClick={onSaveWorkspace}
+                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-blue-600 transition-colors"
+                    title="현재 작업 상태를 임시 저장합니다"
+                >
+                    <Save size={13} /> 임시 저장
+                </button>
+                <button
+                    onClick={onRestoreUserWorkspace}
+                    disabled={!hasUserWorkspace}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-medium transition-colors ${hasUserWorkspace ? 'text-gray-700 hover:bg-gray-50 hover:text-blue-600' : 'text-gray-300 cursor-not-allowed'}`}
+                    title="마지막으로 저장된 상태를 불러옵니다"
+                >
+                    <RotateCcw size={13} /> 저장 복구
+                </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 custom-scrollbar">
                 {data.selectedBlog && (
                     <>
-                        {data.mode === 'create' && (
-                            <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm mb-4 space-y-4 animate-fade-in-up">
-                                <div className="space-y-1">
-                                    <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Location</label>
+                        <div className="bg-purple-50 rounded-xl p-4 border border-purple-100 shadow-sm mb-4">
+                            {panelState === 'create' ? (
+                                <div className="space-y-3 animate-fade-in">
+                                    <div className="flex justify-between items-center">
+                                        <span className="text-xs font-bold text-purple-700">새 문서</span>
+                                        <X size={14} className="cursor-pointer" onClick={() => setPanelState('idle')} />
+                                    </div>
                                     <div className="flex gap-2">
-                                        <div className="relative flex-1">
-                                            <select value={isCustomCategory ? '__new__' : data.category} onChange={handleCategoryChange} className="w-full text-xs bg-gray-50 border-0 rounded-lg p-2.5 pr-8 appearance-none focus:ring-1 focus:ring-purple-500 font-medium">
-                                                <option value="">(Root)</option>
-                                                {categories.map(c => <option key={c} value={c}>{c}</option>)}
-                                                <option value="__new__">+ New Folder</option>
-                                            </select>
-                                            <div className="absolute right-2.5 top-2.5 pointer-events-none text-gray-400"><FolderOpen size={12} /></div>
-                                        </div>
-                                        {isCustomCategory && (
-                                            <input type="text" placeholder="Folder Name" className="flex-1 text-xs bg-gray-50 border-0 rounded-lg p-2.5 focus:ring-1 focus:ring-purple-500 font-medium" onChange={(e) => setNewCategory(e.target.value)} onBlur={() => setData(prev => ({ ...prev, category: newCategory }))} />
+                                        <select value={isCustomCategory ? '__new__' : data.category} onChange={handleCategoryChange} className="flex-1 p-2 border rounded text-xs">
+                                            <option value="">(최상위)</option>
+                                            {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                                            <option value="__new__">+ 새 폴더</option>
+                                        </select>
+                                        {isCustomCategory && <input type="text" placeholder="폴더 이름" className="flex-1 p-2 border rounded text-xs" onChange={(e) => setNewCategory(e.target.value)} onBlur={() => setData(prev => ({ ...prev, category: newCategory }))} />}
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={data.postTitle}
+                                        onChange={(e) => setData(prev => ({ ...prev, postTitle: e.target.value }))}
+                                        placeholder="문서 제목"
+                                        className="w-full p-2 border rounded text-xs"
+                                    />
+                                    <button onClick={handleScan} className="w-full py-2 bg-purple-600 text-white rounded text-xs font-bold shadow-sm hover:bg-purple-700">분석 시작</button>
+                                </div>
+                            ) : panelState === 'scan' ? (
+                                <div className="space-y-3 animate-fade-in">
+                                    <div className="flex justify-between items-center">
+                                        <span className="text-xs font-bold text-purple-700">추천 소스</span>
+                                        <X size={14} className="cursor-pointer" onClick={() => setPanelState('idle')} />
+                                    </div>
+                                    <SourceTreeSelector
+                                        sourceFiles={docsSourceFiles}
+                                        selectedFiles={data.selectedRefs || []}
+                                        onToggle={handleSourceToggle}
+                                    />
+                                    <textarea
+                                        value={data.userPrompt}
+                                        onChange={(e) => setData(prev => ({ ...prev, userPrompt: e.target.value }))}
+                                        placeholder="추가 요청사항..."
+                                        className="w-full p-2 border rounded text-xs min-h-[50px] outline-none bg-white"
+                                    />
+                                    <button onClick={handleGenerate} disabled={isProcessing} className="w-full py-2 bg-purple-600 text-white rounded text-xs font-bold shadow-sm hover:bg-purple-700 disabled:bg-gray-300 disabled:cursor-not-allowed">
+                                        {isProcessing ? '작업이 진행 중입니다...' : '생성하기'}
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="flex flex-col gap-2">
+                                    <div className="flex gap-2">
+                                        <button onClick={() => { setPanelState('create'); setData(prev => ({ ...prev, mode: 'create', postTitle: "", activeDocPath: null })); }} className="flex-1 py-3 bg-white border border-purple-200 text-purple-600 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-sm hover:bg-purple-100">
+                                            <Plus size={16} /> 새 문서
+                                        </button>
+                                        {data.mode === 'update' && data.activeDocPath && (
+                                            <button onClick={handleScan} disabled={isProcessing} className="flex-1 py-3 bg-purple-600 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-lg hover:bg-purple-700 transition-all animate-pulse-subtle disabled:bg-gray-300 disabled:animate-none">
+                                                {isProcessing ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                                                {isProcessing ? '분석 중...' : 'AI 스캔'}
+                                            </button>
                                         )}
                                     </div>
+                                    {hasDocsScanHistory && (
+                                        <button onClick={onRestoreAI} className="w-full py-2 bg-purple-50 border border-purple-200 text-purple-600 rounded-lg text-[10px] font-bold flex items-center justify-center gap-2 hover:bg-purple-100 transition-all">
+                                            <RotateCcw size={12} /> 이전 AI 분석 복원
+                                        </button>
+                                    )}
                                 </div>
-                                <div className="space-y-1">
-                                    <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Document Title</label>
-                                    <div className="relative">
-                                        <input
-                                            type="text"
-                                            value={data.postTitle}
-                                            onChange={(e) => setData(prev => ({ ...prev, postTitle: e.target.value }))}
-                                            placeholder="ex) Installation Guide"
-                                            className="w-full text-sm font-bold bg-gray-50 border-0 rounded-xl p-3 focus:bg-white focus:ring-2 focus:ring-purple-100 transition-all placeholder-gray-300"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="space-y-2">
-                            <div className="flex items-center justify-between px-1">
-                                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
-                                    <Layers size={10} /> Document Tree
-                                </h4>
-                            </div>
-                            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
-                                <div className="p-2">
-                                    {docsTree.home && <DocsTreeNode node={docsTree.home} onSelect={handleSelectDoc} activePath={currentActivePath} />}
-                                    {docsTree.folders.map(f => <DocsTreeNode key={f.path} node={f} isReordering={isReordering} onSelect={handleSelectDoc} onMove={() => { }} activePath={currentActivePath} />)}
-                                    {docsTree.files.map(f => <DocsTreeNode key={f.path} node={f} isReordering={isReordering} onSelect={handleSelectDoc} onMove={() => { }} activePath={currentActivePath} />)}
-                                </div>
-                            </div>
+                            )}
+                        </div>
+                        <div className="space-y-1">
+                            <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 px-1">기존 포스트 목록</div>
+                            {docsTree.home && <DocsTreeNode node={docsTree.home} onSelect={handleSelectDoc} activePath={currentActivePath} />}
+                            {docsTree.folders.map(f => <DocsTreeNode key={f.path} node={f} isReordering={isReordering} onSelect={handleSelectDoc} onMove={() => { }} activePath={currentActivePath} />)}
+                            {docsTree.files.map(f => <DocsTreeNode key={f.path} node={f} isReordering={isReordering} onSelect={handleSelectDoc} onMove={() => { }} activePath={currentActivePath} />)}
                         </div>
                     </>
                 )}
             </div>
-
-            <div className="p-4 bg-white border-t border-gray-100 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
-                <div className="mb-2 p-2 bg-yellow-50 border border-yellow-100 rounded-lg flex items-start gap-2">
-                    <span className="text-yellow-500 mt-0.5 text-[10px]">ℹ️</span>
-                    <p className="text-[9px] text-gray-600 font-medium leading-tight">
-                        GitHub Pages 배포까지 최대 5분 소요될 수 있습니다.
-                    </p>
-                </div>
-                <button
-                    onClick={onUpload}
-                    disabled={isLoading || !data.selectedBlog}
-                    className="w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transform active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed"
-                >
-                    {data.mode === 'create' ? <MonitorUp size={14} /> : <Save size={14} />}
-                    {data.mode === 'create' ? 'Publish Document' : 'Save Changes'}
+            <div className="p-4 border-t bg-gray-50">
+                <button onClick={onUpload} disabled={isLoading || !data.selectedBlog} className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold text-sm shadow-xl hover:bg-black disabled:bg-gray-300">
+                    {data.mode === 'create' ? '발행하기' : '저장하기'}
                 </button>
             </div>
         </div>
@@ -454,8 +510,11 @@ const TechSettings = ({
     onSaveWorkspace, onRestoreUserWorkspace, hasUserWorkspace
 }) => {
     const [techTree, setTechTree] = useState({ home: null, folders: [], files: [] });
+    // [Fix] 로컬 state 제거 -> data props 사용 (동기화 보장)
+    // const [imageInfo, setImageInfo] = useState({path: "", alt: "" });
+    // const [options, setOptions] = useState({math: false, mermaid: false, pin: false });
 
-    // [Category Tree Generation]
+    // [카테고리 트리 생성]
     const categoryTree = useMemo(() => {
         const tree = {};
         if (categories && Array.isArray(categories)) {
@@ -464,18 +523,22 @@ const TechSettings = ({
                 const parts = cat.split('/');
                 const main = parts[0];
                 const sub = parts[1] || null;
+
                 if (!tree[main]) tree[main] = [];
-                if (sub && !tree[main].includes(sub)) tree[main].push(sub);
+                if (sub && !tree[main].includes(sub)) {
+                    tree[main].push(sub);
+                }
             });
         }
         return tree;
     }, [categories]);
 
+    // [로컬 상태]
     const [mainInput, setMainInput] = useState("");
     const [subInput, setSubInput] = useState("");
-    const [imgError, setImgError] = useState("");
+    const [isMinimized, setIsMinimized] = useState(false);
 
-    // [Sync Local Inputs when Parent changes]
+    // [Effect] 부모 데이터 로드 시 로컬 상태 초기화
     useEffect(() => {
         const currentCombined = mainInput + (subInput ? `/${subInput}` : "");
         if (data.category && data.category !== currentCombined) {
@@ -488,17 +551,11 @@ const TechSettings = ({
         }
     }, [data.category]);
 
-    useEffect(() => {
-        if (posts) {
-            const tree = buildTreeWithDraft(posts, null);
-            setTechTree(tree);
-        }
-    }, [posts]);
-
     // [Handlers]
     const handleMainChange = (e) => {
         const val = e.target.value;
-        setMainInput(val); setSubInput("");
+        setMainInput(val);
+        setSubInput("");
         setData(prev => ({ ...prev, category: val }));
     };
 
@@ -508,6 +565,16 @@ const TechSettings = ({
         const full = mainInput ? (val ? `${mainInput}/${val}` : mainInput) : val;
         setData(prev => ({ ...prev, category: full }));
     };
+
+
+
+
+    useEffect(() => {
+        if (posts) {
+            const tree = buildTreeWithDraft(posts, null);
+            setTechTree(tree);
+        }
+    }, [posts]);
 
     const handleBlogChange = (e) => {
         const repoName = e.target.value;
@@ -524,19 +591,17 @@ const TechSettings = ({
 
     const handleImageSelect = (e) => {
         const file = e.target.files[0];
-        setImgError("");
-
-        if (file) {
-            if (file.size > 5 * 1024 * 1024) { // 5MB Limit
-                setImgError("이미지 용량이 큽니다 (5MB 이하 권장)");
-                e.target.value = null;
-                return;
-            }
-            if (onAddImage) {
-                const blobUrl = onAddImage(file);
-                setData(prev => ({ ...prev, imageInfo: { path: blobUrl, alt: file.name } }));
-            }
+        if (file && onAddImage) {
+            const blobUrl = onAddImage(file);
+            setData(prev => ({
+                ...prev,
+                imageInfo: { path: blobUrl, alt: file.name }
+            }));
         }
+    };
+
+    const handleCreateDraft = () => {
+        onGenerate({ type: 'tech_blog' });
     };
 
     const handleSelectDoc = (node) => {
@@ -544,157 +609,168 @@ const TechSettings = ({
     };
 
     return (
-        <div className="flex flex-col h-full bg-slate-50 relative font-sans">
-            {/* Header */}
-            <div className="px-5 py-4 bg-white border-b border-gray-200 z-10 shadow-sm">
-                <div className="flex items-center justify-between mb-3">
-                    <span className="text-[10px] font-black tracking-widest text-teal-600 flex items-center gap-1.5 bg-teal-50 px-2 py-1 rounded">
-                        <GitBranch size={10} strokeWidth={3} /> TECH LOG
-                    </span>
+        <div className="flex flex-col h-full bg-white relative">
+            {/* [Removed] TabLoadingOverlay */}
+
+            <div className="p-4 border-b space-y-3">
+                <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-teal-700 flex items-center gap-1"><GitBranch size={14} /> TECH BLOG</span>
                     <div className="flex items-center gap-1">
                         <HomeButton />
-                        <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-md text-gray-400 hover:text-gray-600"><X size={14} /></button>
+                        <button onClick={onClose} title="탭 닫기"><X size={16} /></button>
                     </div>
                 </div>
+                <select
+                    value={data.selectedBlog?.repo_name || ""}
+                    onChange={handleBlogChange}
+                    className="w-full p-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-teal-100"
+                >
+                    <option value="">블로그 선택...</option>
+                    {blogList.filter(b => b.theme_type !== 'docs').map((blog) => (<option key={blog.repo_name} value={blog.repo_name}>{blog.blog_title}</option>))}
+                </select>
 
-                <div className="space-y-2">
-                    <select
-                        value={data.selectedBlog?.repo_name || ""}
-                        onChange={handleBlogChange}
-                        className="w-full text-xs font-bold text-gray-700 bg-gray-50 border-0 rounded-lg p-2.5 outline-none ring-1 ring-gray-200 focus:ring-teal-500 transition-all cursor-pointer hover:bg-gray-100"
-                    >
-                        <option value="">블로그 저장소 선택...</option>
-                        {blogList.filter(b => b.theme_type !== 'docs').map((blog) => (<option key={blog.repo_name} value={blog.repo_name}>{blog.blog_title}</option>))}
-                    </select>
-
-                    {data.selectedBlog && (
-                        <div className="flex bg-gray-100 p-1 rounded-lg">
-                            <button
-                                onClick={() => setData(prev => ({ ...prev, mode: 'create', postTitle: "" }))}
-                                className={`flex-1 text-[10px] py-1.5 rounded-md font-bold transition-all flex items-center justify-center gap-2 ${data.mode === 'create' ? 'bg-white shadow text-teal-700' : 'text-gray-400 hover:text-gray-600'}`}
-                            >
-                                <PenTool size={11} /> New Post
-                            </button>
-                            <button
-                                onClick={() => setData(prev => ({ ...prev, mode: 'update' }))}
-                                className={`flex-1 text-[10px] py-1.5 rounded-md font-bold transition-all flex items-center justify-center gap-2 ${data.mode === 'update' ? 'bg-white shadow text-purple-700' : 'text-gray-400 hover:text-gray-600'}`}
-                            >
-                                <RefreshCw size={11} /> Edit Post
-                            </button>
-                        </div>
-                    )}
-                </div>
+                {data.selectedBlog && (
+                    <div className="flex bg-teal-50 rounded-lg p-1 border border-teal-100 mt-2">
+                        <button onClick={() => setData(prev => ({ ...prev, mode: 'create', postTitle: "" }))} className={`flex-1 py-1.5 rounded-md text-xs font-bold transition-all ${data.mode === 'create' ? 'bg-white text-teal-600 shadow-sm' : 'text-teal-400 hover:text-teal-600'}`}>새 글 작성</button>
+                        <button onClick={() => setData(prev => ({ ...prev, mode: 'update' }))} className={`flex-1 py-1.5 rounded-md text-xs font-bold transition-all ${data.mode === 'update' ? 'bg-white text-teal-600 shadow-sm' : 'text-teal-400 hover:text-teal-600'}`}>기존 글 수정</button>
+                    </div>
+                )}
             </div>
 
-            {/* Content Area */}
-            <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+            {/* [Workspace Toolbar] */}
+            <div className="px-4 py-2 border-b bg-gray-50 flex gap-2">
+                <button
+                    onClick={onSaveWorkspace}
+                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-blue-600 transition-colors"
+                    title="현재 작업 상태를 임시 저장합니다"
+                >
+                    <Save size={13} /> 임시 저장
+                </button>
+                <button
+                    onClick={onRestoreUserWorkspace}
+                    disabled={!hasUserWorkspace}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-medium transition-colors ${hasUserWorkspace ? 'text-gray-700 hover:bg-gray-50 hover:text-blue-600' : 'text-gray-300 cursor-not-allowed'}`}
+                    title="마지막으로 저장된 상태를 불러옵니다"
+                >
+                    <RotateCcw size={13} /> 저장 복구
+                </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-3">
                 {data.mode === 'create' ? (
-                    <div className="space-y-5 animate-fade-in-up">
-                        {/* Title */}
-                        <div className="space-y-1">
-                            <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Title</label>
+                    <div className="space-y-5 animate-fade-in">
+                        <div className="space-y-3">
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1"><PenTool size={12} /> 포스트 설정</h4>
                             <input
                                 type="text"
                                 value={data.postTitle}
                                 onChange={(e) => setData(prev => ({ ...prev, postTitle: e.target.value }))}
-                                placeholder="Post Title"
-                                className="w-full text-sm font-bold bg-white border border-gray-200 rounded-xl p-3 focus:outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-50/50 transition-all placeholder-gray-300"
+                                placeholder="제목을 입력하세요"
+                                className="w-full p-2.5 border rounded-lg text-sm font-medium outline-none focus:border-teal-500 transition-colors"
                             />
-                        </div>
 
-                        {/* Category */}
-                        <div className="space-y-1">
-                            <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Category</label>
-                            <div className="grid grid-cols-2 gap-2">
-                                <div className="relative group">
-                                    <input type="text" list="main-cat-options" value={mainInput} onChange={handleMainChange} placeholder="Main" className="w-full text-xs font-bold bg-white border border-gray-200 rounded-lg p-2.5 focus:border-teal-500 focus:ring-2 focus:ring-teal-50 transition-all outline-none" />
-                                    <datalist id="main-cat-options">{Object.keys(categoryTree).map(cat => <option key={cat} value={cat} />)}</datalist>
-                                    <FolderOpen size={12} className="absolute right-2.5 top-2.5 text-gray-300" />
+                            {/* [Fix] Category UI: 상위/하위 분리 및 입력 지원 */}
+                            <div className="flex gap-2">
+                                {/* Main Category */}
+                                <div className="flex-1 relative group">
+                                    <input
+                                        type="text"
+                                        list="main-cat-options"
+                                        value={mainInput}
+                                        onChange={handleMainChange}
+                                        placeholder="상위 카테고리"
+                                        className="w-full p-2 border rounded-lg text-xs bg-white outline-none focus:border-teal-500 pr-6"
+                                    />
+                                    <datalist id="main-cat-options">
+                                        {Object.keys(categoryTree).map(cat => <option key={cat} value={cat} />)}
+                                    </datalist>
+                                    <FolderOpen size={12} className="absolute right-2 top-2.5 text-gray-400 pointer-events-none" />
                                 </div>
-                                <div className="relative group">
-                                    <input type="text" list="sub-cat-options" value={subInput} onChange={handleSubChange} placeholder="Sub" className="w-full text-xs font-bold bg-white border border-gray-200 rounded-lg p-2.5 focus:border-teal-500 focus:ring-2 focus:ring-teal-50 transition-all outline-none" disabled={!mainInput} />
-                                    <datalist id="sub-cat-options">{categoryTree[mainInput]?.map(sub => <option key={sub} value={sub} />)}</datalist>
-                                    <FolderPlus size={12} className="absolute right-2.5 top-2.5 text-gray-300" />
+
+                                {/* Sub Category */}
+                                <div className="flex-1 relative group">
+                                    <input
+                                        type="text"
+                                        list="sub-cat-options"
+                                        value={subInput}
+                                        onChange={handleSubChange}
+                                        placeholder="하위 카테고리"
+                                        className="w-full p-2 border rounded-lg text-xs bg-white outline-none focus:border-teal-500 pr-6"
+                                        disabled={!mainInput}
+                                    />
+                                    <datalist id="sub-cat-options">
+                                        {categoryTree[mainInput]?.map(sub => <option key={sub} value={sub} />)}
+                                    </datalist>
+                                    <FolderPlus size={12} className="absolute right-2 top-2.5 text-gray-400 pointer-events-none" />
                                 </div>
                             </div>
-                        </div>
 
-                        {/* Tags */}
-                        <div className="space-y-1">
-                            <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Tags</label>
                             <div className="relative">
-                                <input type="text" value={data.tags} onChange={(e) => setData(prev => ({ ...prev, tags: e.target.value }))} placeholder="Tags (comma separated)" className="w-full text-xs font-bold bg-white border border-gray-200 rounded-lg p-2.5 pl-8 focus:border-teal-500 focus:ring-2 focus:ring-teal-50 transition-all outline-none" />
-                                <Hash size={12} className="absolute left-2.5 top-3 text-gray-300" />
+                                <Hash size={14} className="absolute left-2.5 top-2.5 text-gray-400" />
+                                <input type="text" value={data.tags} onChange={(e) => setData(prev => ({ ...prev, tags: e.target.value }))} placeholder="태그 (쉼표 구분)" className="w-full pl-8 p-2 border rounded-lg text-xs outline-none focus:border-teal-500" />
                             </div>
                         </div>
 
-                        {/* Options */}
-                        <div className="space-y-1">
-                            <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Options</label>
-                            <div className="grid grid-cols-3 gap-2">
-                                {[{ key: 'math', label: 'Math' }, { key: 'mermaid', label: 'Chart' }, { key: 'pin', label: 'Pin', icon: Pin }].map((opt) => {
+                        {/* 옵션 및 썸네일 */}
+                        <div className="space-y-2">
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400">옵션 (Options)</h4>
+                            <div className="flex gap-2">
+                                {[{ key: 'math', label: '수식(Math)' }, { key: 'mermaid', label: '차트(Mermaid)' }, { key: 'pin', label: '상단 고정', icon: Pin }].map((opt) => {
                                     const isActive = data.options?.[opt.key];
                                     return (
-                                        <button key={opt.key} onClick={() => toggleOption(opt.key)} className={`py-2 rounded-lg text-[10px] font-bold border transition-all flex items-center justify-center gap-1.5 ${isActive ? 'bg-teal-50 border-teal-200 text-teal-700' : 'bg-white border-gray-200 text-gray-400 hover:bg-gray-50'}`}>
-                                            {opt.icon ? <opt.icon size={10} /> : <Settings size={10} />} {opt.label}
+                                        <button key={opt.key} onClick={() => toggleOption(opt.key)} className={`flex-1 py-2 px-1 rounded-lg text-[10px] font-bold border transition-all flex flex-col items-center gap-1 ${isActive ? 'bg-teal-50 border-teal-200 text-teal-700 shadow-sm' : 'bg-white border-gray-200 text-gray-400 hover:bg-gray-50'}`}>
+                                            {opt.icon && <opt.icon size={10} className={isActive ? "fill-teal-600" : ""} />}
+                                            {opt.label}
+                                            <div className={`w-6 h-3 rounded-full relative transition-colors ${isActive ? 'bg-teal-500' : 'bg-gray-200'}`}><div className={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-transform ${isActive ? 'left-3.5' : 'left-0.5'}`} /></div>
                                         </button>
                                     );
                                 })}
                             </div>
                         </div>
 
-                        {/* Thumbnail */}
-                        <div className="space-y-1">
-                            <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Thumbnail</label>
-                            {data.imageInfo?.path ? (
-                                <div className="relative group rounded-xl overflow-hidden shadow-sm border border-gray-200 aspect-[2/1] bg-gray-100">
-                                    <img src={data.imageInfo.path} alt="Thumbnail" className="w-full h-full object-cover" />
-                                    <button onClick={() => setData(prev => ({ ...prev, imageInfo: { path: "", alt: "" } }))} className="absolute top-2 right-2 bg-white/90 p-1.5 rounded-lg text-gray-500 hover:text-red-500 shadow-sm backdrop-blur transition-all"><X size={14} /></button>
-                                </div>
-                            ) : (
-                                <label className="block w-full border border-dashed border-gray-300 rounded-xl aspect-[3/1] flex flex-col items-center justify-center cursor-pointer hover:bg-white hover:border-teal-400 hover:text-teal-500 transition-all group bg-gray-50">
-                                    <input type="file" accept="image/*" onChange={handleImageSelect} className="hidden" />
-                                    <ImageIcon size={20} className="text-gray-300 group-hover:scale-110 transition-transform mb-1.5" />
-                                    <span className="text-[10px] font-bold text-gray-400 group-hover:text-teal-500">Upload Cover Image</span>
-                                </label>
-                            )}
-                            {imgError && <p className="text-[10px] text-red-500 font-bold mt-1 text-center animate-pulse flex items-center justify-center gap-1"><span className="w-1 h-1 bg-red-500 rounded-full"></span>{imgError}</p>}
+                        <div className="space-y-2">
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1"><ImageIcon size={12} /> 썸네일 (Thumbnail)</h4>
+                            <label className="block w-full border-2 border-dashed border-gray-200 rounded-xl p-3 hover:bg-gray-50 hover:border-teal-300 transition-all cursor-pointer group">
+                                <input type="file" accept="image/*" onChange={handleImageSelect} className="hidden" />
+                                {data.imageInfo?.path ? (<div className="relative"><img src={data.imageInfo.path} alt="Thumbnail" className="w-full h-24 object-cover rounded-md shadow-sm" /><div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-md"><p className="text-white text-xs font-bold">이미지 변경</p></div></div>) : (<div className="text-center py-4"><div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-2 text-gray-400 group-hover:text-teal-500 group-hover:bg-teal-50 transition-colors"><UploadCloud size={16} /></div><p className="text-[10px] text-gray-400">클릭하여 대표 이미지 업로드</p></div>)}
+                            </label>
                         </div>
+
+                        <div className="border-t border-dashed border-gray-200 my-2"></div>
+
+                        <Section title="AI 초안 생성 (선택)" icon={Sparkles} color="text-purple-600">
+                            <div className="bg-purple-50 p-3 rounded-xl space-y-2 border border-purple-100">
+                                <select
+                                    value={data.targetRepo || ""}
+                                    onChange={(e) => setData(prev => ({ ...prev, targetRepo: e.target.value }))}
+                                    className="w-full p-2 border rounded-lg text-xs bg-white"
+                                >
+                                    <option value="">소스 코드 저장소 선택...</option>
+                                    {sourceRepos.map(r => <option key={r.id} value={r.full_name}>{r.name}</option>)}
+                                </select>
+                                <button
+                                    onClick={handleCreateDraft}
+                                    disabled={!data.targetRepo || isProcessing}
+                                    className="w-full py-2 bg-purple-600 text-white rounded-lg text-xs font-bold shadow hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                >
+                                    {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                                    {isProcessing ? 'AI 작업 중...' : '개발 활동으로 초안 만들기'}
+                                </button>
+                            </div>
+                        </Section>
                     </div>
                 ) : (
-                    <div className="space-y-2">
-                        <div className="flex items-center justify-between px-1">
-                            <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
-                                <Layers size={10} /> Post History
-                            </h4>
-                            {/* Add Search Button later if needed */}
-                        </div>
-                        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
-                            {/* Tree View */}
-                            <div className="p-2">
-                                {techTree.folders.map(f => <DocsTreeNode key={f.path} node={f} onSelect={handleSelectDoc} isSelected={false} />)}
-                                {techTree.files.map(f => <DocsTreeNode key={f.path} node={f} onSelect={handleSelectDoc} isSelected={false} />)}
-                            </div>
-                        </div>
+                    <div className="space-y-1">
+                        <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 px-1">기존 포스트 목록</div>
+                        {techTree.folders.map(f => <DocsTreeNode key={f.path} node={f} onSelect={handleSelectDoc} isSelected={false} />)}
+                        {techTree.files.map(f => <DocsTreeNode key={f.path} node={f} onSelect={handleSelectDoc} isSelected={false} />)}
                     </div>
                 )}
             </div>
 
-            {/* Footer */}
-            <div className="p-4 bg-white border-t border-gray-100 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
-                <div className="mb-2 p-2 bg-yellow-50 border border-yellow-100 rounded-lg flex items-start gap-2">
-                    <span className="text-yellow-500 mt-0.5 text-[10px]">ℹ️</span>
-                    <p className="text-[9px] text-gray-600 font-medium leading-tight">
-                        GitHub Pages 배포까지 최대 5분 소요될 수 있습니다.
-                    </p>
-                </div>
-                <button
-                    onClick={onUpload}
-                    disabled={isLoading || !data.selectedBlog}
-                    className="w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transform active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed"
-                >
-                    {data.mode === 'create' ? <Rocket size={14} /> : <Save size={14} />}
-                    {data.mode === 'create' ? 'Publish Post' : 'Safety Update'}
+            <div className="p-4 border-t bg-gray-50">
+                <button onClick={onUpload} disabled={isLoading || !data.selectedBlog} className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold text-sm shadow-xl hover:bg-black disabled:bg-gray-300">
+                    {data.mode === 'create' ? '발행하기' : '저장하기'}
                 </button>
             </div>
         </div>

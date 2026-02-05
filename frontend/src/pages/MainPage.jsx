@@ -15,6 +15,9 @@ import GiftInteractionLayer from '../components/center/GiftInteractionLayer';
 import { Panel } from '../components/common/CommonUI';
 import { LogOut, UserX, X } from 'lucide-react';
 import TitleLogo from '../assets/images/TitleLogo.png';
+import TutorialOverlay from '../components/common/TutorialOverlay';
+import useTutorialStore from '../store/useTutorialStore';
+import { getAnimalNameWithPrefix } from '../utils/avatarUtils';
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/**/*.png', { eager: true });
@@ -51,6 +54,9 @@ const MainPage = () => {
     const [giftStatus, setGiftStatus] = useState('none');
     const [showGiftModal, setShowGiftModal] = useState(false);
     const hasAutoOpenedGift = useRef(false);
+
+    // Tutorial hooks
+    const { startTutorial, isCompleted, setCompleted, startTutorialAtStep } = useTutorialStore();
 
     // Get avatar image from match_type
     const getAvatarImageSrc = (data) => {
@@ -122,13 +128,16 @@ const MainPage = () => {
     }, [isMe]);
 
     // Zustand 기반 갱신 트리거 구독 (모바일 뷰 및 전역 상태 동기화)
+    const { setAvatar } = useUserStore();
+
     useEffect(() => {
         checkGiftStatus();
 
-        // 모바일 뷰용 아바타 데이터 갱신
+        // 모바일 뷰 및 전역 스토어용 아바타 데이터 갱신
         if (isMe) {
             apiClient.get('/avatar/me').then(res => {
                 setAvatarData(res.data);
+                setAvatar(res.data); // 전역 스토어 업데이트 (튜토리얼 이름 매칭용)
                 setAvatarSrc(getAvatarImageSrc(res.data));
             }).catch(err => console.error("Avatar refresh failed:", err));
         }
@@ -148,6 +157,18 @@ const MainPage = () => {
         apiClient.get('/users/me').then(async (res) => {
             const myUser = res.data;
             setUser(myUser);
+
+            // 튜토리얼 완료 여부 동기화
+            if (myUser.tutorial_completed) {
+                setCompleted(true);
+            } else if (isMe && !isCompleted && !targetUsername) {
+                // 내 홈이고 튜토리얼 미완료시 시작 (이미 활성화된 상태면 건너뜀)
+                if (!useTutorialStore.getState().isActive) {
+                    setTimeout(() => {
+                        startTutorial('main');
+                    }, 1000);
+                }
+            }
 
             if (!targetUsername || targetUsername === myUser.username) {
                 if (!isMe && targetUserId) {
@@ -219,6 +240,80 @@ const MainPage = () => {
 
     if (isLoading) {
         return <FriendHomeLoading friendName={friendName} isReturningHome={isReturningHome} />;
+    }
+
+    // Mobile Portrait Mode - Simplified vertical view
+    if (isMobilePortrait && isMe) {
+        return (
+            <div className="h-screen flex flex-col font-sans text-gray-900 bg-gray-50 overflow-hidden">
+                <header className="flex-shrink-0 bg-white p-4 border-b border-gray-100 flex justify-center items-center relative">
+                    <img src={TitleLogo} alt="Eggit Logo" className="w-32 h-auto" />
+                </header>
+                <main className="flex-1 overflow-y-auto custom-scrollbar p-0 space-y-4">
+                    {/* Hero Section: Avatar & Stats */}
+                    <div className="bg-white p-6 pb-8 rounded-b-[40px] shadow-sm">
+                        <div className="flex items-center gap-4 mb-6">
+                            <div className="w-16 h-16 rounded-full bg-gray-100 overflow-hidden border-2 border-white shadow-md">
+                                <img src={`https://github.com/${user?.username}.png`} alt="profile" className="w-full h-full object-cover" />
+                            </div>
+                            <div>
+                                <h1 className="text-xl font-black text-gray-800">{user?.username || 'GUEST'}</h1>
+                                <p className="text-xs font-bold text-blue-500 bg-blue-50 px-2 py-0.5 rounded-full inline-block">
+                                    Lv.{avatarData?.level || 1} {getAnimalNameWithPrefix(avatarData?.match_type, avatarData?.growth_stage)}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="relative aspect-square w-full max-w-[320px] mx-auto bg-gray-50 rounded-3xl shadow-inner overflow-hidden">
+                            <MainAvatarScene
+                                isMe={isMe}
+                                isOutside={isOutside}
+                                setIsOutside={setIsOutside}
+                                avatarData={avatarData}
+                                needsTest={false}
+                                currentQuote={null}
+                                avatarSrc={avatarSrc}
+                                deployStatus="idle"
+                                navigate={navigate}
+                                showLogo={false}
+                            />
+                            {/* Mobile Gift Positioning */}
+                            <GiftInteractionLayer
+                                isMe={isMe}
+                                giftStatus={giftStatus}
+                                showGiftModal={showGiftModal}
+                                setShowGiftModal={setShowGiftModal}
+                                setGiftStatus={setGiftStatus}
+                                customPosition="right-2 bottom-2"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Actions Panel */}
+                    <div className="px-4 pb-12">
+                        <Panel className="w-full">
+                            <div className="p-2">
+                                <BlogActionsSection
+                                    isMe={isMe}
+                                    needsHome={false}
+                                    onNavigate={navigate}
+                                    onVisitBlog={() => user?.username && window.open(`https://${user.username}.github.io`, '_blank')}
+                                    hasBlog={true}
+                                />
+                            </div>
+                        </Panel>
+
+                        {/* Logout for mobile */}
+                        <button
+                            onClick={handleLogout}
+                            className="w-full mt-6 p-4 bg-white border-2 border-red-50 text-red-400 rounded-2xl font-bold flex items-center justify-center gap-2"
+                        >
+                            <LogOut size={18} /> 로그아웃
+                        </button>
+                    </div>
+                </main>
+            </div>
+        );
     }
 
     // Mobile Landscape Mode - Simplified View
@@ -313,6 +408,13 @@ const MainPage = () => {
                     </div>
                 </div>
             </main>
+
+            {/* Tutorial Overlay */}
+            {isMe && !targetUsername && (
+                <TutorialOverlay
+                    page="main"
+                />
+            )}
         </div>
     );
 };

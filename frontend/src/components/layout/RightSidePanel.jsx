@@ -101,6 +101,10 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
     // [Event] 사이드바 외부 클릭 감지
     useEffect(() => {
         const handleClickOutside = (event) => {
+            // 💡 튜토리얼 오버레이나 버튼을 누른 경우 사이드바가 닫히지 않게 보호
+            if (event.target.closest('.tutorial-overlay-ignore')) return;
+            if (event.target.closest('.tutorial-tooltip-container')) return; // 툴팁 영역 보호
+
             if (activeTab && sidebarRef.current && !sidebarRef.current.contains(event.target)) {
                 setActiveTab(null);
             }
@@ -257,7 +261,7 @@ const RightSidePanel = ({ isMe = true, targetUserId = null }) => {
             />
 
             {/* Quest Panel */}
-            <Panel className="flex-1 min-h-0">
+            <Panel className="flex-1 min-h-0 quest-panel">
                 <RightSideQuests
                     quests={quests}
                     isMe={isMe}

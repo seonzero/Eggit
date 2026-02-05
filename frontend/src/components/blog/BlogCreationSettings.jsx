@@ -122,9 +122,11 @@ export default function BlogCreationSettings({
                 <p className="text-xs text-gray-400 mt-1 font-medium">블로그의 기본 설정을 구성하세요</p>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-6">
-
-                {/* 1. Template Selection */}
+            {/* 1. Template Selection (기존 동일) */}
+            <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-200 template-selector">
+                <h3 className="font-bold text-lg mb-4 text-gray-800 flex items-center gap-2">
+                    🛠 Blog Template
+                </h3>
                 <div className="space-y-3">
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 ml-1">
                         템플릿 선택
@@ -177,15 +179,13 @@ export default function BlogCreationSettings({
                             </div>
                         </div>
                     ) : (
-                        <div className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between group">
-                            <span className="text-[10px] font-bold text-slate-500 ml-2">{username}.github.io</span>
-                            <span className="text-[9px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded font-bold">자동 설정됨</span>
-                        </div>
+                        <div className="px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-gray-500 text-sm mb-4">🔗 {username}.github.io <span className="text-xs ml-2 text-blue-500">(Auto-generated)</span></div>
                     )}
 
-                    <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-gray-500 ml-1">프로젝트 이름 <span className="text-red-400">*</span></label>
-                        <input type="text" value={blogTitle} onChange={(e) => setBlogTitle(e.target.value)} placeholder="나만의 멋진 블로그" className="w-full px-3 py-2.5 text-sm font-bold border border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-50 outline-none transition-all placeholder-gray-300" />
+                    {/* 기본 정보 입력 필드 (기존 동일) */}
+                    <div>
+                        <label className="block text-sm font-semibold mb-1 text-gray-700">Project Name <span className="text-red-500">*</span></label>
+                        <input type="text" name="blog_title" value={blogTitle} onChange={(e) => setBlogTitle(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 outline-none" />
                     </div>
 
                     {blogTemplate === 'tech' && (
@@ -199,20 +199,15 @@ export default function BlogCreationSettings({
                         <label className="text-[9px] font-bold text-gray-500 ml-1">설명 (Description)</label>
                         <textarea value={blogDescription} onChange={(e) => setBlogDescription(e.target.value)} rows={2} placeholder="이 블로그는 어떤 주제인가요?" className="w-full px-3 py-2.5 text-xs font-medium border border-gray-200 rounded-lg resize-none focus:border-blue-500 focus:ring-2 focus:ring-blue-50 outline-none transition-all" />
                     </div>
-                </div>
 
-                <div className="border-t border-gray-100"></div>
+                    {/* Theme Customization (기존 동일) */}
+                    <div className="border-t border-gray-100 mt-4 pt-4 theme-color-picker">
+                        <h4 className="text-sm font-bold text-gray-800 mb-3 flex items-center gap-2">
+                            <Palette size={16} /> Theme Customization
+                        </h4>
 
-                {/* 3. Theme & Appearance */}
-                <div className="space-y-4">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 ml-1">
-                        디자인 설정 (Appearance)
-                    </label>
-
-                    {/* Font Selector */}
-                    <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-gray-500 ml-1">글꼴 (Typography)</label>
-                        <div className="relative">
+                        <div className="mb-4">
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">Font Style</label>
                             <select
                                 className="w-full px-3 py-2.5 text-xs font-medium border border-gray-200 rounded-lg bg-white outline-none focus:border-blue-500 appearance-none"
                                 value={customTheme.font_family_base}
@@ -312,13 +307,16 @@ export default function BlogCreationSettings({
                         반영이 안 되면 잠시 후 다시 확인해주세요.
                     </p>
                 </div>
-                <button
-                    onClick={onDeploy}
-                    disabled={isLoading || !blogTitle}
-                    className={`w-full py-3.5 rounded-xl font-black text-sm text-white shadow-lg transition-all flex items-center justify-center gap-2 transform active:scale-95 ${isLoading || !blogTitle ? 'bg-gray-300 cursor-not-allowed shadow-none' : 'bg-gray-900 hover:bg-black hover:shadow-xl'}`}
-                >
-                    {isLoading ? <><Loader2 size={16} className="animate-spin" /> 생성 중...</> : '🚀 블로그 생성 시작'}
-                </button>
+
+                <div className="mt-8 create-blog-button-container">
+                    <button
+                        onClick={onDeploy}
+                        disabled={isLoading || !blogTitle}
+                        className={`w-full py-3 px-4 rounded-xl font-bold text-white shadow-lg transition-all create-blog-button ${isLoading ? 'bg-gray-400' : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:scale-[1.02] active:scale-[0.98]'}`}
+                    >
+                        {isLoading ? 'Creating...' : '🚀 Create Blog'}
+                    </button>
+                </div>
             </div>
             {/* Hidden Color Input (Positioned at bottom-left to force popup location) */}
             <input

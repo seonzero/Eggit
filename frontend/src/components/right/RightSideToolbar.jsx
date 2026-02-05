@@ -18,6 +18,7 @@ const RightSideToolbar = ({
     const [iframeLoading, setIframeLoading] = useState(true);
     const [showFallback, setShowFallback] = useState(false);
     const [userInfo, setUserInfo] = useState(null);
+    const [pendingFriendId, setPendingFriendId] = useState(null); // 알림에서 클릭한 친구 ID
 
     // Fetch user info when settings tab is opened
     useEffect(() => {
@@ -49,15 +50,28 @@ const RightSideToolbar = ({
         }
     }, [activeTab]);
 
+    // Listen for notification clicks to open chat
+    useEffect(() => {
+        const handleOpenChatFromNotification = (event) => {
+            const { friendId } = event.detail;
+            setPendingFriendId(friendId);
+            toggleTab('chat');
+        };
+
+        window.addEventListener('openChatFromNotification', handleOpenChatFromNotification);
+        return () => window.removeEventListener('openChatFromNotification', handleOpenChatFromNotification);
+    }, [toggleTab]);
+
     return (
         <div
             ref={sidebarRef}
-            className={`fixed top-0 right-0 h-full flex z-[1000] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${activeTab ? 'translate-x-0' : 'translate-x-[384px]'}`}
+            className={`fixed top-0 right-0 h-full flex z-[1000] right-toolbar transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${activeTab ? 'translate-x-0' : 'translate-x-[384px]'}`}
         >
-            <div className="w-14 flex flex-col py-10 space-y-5 items-end flex-shrink-0">
+            <div className="w-14 flex flex-col py-10 space-y-5 items-end flex-shrink-0 toolbar-buttons">
                 {buttons.map((btn) => (
                     <button
                         key={btn.id}
+                        title={btn.label}
                         onClick={() => toggleTab(btn.id)}
                         className={`w-14 h-14 border-2 border-r-0 rounded-l-xl flex items-center justify-center shadow-[-4px_0_15px_rgba(0,0,0,0.1)] transition-all relative group
                             ${activeTab === btn.id ? `${btn.activeBg} text-white border-transparent z-20` : `bg-white ${btn.color} border-gray-200 hover:bg-gray-50 z-10`}
@@ -222,7 +236,7 @@ const RightSideToolbar = ({
                         </div>
                     </div>
                 )}
-                {activeTab === 'chat' && <ChatSidebar isOpen={true} onClose={() => toggleTab(null)} />}
+                {activeTab === 'chat' && <ChatSidebar isOpen={true} onClose={() => toggleTab(null)} pendingFriendId={pendingFriendId} onClearPending={() => setPendingFriendId(null)} />}
             </div>
         </div>
     );

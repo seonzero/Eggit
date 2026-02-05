@@ -19,8 +19,8 @@ const BlogActionsSection = ({ isMe, needsHome, onHomeClick, onNavigate, onVisitB
 
             {isMe && (
                 <div className="grid grid-cols-2 gap-2 mb-1.5">
-                    <ActionButton icon={PlusSquare} label="생성" onClick={() => onNavigate('/blog/create')} />
-                    <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => onNavigate('/blog/post')} />
+                    <ActionButton icon={PlusSquare} label="생성" onClick={() => onNavigate('/blog/create')} className="blog-create-button" />
+                    <ActionButton icon={PenTool} label="글쓰기" primary onClick={() => onNavigate('/blog/post')} className="blog-post-button" />
                 </div>
             )}
 

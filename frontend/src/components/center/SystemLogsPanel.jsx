@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Trash2, ExternalLink, ArrowRight } from 'lucide-react';
+import { Trash2, ExternalLink, ArrowRight, Pin } from 'lucide-react';
 import { useGeneration } from '../../contexts/GenerationContext';
 
 const SystemLogsPanel = ({
@@ -23,6 +23,14 @@ const SystemLogsPanel = ({
 }) => {
     const navigate = useNavigate();
     const { tasks, removeTask } = useGeneration();
+    const scrollRef = useRef(null);
+
+    // Auto-scroll to bottom when logs change
+    useEffect(() => {
+        if (scrollRef.current) {
+            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        }
+    }, [chatLogs, chatMinimized, chatHeight]);
 
     // [New] 완료된 작업 목록 필터링 (다중 작업 지원)
     const completedTasks = Object.entries(tasks || {})
@@ -82,7 +90,7 @@ const SystemLogsPanel = ({
     return (
         <div
             ref={chatPanelRef}
-            className="absolute bottom-4 left-4 right-4"
+            className="absolute bottom-4 left-4 right-4 system-logs-container"
             style={{
                 zIndex: 10,
                 height: chatMinimized ? '48px' : `${chatHeight}px`,
@@ -110,12 +118,15 @@ const SystemLogsPanel = ({
                 </button>
 
                 {/* Logs Area */}
-                <div className={`flex-1 overflow-y-auto px-5 py-4 space-y-2 no-scrollbar ${chatMinimized ? 'hidden' : ''}`}>
+                <div
+                    ref={scrollRef}
+                    className={`flex-1 overflow-y-auto px-5 py-4 space-y-2 no-scrollbar ${chatMinimized ? 'hidden' : ''}`}
+                >
                     {chatLogs.map((log) => (
                         <div
                             key={log.id}
                             onClick={() => handleLogClick(log)}
-                            className={`flex items-center justify-between group/log animate-slide-in ${log.link ? 'cursor-pointer hover:bg-white/10 rounded px-2 -mx-2 transition-colors border border-transparent hover:border-white/20' : ''}`}
+                            className={`flex items-center justify-between group/log animate-slide-in ${log.isPinned ? 'bg-indigo-500/10 border-indigo-500/20 px-2 -mx-2 rounded py-0.5' : ''} ${log.link ? 'cursor-pointer hover:bg-white/10 rounded px-2 -mx-2 transition-colors border border-transparent hover:border-white/20' : ''}`}
                             title={log.link ? "클릭하여 결과 확인" : ""}
                         >
                             <div className="flex items-start gap-2 min-w-0">
@@ -124,7 +135,8 @@ const SystemLogsPanel = ({
                                         log.type === 'quote' ? 'text-yellow-300' :
                                             log.type === 'guestbook' ? 'text-pink-400' : 'text-orange-400'
                                     } flex-shrink-0`}>[{log.timestamp}]</span>
-                                <span className={`text-sm font-bold leading-relaxed truncate ${log.type === 'quote' ? 'text-yellow-50' : 'text-white'} ${log.link ? 'underline decoration-white/30 underline-offset-4' : ''}`}>
+                                <span className={`text-sm font-bold leading-relaxed truncate ${log.isPinned ? 'text-indigo-300' : log.type === 'quote' ? 'text-yellow-50' : 'text-white'} ${log.link ? 'underline decoration-white/30 underline-offset-4' : ''}`}>
+                                    {log.isPinned && <Pin size={10} className="inline-block mr-1 fill-indigo-400 text-indigo-400" />}
                                     {log.text}
                                 </span>
                             </div>
