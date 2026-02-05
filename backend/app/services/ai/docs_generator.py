@@ -271,13 +271,16 @@ class DocsGeneratorService:
         1. **Language**: **KOREAN (한국어)**. Use a professional, technical tone (e.g., "제공합니다", "구현되어 있습니다").
         2. **Badges**: Use labels for status/type. Syntax: `{: .label .label-blue }`
         3. **No Mermaid**: Do NOT generate Mermaid diagrams. Use text descriptions instead.
-        4. **Tables (STRICT FORMAT)**:
-           - You MUST use GFM pipe tables with explicit alignment rows.
-           - **REQUIRED**: The second row must contain alignment colons (e.g., `|:---|`).
-           - Example:
-            | Name | Type | Description |
-            |:-----|:-----|:------------|
-            | id   | int  | Primary Key |
+        4. **Tables (CRITICAL - STRICT COMPLIANCE REQUIRED)**:
+           - **Rule 1**: You MUST insert an **Empty Line** before and after the table.
+           - **Rule 2**: You MUST include the **Alignment Row** (second row) with hyphens and colons (e.g., `|:---|---:|`).
+           - **Rule 3**: Do NOT indent the table. Keep it at the start of the line.
+           - **Example (CORRECT)**:
+             
+             | Name | Type | Description |
+             |:-----|:-----|:------------|
+             | id   | int  | Primary Key |
+             
         5. **No Front Matter**: Do NOT include YAML front matter (--- ... ---) at the beginning. Start with the Title (# Title).
         6. **No Chat**: Do NOT output conversational fillers like "Here is the document" or "How can I help next?". Output ONLY the documentation content.
         """
