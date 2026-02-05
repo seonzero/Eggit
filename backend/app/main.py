@@ -45,11 +45,13 @@ def get_application():
         "http://localhost:4000",
         "http://127.0.0.1:4000",
         "https://i14b107.p.ssafy.io",
+        
     ]
 
     _app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
+        allow_origin_regex=r"https://.*\.github\.io",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
