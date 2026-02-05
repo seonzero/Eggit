@@ -25,7 +25,7 @@ export const tutorialSteps = {
         {
             id: 'profile',
             title: '1. 프로필 확인',
-            message: '여기서 내 **레벨**과 **경험치**를 한눈에 볼 수 있어요! 📈',
+            message: '여기서 내 **레벨**과 **경험치**를 한눈에 볼 수 있어요!',
             target: '.profile-section',
             position: 'right',
             action: 'confirm'
@@ -33,7 +33,7 @@ export const tutorialSteps = {
         {
             id: 'avatar',
             title: '2. 나의 캐릭터',
-            message: '당신의 아바타 **{avatarName}**이에요! 🥚\n일정 레벨에 도달하면 멋진 모습으로 **진화**한답니다!\n꾸준한 기록으로 아바타를 성장시켜주세요. ✨',
+            message: '당신의 아바타 **{avatarName}**이에요! \n일정 레벨에 도달하면 멋진 모습으로 **진화**한답니다!\n꾸준한 기록으로 아바타를 성장시켜주세요. ✨',
             target: '.avatar-scene-container',
             position: 'bottom',
             action: 'confirm'
@@ -49,7 +49,7 @@ export const tutorialSteps = {
         {
             id: 'quests',
             title: '4. 일일 퀘스트',
-            message: '매일 주어지는 **미션**을 완료하고 경험치를 쌓으세요! 🎯',
+            message: '매일 주어지는 **미션**을 완료하고 경험치를 쌓으세요!',
             target: '.quest-panel',
             position: 'left',
             action: 'confirm'
@@ -125,7 +125,7 @@ export const tutorialSteps = {
         {
             id: 'dashboard-visitors',
             title: '13. 대시보드 - 방문자',
-            message: '내 블로그에 방문한 **사람 수**를 집계해 보여줍니다. 📈',
+            message: '내 블로그에 방문한 **사람 수**를 집계해 보여줍니다.',
             target: '.visitor-count-card',
             position: 'left',
             action: 'confirm'
@@ -133,7 +133,7 @@ export const tutorialSteps = {
         {
             id: 'dashboard-guestbook',
             title: '14. 대시보드 - 방명록',
-            message: '친구가 남긴 **방명록**을 확인하고 인사를 나눠보세요! 📖',
+            message: '친구가 남긴 **방명록**을 확인하고 인사를 나눠보세요!',
             target: '.guestbook-card',
             position: 'left',
             action: 'confirm'

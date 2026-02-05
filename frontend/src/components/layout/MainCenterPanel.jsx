@@ -54,7 +54,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const [showHelpModal, setShowHelpModal] = useState(false);
     // 0. 선물 데이터 체크 함수 추출
     const checkGift = async () => {
-        if (!isMe || !isCompleted) return;
+        if (!isMe) return;
         try {
             const res = await apiClient.get('/gift/today');
             if (res.data.has_gift) {

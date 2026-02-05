@@ -341,7 +341,7 @@ const TutorialOverlay = ({ page }) => {
                         ) : (
                             <div className="px-4 py-1.5 rounded-full bg-[#fff5f7] border border-[#ffe4e9] text-[#ff85a1] text-[10px] font-black animate-pulse flex items-center gap-2">
                                 <span>👆</span>
-                                <span>표시된 영역을 누르세요</span>
+                                <span>{page === 'blog-posting' ? '자유롭게 사용해보세요' : '표시된 영역을 누르세요'}</span>
                             </div>
                         )}
                     </div>

@@ -1,9 +1,14 @@
 import React from 'react';
 import { Gift } from 'lucide-react';
 import GiftBoxModal from './GiftBoxModal';
+import useTutorialStore from '../../store/useTutorialStore';
 
 const GiftInteractionLayer = ({ isMe, giftStatus, showGiftModal, setShowGiftModal, setGiftStatus, customPosition = "right-20" }) => {
-    if (!isMe || giftStatus === 'none') return null;
+    const { isActive: isTutorialActive } = useTutorialStore();
+
+    // 튜토리얼 진행 중이거나, 자신의 페이지가 아니거나, 선물이 없으면 숨김
+    if (!isMe || giftStatus === 'none' || isTutorialActive) return null;
+
 
     return (
         <>
