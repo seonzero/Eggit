@@ -54,10 +54,8 @@ const RightSideToolbar = ({
     useEffect(() => {
         const handleOpenChatFromNotification = (event) => {
             const { friendId } = event.detail;
-            console.log('📥 [RightSideToolbar] Received openChatFromNotification event:', event.detail);
-            setPendingFriendId(friendId); // 친구 ID 저장
+            setPendingFriendId(friendId);
             toggleTab('chat');
-            console.log('✅ [RightSideToolbar] Chat tab opened with pendingFriendId:', friendId);
         };
 
         window.addEventListener('openChatFromNotification', handleOpenChatFromNotification);

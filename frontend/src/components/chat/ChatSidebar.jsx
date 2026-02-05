@@ -52,21 +52,15 @@ const ChatSidebar = ({ isOpen, onClose, pendingFriendId, onClearPending }) => {
     // pendingFriendId prop이 변경되면 해당 친구와의 채팅 열기
     useEffect(() => {
         if (pendingFriendId && friendsList.length > 0) {
-            console.log('🔍 [ChatSidebar] Processing pendingFriendId from prop:', pendingFriendId);
-            console.log('📋 [ChatSidebar] Available friends:', friendsList.map(f => ({ id: f.user_id, username: f.username })));
-
             const friend = friendsList.find(f => f.user_id === pendingFriendId);
             if (friend) {
-                console.log('✅ [ChatSidebar] Friend found! Opening chat with:', friend.username);
                 setActiveChat(friend);
                 clearUnreadCount(pendingFriendId);
-                onClearPending(); // prop 초기화
+                onClearPending();
                 // Scroll to bottom after messages load
                 setTimeout(() => {
                     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
                 }, 300);
-            } else {
-                console.warn('❌ [ChatSidebar] Friend not found in list for ID:', pendingFriendId);
             }
         }
     }, [pendingFriendId, friendsList, clearUnreadCount, onClearPending]);

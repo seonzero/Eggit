@@ -25,8 +25,6 @@ const MessageNotificationStack = () => {
     if (notifications.length === 0 || isChatSidebarOpen) return null;
 
     const handleNotificationClick = (senderId) => {
-        console.log('🔔 [MessageNotificationStack] Notification clicked for senderId:', senderId);
-
         // 알림 제거
         removeNotificationBySender(senderId);
 
@@ -34,7 +32,6 @@ const MessageNotificationStack = () => {
         const event = new CustomEvent('openChatFromNotification', {
             detail: { friendId: senderId }
         });
-        console.log('📤 [MessageNotificationStack] Dispatching openChatFromNotification event with friendId:', senderId);
         window.dispatchEvent(event);
     };
 
