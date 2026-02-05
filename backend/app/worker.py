@@ -3,7 +3,6 @@
 import asyncio
 import logging
 import traceback
-import sys  # [Fix] 표준 출력 강제 출력을 위해 추가
 from datetime import datetime
 from celery import Celery, signals
 from celery.schedules import crontab
@@ -31,26 +30,6 @@ from app.services.ai.gift_generator import GiftGeneratorService
 from app.services.gift_service_logic import run_gift_generation_sync
 from github import Github, GithubException
 
-# =================================================================
-# [Logging Configuration] 로깅 강제 설정
-# =================================================================
-# Celery가 실행될 때, 우리가 만든 앱 서비스('app.services')의 로그가 
-# Celery 로그 스트림에 확실히 나타나도록 설정을 주입합니다.
-@signals.setup_logging.connect
-def setup_logging(**kwargs):
-    """
-    Celery의 기본 로깅 설정을 오버라이드하거나 보강하여
-    app 모듈 내부의 INFO 로그가 씹히지 않도록 함.
-    """
-    logging.basicConfig(
-        level=logging.INFO,
-        format='[%(asctime)s: %(levelname)s/%(processName)s] %(message)s',
-        handlers=[logging.StreamHandler(sys.stdout)] # 표준 출력으로 강제
-    )
-    # 특정 모듈 로그 레벨 강제 지정
-    logging.getLogger("app.services.ai").setLevel(logging.INFO)
-    logging.getLogger("app.worker").setLevel(logging.INFO)
-
 # 워커 로거
 logger = get_task_logger(__name__)
 
@@ -67,9 +46,6 @@ celery_app.conf.update(
     result_expires=3600, 
     timezone='Asia/Seoul', 
     enable_utc=False, 
-    # [Fix] 워커가 자식 프로세스 로그를 가로채도록 설정
-    worker_redirect_stdouts=True,
-    worker_redirect_stdouts_level='INFO',
 )
 
 
@@ -147,85 +123,6 @@ def task_deploy_docs(self, token: str, target_repo: str, project_info: dict):
         logger.error(f"❌ Docs Deploy Task Failed: {e}")
         raise self.retry(exc=e, countdown=10, max_retries=3)
 
-
-# =================================================================
-# 3. 레포 분석 워커 (Debug Console용)
-# =================================================================
-@celery_app.task(bind=True)
-def task_analyze_repo_context(self, token: str, request_data: dict):
-    repo_url = request_data.get("target_repo")
-    branch = request_data.get("branch", "main")
-    period_days = request_data.get("period_days", 3)
-    include_list = request_data.get("include", ["tree", "diffs", "prs", "tech", "readme"])
-
-    logger.info(f"🛠 [Analysis] Starting dynamic analysis for: {repo_url}")
-
-    async def run_builder():
-        builder = GithubContextBuilder(token, repo_url)
-        builder.set_branch(branch).set_period(period_days)
-        if "tree" in include_list: builder.with_tree()
-        if "diffs" in include_list: builder.with_diffs()
-        if "prs" in include_list: builder.with_prs()
-        if "tech" in include_list: builder.with_tech_stack()
-        if "readme" in include_list: builder.with_readme()
-        if "features" in include_list: builder.with_features()
-        return await builder.build()
-
-    try:
-        try:
-            loop = asyncio.get_event_loop()
-        except RuntimeError:
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-
-        result_data = loop.run_until_complete(run_builder())
-        if not result_data:
-            return {"status": "empty", "message": "No data found."}
-        return result_data
-
-    except Exception as e:
-        logger.error(f"❌ [Analysis] Task Failed: {str(e)}")
-        raise self.retry(exc=e, countdown=5, max_retries=2)
-
-
-# =================================================================
-# 4. AI 구조 생성 테스트 워커 (Debug Console용)
-# =================================================================
-@celery_app.task(bind=True)
-def task_generate_docs_structure(self, token: str, request_data: dict):
-    repo_url = request_data.get("target_repo")
-    branch = request_data.get("branch", "main")
-    repo_name = repo_url.split("/")[-1] if "/" in repo_url else repo_url
-
-    logger.info(f"🧠 [AI Debug] Generating Docs Structure for: {repo_url}")
-
-    async def run_pipeline():
-        builder = GithubContextBuilder(token, repo_url)
-        builder.set_branch(branch)
-        context = await (
-            builder.with_tree().with_readme().with_tech_stack().build()
-        )
-        if not context: return None
-        context["repo_name"] = repo_name
-        ai_service = AiDocsBlogGenerator()
-        return await ai_service.generate_structure(context)
-
-    try:
-        try:
-            loop = asyncio.get_event_loop()
-        except RuntimeError:
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-
-        result = loop.run_until_complete(run_pipeline())
-        if not result:
-            return {"status": "failed", "message": "Failed to collect repo data."}
-        return {"status": "success", "result": result}
-
-    except Exception as e:
-        logger.error(f"❌ [AI Debug] Task Failed: {str(e)}")
-        raise self.retry(exc=e, countdown=5, max_retries=2)
-    
 
 # =================================================================
 # 5. 포스팅 업로드 워커
@@ -431,12 +328,10 @@ def task_generate_draft(self, token: str, request_data: dict):
     req_type = request_data.get('type') or request_data.get('template_type') or 'tech_blog'
     repo_target = request_data.get('repo_name') or request_data.get('source_repo')
     
-    # [Debug Visual] 들어오는 요청 데이터 확인
-    logger.info("="*60)
-    logger.info(f"📥 [Worker Recv] Request Type: {req_type}")
-    logger.info(f"📂 Target Repo: {repo_target}")
-    logger.info(f"📊 Request Data Keys: {list(request_data.keys())}")
-    logger.info("="*60)
+    # [Debug Visual] 제거 및 간소화
+    # logger.info("="*60) 
+    # logger.info(f"📥 [Worker Recv] Request Type: {req_type}")
+    # ... 과도한 로깅 제거 ...
 
     try:
         try:

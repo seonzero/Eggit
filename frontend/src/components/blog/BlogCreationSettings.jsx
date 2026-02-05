@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import useRepoStore from '../../store/useRepoStore';
-import { RefreshCw, Palette, Image as ImageIcon, UploadCloud, X } from 'lucide-react';
+import { RefreshCw, Palette, Image as ImageIcon, UploadCloud, X, Loader2 } from 'lucide-react';
 
 export default function BlogCreationSettings({
     repositoryName,
