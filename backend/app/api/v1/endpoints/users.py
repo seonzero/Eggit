@@ -123,3 +123,23 @@ async def delete_user_account(
         db.rollback()
         print(f"회원 탈퇴 에러: {str(e)}")
         raise HTTPException(status_code=500, detail=f"에러 발생: {str(e)}")
+
+@router.post("/tutorial/reset")
+async def reset_tutorial(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    튜토리얼 진행 상태를 초기화합니다.
+    사용자가 튜토리얼을 다시 진행할 수 있도록 tutorial_completed를 False로 설정합니다.
+    """
+    try:
+        current_user.tutorial_completed = False
+        db.commit()
+        return {
+            "message": "튜토리얼이 초기화되었습니다.",
+            "tutorial_completed": False
+        }
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"튜토리얼 초기화 실패: {str(e)}")

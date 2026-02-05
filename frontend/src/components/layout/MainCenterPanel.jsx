@@ -12,6 +12,7 @@ import { useGeneration } from '../../contexts/GenerationContext';
 import GiftInteractionLayer from '../center/GiftInteractionLayer';
 import MainAvatarScene from '../center/MainAvatarScene';
 import SystemLogsPanel from '../center/SystemLogsPanel';
+import HelpModal from '../common/HelpModal';
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../../assets/images/**/*.png', { eager: true });
@@ -48,6 +49,9 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     // [Gift State]
     const [giftStatus, setGiftStatus] = useState('none'); // 'none' | 'unopened' | 'opened'
     const [showGiftModal, setShowGiftModal] = useState(false);
+
+    // [Help Modal State]
+    const [showHelpModal, setShowHelpModal] = useState(false);
     // 0. 선물 데이터 체크 함수 추출
     const checkGift = async () => {
         if (!isMe || !isCompleted) return;
@@ -326,6 +330,19 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
     return (
         <Panel className="h-full relative overflow-hidden">
+            {/* Help Button - 좌측 상단 */}
+            <button
+                onClick={() => setShowHelpModal(true)}
+                className="absolute top-4 left-4 z-50 w-14 h-14 bg-white/50 backdrop-blur-xl border-2 border-white rounded-2xl flex items-center justify-center cursor-pointer hover:bg-white/60 hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.15)] group"
+                title="사용 가이드"
+                aria-label="사용 가이드 열기"
+            >
+                <span className="text-red-500 font-black text-2xl group-hover:scale-110 transition-transform">?</span>
+            </button>
+
+            {/* Help Modal */}
+            <HelpModal isOpen={showHelpModal} onClose={() => setShowHelpModal(false)} />
+
             <GiftInteractionLayer
                 isMe={isMe}
                 giftStatus={giftStatus}
