@@ -174,7 +174,7 @@ export default function BlogCreationPage() {
 
     return (
         <>
-            <FloatingBackButton />
+
 
             <ConfirmModal
                 isOpen={modalConfig.isOpen}

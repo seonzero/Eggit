@@ -26,13 +26,29 @@ export default function AuthCallback() {
 
     useEffect(() => {
         const code = searchParams.get("code");
+        const error = searchParams.get("error");
+        const errorDescription = searchParams.get("error_description");
+
+        // [New] 에러 처리 (권한 거부 등)
+        if (error) {
+            if (!processedRef.current) {
+                processedRef.current = true;
+                if (error === 'access_denied') {
+                    alert("GitHub 권한 설정이 거부되었습니다.\n서비스 이용을 위해 권한이 필요합니다.");
+                } else {
+                    alert(`로그인 오류가 발생했습니다.\n내용: ${errorDescription || error}`);
+                }
+                navigate("/login", { replace: true });
+            }
+            return;
+        }
 
         if (code && !processedRef.current) {
             processedRef.current = true;
 
             // API call immediately (animation runs in parallel)
             apiClient.post(`/auth/login/github`, null, {
-                params: { 
+                params: {
                     code,
                     redirect_uri: `${window.location.origin}/auth/callback`
                 }
