@@ -16,7 +16,9 @@ from app.models.guestbook import Guestbook
 from app.models.visit import UserVisit
 from app.models.calendar import Calendar
 from app.models.gift import DailyGift
+from app.models.gift import DailyGift
 from app.models.checkin import DailyCheckinLog
+from app.models.dashboard import BlogPost, UserDashboard, BlogVisitLog
 
 router = APIRouter()
 
@@ -96,6 +98,11 @@ async def delete_user_account(
         db.query(DailyGift).filter(DailyGift.user_id == user_id).delete()
         db.query(UserQuest).filter(UserQuest.user_id == user_id).delete()
         db.query(Calendar).filter(Calendar.user_id == user_id).delete()
+        
+        # [Fix] 대시보드 및 블로그 관련 데이터 삭제
+        db.query(BlogPost).filter(BlogPost.user_id == user_id).delete()
+        db.query(UserDashboard).filter(UserDashboard.user_id == user_id).delete()
+        db.query(BlogVisitLog).filter(BlogVisitLog.owner_id == user_id).delete()
         db.query(UserVisit).filter(or_(UserVisit.visitor_id == user_id, UserVisit.owner_id == user_id)).delete()
         db.query(Guestbook).filter(Guestbook.owner_id == user_id).delete()
         db.query(ChatMessage).filter(or_(ChatMessage.sender_id == user_id, ChatMessage.receiver_id == user_id)).delete()
