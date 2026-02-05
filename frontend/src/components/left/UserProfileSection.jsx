@@ -7,7 +7,6 @@ const UserProfileSection = ({
     maxExperience,       // 전달받는 prop 이름 수정
     animalName,          // 전달받는 prop 이름 수정
     username,            // 전달받는 prop 이름 수정
-    showLevelUp,
     isCharging,
     hasLoaded
 }) => {

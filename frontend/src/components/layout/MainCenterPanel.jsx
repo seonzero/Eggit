@@ -99,9 +99,10 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 setDeployStatus('loading', msg, null, null);
 
             } else if (currentStatus === 'success' && prevStatus !== 'success') {
+                // 블로그 생성/포스팅 모두 커버하기 위해 포괄적인 메시지 사용 + 배포 지연 안내
                 const msg = isTech
-                    ? "✨ AI 글쓰기 완료! 클릭하여 확인하세요! 🎉"
-                    : "✨ 문서 생성 완료! 클릭하여 확인하세요! 📖";
+                    ? "✨ 작업 완료! 🎉\n(GitHub 배포: 약 1~5분 소요)"
+                    : "✨ 문서 작업 완료! 📖\n(GitHub 배포: 약 1~5분 소요)";
 
                 const linkUrl = `/blog/post?tab=${targetTab}`;
                 const payload = task.requestPayload || {};

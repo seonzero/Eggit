@@ -18,6 +18,7 @@ import ZoomGuardian from './components/common/ZoomGuardian';
 import NotificationPopup from './components/common/NotificationPopup';
 import GuestbookModal from './components/modals/GuestbookModal';
 import EvolutionOverlay from './components/common/EvolutionOverlay';
+import LevelUpOverlay from './components/common/LevelUpOverlay';
 import useNotificationStore from './store/useNotificationStore';
 import MobileOrientationBanner from './components/common/MobileOrientationBanner';
 
@@ -44,6 +45,7 @@ function App() {
         />
 
         <EvolutionOverlay />
+        <LevelUpOverlay />
 
         {/* 🔥 핵심: Guestbook는 페이지가 아니라 "전역 모달"로 유지 */}
         <GuestbookModal />

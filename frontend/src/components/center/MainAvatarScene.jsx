@@ -13,6 +13,7 @@ const MainAvatarScene = ({
     currentQuote,
     avatarSrc,
     deployStatus,
+    deployMessage,
     navigate,
     showLogo = true,
     showToggle = true
@@ -62,11 +63,11 @@ const MainAvatarScene = ({
                         <>
                             {/* Deployment 진행 중 */}
                             {deployStatus === 'loading' && deployMessage && (
-                                <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
-                                    <div className="speech-bubble-tiled p-3 text-center animate-fade-in">
-                                        <div className="flex items-center justify-center gap-2">
-                                            <Loader2 size={16} className="animate-spin text-blue-600" />
-                                            <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'Umdot' }}>
+                                <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50 w-max max-w-[260px]">
+                                    <div className="speech-bubble-tiled p-4 text-center animate-fade-in">
+                                        <div className="flex flex-col items-center justify-center gap-2">
+                                            <Loader2 size={18} className="animate-spin text-blue-600" />
+                                            <p className="text-gray-900 font-bold text-xs leading-relaxed whitespace-pre-wrap break-keep" style={{ fontFamily: 'Umdot' }}>
                                                 {deployMessage}
                                             </p>
                                         </div>
@@ -76,11 +77,11 @@ const MainAvatarScene = ({
 
                             {/* Deployment 성공 */}
                             {deployStatus === 'success' && deployMessage && (
-                                <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
-                                    <div className="speech-bubble-tiled p-3 text-center animate-fade-in">
-                                        <div className="flex items-center justify-center gap-2">
-                                            <CheckCircle2 size={16} className="text-green-600" />
-                                            <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'Umdot' }}>
+                                <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50 w-max max-w-[280px]">
+                                    <div className="speech-bubble-tiled p-4 text-center animate-fade-in">
+                                        <div className="flex flex-col items-center justify-center gap-2">
+                                            <CheckCircle2 size={18} className="text-green-600" />
+                                            <p className="text-gray-900 font-bold text-xs leading-relaxed whitespace-pre-wrap break-keep" style={{ fontFamily: 'Umdot' }}>
                                                 {deployMessage}
                                             </p>
                                         </div>
@@ -90,11 +91,11 @@ const MainAvatarScene = ({
 
                             {/* Deployment 실패 */}
                             {deployStatus === 'error' && deployMessage && (
-                                <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50">
-                                    <div className="speech-bubble-tiled p-3 text-center animate-fade-in">
-                                        <div className="flex items-center justify-center gap-2">
-                                            <AlertCircle size={16} className="text-red-600" />
-                                            <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'Umdot' }}>
+                                <div className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50 w-max max-w-[260px]">
+                                    <div className="speech-bubble-tiled p-4 text-center animate-fade-in">
+                                        <div className="flex flex-col items-center justify-center gap-2">
+                                            <AlertCircle size={18} className="text-red-600" />
+                                            <p className="text-gray-900 font-bold text-xs leading-relaxed whitespace-pre-wrap break-keep" style={{ fontFamily: 'Umdot' }}>
                                                 {deployMessage}
                                             </p>
                                         </div>
