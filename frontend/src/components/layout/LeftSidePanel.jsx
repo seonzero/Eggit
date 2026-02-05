@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { List, ArrowLeft, ExternalLink } from 'lucide-react';
 import useUserStore from '../../store/useUserStore';
 import useNotificationStore from '../../store/useNotificationStore';
+import useRefreshStore from '../../store/useRefreshStore';
 import { Panel } from '../common/CommonUI';
 import BlogCalendar from '../left/BlogCalendar';
 import apiClient from '../../utils/apiClient';
@@ -31,11 +32,11 @@ const getAnimalNameWithPrefix = (matchType, growthStage) => {
 const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     const navigate = useNavigate();
     const { user: currentUser } = useUserStore();
+    const { avatarRefreshKey } = useRefreshStore();
     const [targetUser, setTargetUser] = useState(null);
     const [hasBlog, setHasBlog] = useState(false);
     const [avatarData, setAvatarData] = useState(null);
     const [isCharging, setIsCharging] = useState(false);
-    const [showLevelUp, setShowLevelUp] = useState(false);
     const [hasLoaded, setHasLoaded] = useState(false);
 
     // 플립 카드 상태
@@ -43,8 +44,9 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
     const [blogs, setBlogs] = useState([]);
     const [loadingBlogs, setLoadingBlogs] = useState(false);
 
-    const { evolution, showEvolution } = useNotificationStore();
+    const { evolution, showEvolution, showLevelUp } = useNotificationStore();
     const prevLevelRef = useRef(null);
+    const prevExpRef = useRef(null);
     const prevStageRef = useRef(null);
 
     const getAvatarImageSrc = (data) => {
@@ -87,12 +89,22 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                         : avatarImages[`../../assets/images/adult/${code}.png`]?.default;
 
                     showEvolution(code, childImg, adultImg, isMaster);
-                } else if (isMe && prevLevelRef.current !== null && newData.level > prevLevelRef.current) {
-                    setShowLevelUp(true);
-                    setTimeout(() => setShowLevelUp(false), 2000);
+                } else {
+                    const levelChanged = prevLevelRef.current !== null && newData.level > prevLevelRef.current;
+                    const expChanged = prevExpRef.current !== null && (newData.exp > prevExpRef.current || levelChanged);
+
+                    if (isMe && levelChanged) {
+                        showLevelUp();
+                    }
+
+                    if (isMe && expChanged) {
+                        setIsCharging(true);
+                        setTimeout(() => setIsCharging(false), 1200);
+                    }
                 }
 
                 prevLevelRef.current = newData.level;
+                prevExpRef.current = newData.exp;
                 prevStageRef.current = newStage;
                 setAvatarData(newData);
             })
@@ -105,7 +117,7 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
         }
 
         setTimeout(() => setHasLoaded(true), 300);
-    }, [isMe, targetUserId, currentUser, showEvolution]);
+    }, [isMe, targetUserId, currentUser, showEvolution, avatarRefreshKey]);
 
     // 블로그 목록 가져오기
     const fetchBlogs = async () => {
@@ -174,6 +186,7 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
 
     return (
         <div className="h-full flex flex-col space-y-3" style={{ perspective: '2000px' }}>
+
             {/* Flip Card Container - 우측 Dashboard와 동일하게 flex-shrink-0, 고정 높이로 애니메이션 버그 방지 */}
             <div
                 className="flex-shrink-0 relative"
@@ -206,11 +219,10 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                             <UserProfileSection
                                 avatarSrc={avatarSrc}
                                 level={avatarData?.level || 0}
-                                experience={avatarData?.experience || 0}
-                                maxExperience={avatarData?.max_experience || 100}
+                                experience={avatarData?.exp || 0}
+                                maxExperience={avatarData?.max_exp || 10}
                                 animalName={animalName}
                                 username={targetUser?.username || '...'}
-                                showLevelUp={showLevelUp}
                                 isCharging={isCharging}
                                 hasLoaded={hasLoaded}
                             />
@@ -289,8 +301,8 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
                                                             </p>
                                                             <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
                                                                 <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${blog.theme_type === 'chirpy'
-                                                                        ? 'bg-indigo-500 text-white'
-                                                                        : 'bg-emerald-500 text-white'
+                                                                    ? 'bg-indigo-500 text-white'
+                                                                    : 'bg-emerald-500 text-white'
                                                                     }`}>
                                                                     {blog.theme_type === 'chirpy' ? 'TECH' : 'DOCS'}
                                                                 </span>

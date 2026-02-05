@@ -5,6 +5,7 @@ import { Panel } from '../common/CommonUI';
 import useUserStore from '../../store/useUserStore';
 import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
+import useRefreshStore from '../../store/useRefreshStore';
 import { useGeneration } from '../../contexts/GenerationContext';
 
 // Sub-components
@@ -29,6 +30,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const { user: currentUser } = useUserStore();
     const { notify, confirm, evolution } = useNotificationStore();
     const { deployStatus, deployMessage, resultUrl, resetStatus, setDeployStatus } = useDeploymentStore();
+    const { avatarRefreshKey, questRefreshKey, refreshQuest } = useRefreshStore();
     const { tasks } = useGeneration(); // AI 작업 상태 가져오기
 
     const [avatarData, setAvatarData] = useState(null);
@@ -203,28 +205,29 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
         } catch (err) { console.error("방명록 로드 실패:", err); }
     };
 
+    // [Init] 챗 로그 초기화 및 로드
+    const hasInitialized = useRef(false);
     useEffect(() => {
         loadAvatar();
-        if (isMe) {
-            setChatLogs([]);
-        } else {
-            loadGuestbookLogs();
+
+        // 초기 1회 또는 대상 사용자가 바뀔 때만 초기화
+        if (!hasInitialized.current || targetUserId) {
+            if (isMe) {
+                setChatLogs([]); // 자동 인사말 제거 및 빈 기록으로 시작
+            } else {
+                loadGuestbookLogs();
+            }
+            hasInitialized.current = true;
         }
 
-        const handleRefresh = () => {
-            loadAvatar();
-            if (!isMe) loadGuestbookLogs();
-            checkGift(); // 퀘스트 완료 시 선물 상자가 생길 수 있으므로 체크
-        };
-
-        window.addEventListener('avatarUpdated', handleRefresh);
-        window.addEventListener('questUpdated', handleRefresh);
-
-        return () => {
-            window.removeEventListener('avatarUpdated', handleRefresh);
-            window.removeEventListener('questUpdated', handleRefresh);
-        };
     }, [isMe, targetUserId]);
+
+    // Zustand 기반 갱신 트리거 구독 (avatarRefreshKey, questRefreshKey 변화 감지)
+    useEffect(() => {
+        loadAvatar();
+        if (!isMe) loadGuestbookLogs();
+        checkGift(); // 퀘스트 완료 시 선물 상자가 생길 수 있으므로 체크
+    }, [avatarRefreshKey, questRefreshKey]);
 
     // Random quote sync
     useEffect(() => {
@@ -233,21 +236,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
         const randomQuote = avatarQuotes[Math.floor(Math.random() * avatarQuotes.length)];
 
-        // 말풍선과 채팅 로그를 동시 업데이트 (동일 변수 사용)
+        // 말풍선 대사만 업데이트 (채팅 로그 기록 기능 제거)
         setCurrentQuote(randomQuote);
-
-        const newLog = {
-            id: `quote-${Date.now()}`,
-            type: 'quote',
-            text: `🗨️ ${randomQuote}`,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        };
-
-        setChatLogs(prev => {
-            // [Guard] 동일한 멘트가 이미 마지막 로그에 있다면 중복 추가 방지 (Strict Mode 등 대응)
-            if (prev.length > 0 && prev[prev.length - 1].text === `🗨️ ${randomQuote}`) return prev;
-            return [...prev.slice(-19), newLog];
-        });
     }, [isMe, deployStatus]);
 
     const handleWriteGuestbook = async (e) => {
@@ -259,8 +249,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             notify("방명록을 남겼습니다! ✨", "success");
             setGuestbookText("");
             loadGuestbookLogs();
-            // 퀘스트 갱신 이벤트 발생
-            window.dispatchEvent(new Event('questUpdated'));
+            // Zustand 스토어를 통한 퀘스트 갱신
+            refreshQuest();
         } catch (err) {
             console.error("방명록 작성 실패:", err);
             notify(`작성 실패: ${err.response?.data?.detail || "오류 발생"}`, "error");

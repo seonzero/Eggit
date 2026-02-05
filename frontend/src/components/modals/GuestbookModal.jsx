@@ -5,6 +5,7 @@ import apiClient from '../../utils/apiClient';
 import useUserStore from '../../store/useUserStore';
 import useGuestbookStore from '../../store/useGuestbookStore';
 import useNotificationStore from '../../store/useNotificationStore';
+import useRefreshStore from '../../store/useRefreshStore';
 
 /**
  * GuestbookModal Component
@@ -15,6 +16,7 @@ const GuestbookModal = ({ targetUserId = null }) => {
     const { isOpen, isMinimized, close, toggleMinimized } = useGuestbookStore();
     const { user: currentUser } = useUserStore();
     const { notify, confirm } = useNotificationStore();
+    const { refreshQuest } = useRefreshStore();
 
     const [messages, setMessages] = useState([]);
     const [newMessage, setNewMessage] = useState("");
@@ -68,8 +70,8 @@ const GuestbookModal = ({ targetUserId = null }) => {
                 setMessages(res.data);
             }
             notify("메시지를 남겼습니다! ✨", "success");
-            // 퀘스트 데이터 실시간 갱신을 위해 이벤트 발생
-            window.dispatchEvent(new Event('questUpdated'));
+            // Zustand 스토어를 통한 퀘스트 갱신
+            refreshQuest();
         } catch (err) {
             console.error("방명록 작성 실패:", err);
             notify("방명록 작성에 실패했습니다.", "error");

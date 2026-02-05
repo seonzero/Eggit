@@ -1,8 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import apiClient from '../../utils/apiClient';
+import useRefreshStore from '../../store/useRefreshStore';
 import { X, Gift, BookOpen, HelpCircle, CheckCircle, AlertCircle } from 'lucide-react';
 
 const GiftBoxModal = ({ onClose }) => {
+    const { refreshQuest } = useRefreshStore();
+
     const [step, setStep] = useState('closed'); // closed -> opening -> opened
     const [giftContent, setGiftContent] = useState(null);
     const [activeTab, setActiveTab] = useState('quiz'); // quiz | blog
@@ -68,8 +71,8 @@ const GiftBoxModal = ({ onClose }) => {
             if (res.data.result === 'correct' || res.data.quest_status === 'already_cleared') {
                 setQuizResult('correct');
                 setExplanation(res.data.explanation || "정답입니다!");
-                // 퀘스트 업데이트 이벤트 발생
-                window.dispatchEvent(new Event('questUpdated'));
+                // Zustand 스토어를 통한 퀘스트 갱신
+                refreshQuest();
             } else {
                 setQuizResult('incorrect');
                 setExplanation("오답입니다. 다시 시도해보세요!");

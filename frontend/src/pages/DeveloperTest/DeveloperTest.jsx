@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import apiClient from '../../utils/apiClient';
 import useUserStore from '../../store/useUserStore';
 import useNotificationStore from '../../store/useNotificationStore';
+import useRefreshStore from '../../store/useRefreshStore';
 
 // Data and Sub-components
 import { questions as rawQuestions, resultData } from './developerTestData';
@@ -24,6 +25,7 @@ const DeveloperTest = () => {
     const [skipMatchType, setSkipMatchType] = useState(null);
 
     const { showEvolution } = useNotificationStore();
+    const { refreshAvatar } = useRefreshStore();
 
     // 1. Fetch user info if missing
     useEffect(() => {
@@ -107,7 +109,8 @@ const DeveloperTest = () => {
                 await apiClient.post(`/avatar/gain-exp?amount=10`);
             }
 
-            window.dispatchEvent(new Event('avatarUpdated'));
+            // Zustand 스토어를 통한 아바타 갱신
+            refreshAvatar();
 
             setTimeout(() => {
                 setAnimState('hatched');
