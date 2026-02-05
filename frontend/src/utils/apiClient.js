@@ -8,7 +8,8 @@ import useAuthStore from '../store/useAuthStore';
  * - 네트워크 재시도 로직 (옵션)
  */
 const apiClient = axios.create({
-    baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+    // Prefer environment variable, fallback to relative path for production robustness
+    baseURL: import.meta.env.VITE_API_URL || '/api/v1',
     withCredentials: true,  // 🍪 쿠키 자동 전송
     timeout: 30000, // 30초 타임아웃
     headers: {

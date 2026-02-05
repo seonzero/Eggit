@@ -78,7 +78,7 @@ async def login_github(
         key="access_token",
         value=access_token,
         httponly=True, 
-        secure=False, 
+        secure=True, # [FIX] HTTPS 환경이므로 True로 설정
         samesite="lax", 
         max_age=60 * 60 * 24 * 30 
     )
@@ -119,7 +119,7 @@ async def logout(response: Response):
     response.delete_cookie(
         key="access_token",
         httponly=True,
-        secure=False,
+        secure=True, # [FIX] HTTPS 환경이므로 True로 설정
         samesite="lax"
     )
     return {"message": "Successfully logged out"}

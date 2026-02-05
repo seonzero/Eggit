@@ -103,9 +103,10 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 setDeployStatus('loading', msg, null, null);
 
             } else if (currentStatus === 'success' && prevStatus !== 'success') {
+                // 블로그 생성/포스팅 모두 커버하기 위해 포괄적인 메시지 사용 + 배포 지연 안내
                 const msg = isTech
-                    ? "✨ AI 글쓰기 완료! 클릭하여 확인하세요! 🎉"
-                    : "✨ 문서 생성 완료! 클릭하여 확인하세요! 📖";
+                    ? "✨ 작업 완료! 🎉\n(GitHub 배포: 약 1~5분 소요)"
+                    : "✨ 문서 작업 완료! 📖\n(GitHub 배포: 약 1~5분 소요)";
 
                 const linkUrl = `/blog/post?tab=${targetTab}`;
                 const payload = task.requestPayload || {};
@@ -203,9 +204,16 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 id: `guest-${msg.id}`, dbId: msg.id, type: 'guestbook', authorId: msg.author_id,
                 text: `${msg.author_name}: ${msg.content}`,
                 timestamp: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                rawTimestamp: new Date(msg.created_at).getTime()
+                rawTimestamp: new Date(msg.created_at).getTime(),
+                isPinned: msg.is_pinned === 1
             }));
-            setChatLogs(logs.sort((a, b) => a.rawTimestamp - b.rawTimestamp).slice(-50));
+            // Sort: Normal messages by time, then Pinned messages at the very bottom
+            // This places pinned messages right above the "Write" input field.
+            const sortedLogs = logs.sort((a, b) => {
+                if (a.isPinned !== b.isPinned) return a.isPinned ? 1 : -1;
+                return a.rawTimestamp - b.rawTimestamp;
+            });
+            setChatLogs(sortedLogs.slice(-50));
         } catch (err) { console.error("방명록 로드 실패:", err); }
     };
 

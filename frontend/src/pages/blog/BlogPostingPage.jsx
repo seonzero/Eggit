@@ -81,7 +81,7 @@ export default function BlogPostingPage() {
     const [searchParams, setSearchParams] = useSearchParams();
 
     // [Context] AI 작업 상태 및 제어 함수
-    const { startGeneration, genStatus, genResult, pendingRequest, resetGeneration, tasks, removeTask } = useGeneration();
+    const { startGeneration, genStatus, genResult, resetGeneration, tasks, removeTask } = useGeneration();
     const { startDeploy } = useDeploymentStore();
     const { notify } = useNotificationStore();
 
@@ -109,41 +109,43 @@ export default function BlogPostingPage() {
         setActiveTab: setStoreActiveTab,
         setIsDirty,
         getCurrentData,
-        setCurrentData
+        setCurrentData,
+        pendingRequest,
+        setPendingRequest
     } = useBlogPostingStore();
 
     // [Local UI State] - URL params와 동기화
     const [isLoading, setIsLoading] = useState(false);
     const pendingFiles = useRef(new Map());
-    const processedTaskIdRef = useRef(new Set()); // [Fix] 중복 처리 방지 Refs
-    const [editorMode, setEditorMode] = useState('user'); // [New] 에디터 모드 (User/AI) 상태 관리
+    const processedTaskIdRef = useRef(new Set());
+    const [editorMode, setEditorMode] = useState('user');
 
-    // [Fix] 다중 작업 상태 독립적 관리 (Tech/Docs 분리)
-    const techTask = Object.values(tasks || {}).find(t =>
-        t.status === 'processing' && (t.type === 'tech_blog' || t.requestPayload?.template_type === 'tech_blog')
-    );
-    const isTechProcessing = !!techTask;
-    const techTaskType = 'tech_blog';
-
-    const docsTask = Object.values(tasks || {}).find(t =>
-        t.status === 'processing' && (
-            t.type?.startsWith('docs') ||
-            t.requestPayload?.type?.startsWith('docs')
-        )
-    );
-    const isDocsProcessing = !!docsTask;
-    const docsTaskType = docsTask ? (docsTask.requestPayload?.type || docsTask.type) : null;
-
-    // activeTab은 URL params와 동기화
+    // [State Priority] activeTab은 URL params 최우선 -> 없으면 Store값
     const activeTab = searchParams.get('tab') || storeActiveTab;
 
     const setActiveTab = (tab) => {
-        // [Fix] Confirm 제거 - Store에 자동 저장되므로 즉시 이동
         setStoreActiveTab(tab);
         if (tab) setSearchParams({ tab });
         else setSearchParams({});
         setIsDirty(false);
     };
+
+    // [Fix] 현재 탭과 일치하는 진행 중인 작업 식별 (탭 독립성 보장)
+    const currentTabTask = Object.values(tasks || {}).find(t => {
+        if (t.status !== 'processing') return false;
+
+        const isTechTask = t.type === 'tech_blog' || t.requestPayload?.template_type === 'tech_blog';
+        const isDocsTask = t.type?.startsWith('docs') || t.requestPayload?.type?.startsWith('docs');
+
+        if (activeTab === 'tech' && isTechTask) return true;
+        if (activeTab === 'docs' && isDocsTask) return true;
+        return false;
+    });
+
+    const isProcessing = !!currentTabTask;
+    const currentTaskType = currentTabTask
+        ? (currentTabTask.requestPayload?.template_type || currentTabTask.requestPayload?.type || currentTabTask.type)
+        : null;
 
     // [Fix] Store Helper 대신 명시적 선택 (데이터 독립성 보장)
     const currentData = activeTab === 'tech' ? techData : docsData;
@@ -170,6 +172,7 @@ export default function BlogPostingPage() {
 
                 if (pendingRequest) {
                     restoreRequestConfig(pendingRequest, blogsRes.data);
+                    setPendingRequest(null); // [Fix] 처리 후 초기화하여 반복적인 탭 전환 방지
                 }
             } catch (err) {
                 console.error("Init Data Error:", err);
@@ -184,7 +187,7 @@ export default function BlogPostingPage() {
     // blogList가 로드된 이후에만 실행되도록 의존성 관리
     useEffect(() => {
         if (location.state?.aiResult && blogList.length > 0) {
-            const { aiResult, restoreId, taskType, blogRepo, sourceRepo } = location.state;
+            const { aiResult, restoreId, taskType, blogRepo, sourceRepo, activeTab: restoredTab } = location.state;
 
             // [Fix] 이미 처리된 작업은 무시 (무한 루프 방지)
             const uniqueKey = restoreId || (aiResult.task_id ? aiResult.task_id : JSON.stringify(aiResult).slice(0, 20));
@@ -193,7 +196,8 @@ export default function BlogPostingPage() {
 
             console.log(`📥 [State Restoration] Task: ${taskType}, Blog: ${blogRepo}`);
 
-            const targetTab = taskType.includes('tech') ? 'tech' : 'docs';
+            // [Fix] MainCenterPanel에서 전달한 정확한 탭 정보 사용
+            const targetTab = restoredTab || (taskType && taskType.includes('tech') ? 'tech' : 'docs');
 
             // 1. 블로그/소스 레포지토리 복원
             const matchedBlog = blogList.find(b => b.repo_name === blogRepo);
@@ -237,8 +241,12 @@ export default function BlogPostingPage() {
     // ========================================================================
     // [AUTO-CONSUME & AI Handler]
     // ========================================================================
+    // [Fix] AI 작업 완료 후, 탭 진입 시에만 결과 적용 (실시간 덮어쓰기 방지)
     useEffect(() => {
         if (!activeTab || !tasks) return;
+
+        // location.state에 의한 복원이 진행 중이면 스킵
+        if (location.state?.aiResult) return;
 
         const finishedTaskEntry = Object.entries(tasks).find(([key, task]) => {
             if (task.status !== 'success') return false;
@@ -256,27 +264,25 @@ export default function BlogPostingPage() {
             const [key, task] = finishedTaskEntry;
             const result = task.result;
 
-            // [Fix] Auto-Consume 중복 방지
             if (processedTaskIdRef.current.has(key)) return;
 
-            // [Fix] 사용자 작성 중 데이터 보호
+            // 사용자가 이미 내용을 수정 중이면 덮어쓰지 않음
             if (isDirty) {
-                // 이미 알림을 보냈다면 스킵하는 로직이 필요할 수 있음 (useEffect 반복 실행 방지)
-                // 하지만 processedTaskIdRef는 적용 시에만 추가하므로 여기서는 task가 계속 남음.
-                // 계속 알림이 뜨는 것을 막기 위해 별도 ref나 플래그 필요. 
-                // 일단은 콘솔 로그만 남기고 적용 스킵.
-                console.log("⚠️ User is editing, skipping auto-consume");
+                console.log("⚠️ User is editing, skipping tab-entry auto-consume");
                 return;
             }
 
             processedTaskIdRef.current.add(key);
 
-            console.log(`⚡ [Auto-Consume] Found finished task for ${activeTab}. Key: ${key}`);
+            console.log(`⚡ [Tab Entry Consume] Found finished task for ${activeTab}. Key: ${key}`);
 
             applyAIResult(result, activeTab);
             removeTask(key);
         }
-    }, [activeTab, tasks, removeTask, isDirty]);
+        // [중요] tasks가 변경되어도 실행되지 않도록 tasks를 의존성에서 제외
+        // 오직 탭이 변경되었을 때(activeTab) 혹은 컴포넌트 마운트 시에만 체크함
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeTab, removeTask, isDirty, location.state]);
 
 
     // [CRITICAL FIX] AI 결과 적용 (데이터 정합성 복구)
@@ -327,7 +333,7 @@ export default function BlogPostingPage() {
                 markdown: result.markdown_template || "",
                 title: result.recommended_topics?.[0]?.title || "",
                 category: result.category || "General",
-                tags: result.key_concepts ? result.key_concepts.map(c => c.name).join(", ") : "",
+                tags: "",
                 aiResult: {
                     recommended_topics: result.recommended_topics || [],
                     key_concepts: result.key_concepts || [],
@@ -541,10 +547,36 @@ export default function BlogPostingPage() {
                 doc_context: currentContent
             };
         } else {
-            if (!techData.targetRepo) return alert("소스 저장소를 선택해주세요.");
-            payload = { ...payload, template_type: 'tech_blog', source_repo: techData.targetRepo, blog_repo: techData.selectedBlog.repo_name, selected_category: techData.category };
+            const targetRepo = payload.targetRepo || techData.targetRepo;
+            if (!targetRepo) return alert("소스 저장소를 선택해주세요.");
+
+            // Sync with state if different
+            if (payload.targetRepo && payload.targetRepo !== techData.targetRepo) {
+                setTechData(prev => ({ ...prev, targetRepo: payload.targetRepo }));
+            }
+
+            payload = {
+                ...payload,
+                template_type: 'tech_blog',
+                source_repo: targetRepo,
+                blog_repo: techData.selectedBlog.repo_name,
+                selected_category: techData.category
+            };
         }
         startGeneration(payload);
+    };
+
+
+
+    // AI 상태 초기화
+    const handleResetAI = () => {
+        if (activeTab === 'tech') {
+            setTechData(prev => ({ ...prev, aiResult: null }));
+        } else {
+            if (window.confirm("AI 분석 결과를 초기화하시겠습니까? (스캔된 문서는 유지됩니다)")) {
+                setDocsData(prev => ({ ...prev, sourceFiles: null, aiResult: null }));
+            }
+        }
     };
 
     // 포스트 선택
@@ -573,7 +605,7 @@ export default function BlogPostingPage() {
             if (activeTab === 'tech') {
                 setTechData({ ...commonUpdates, category: post.category, tags: metadata.tags ? (Array.isArray(metadata.tags) ? metadata.tags.join(', ') : metadata.tags) : "" });
             } else {
-                setDocsData({ ...commonUpdates, activeDocPath: post.path, category: metadata.parent ? (metadata.grand_parent ? `${metadata.grand_parent}/${metadata.parent}` : metadata.parent) : "" });
+                setDocsData({ ...commonUpdates, activeDocPath: post.path, category: metadata.parent ? (metadata.grand_parent ? `${metadata.grand_parent}/${metadata.parent}` : metadata.parent) : "", sourceFiles: null, aiResult: null });
             }
             setIsDirty(false);
         } catch (err) {
@@ -600,18 +632,31 @@ export default function BlogPostingPage() {
             let finalContent = data.markdownContent;
             let finalImageInfo = { ...data.imageInfo };
 
-            const uploadTasks = Array.from(pendingFiles.current.entries()).map(async ([blobUrl, file]) => {
+            // [Fix] 순차 처리로 변경하여 Race Condition 방지 및 안정성 확보
+            for (const [blobUrl, file] of Array.from(pendingFiles.current.entries())) {
                 const isContent = finalContent.includes(blobUrl);
                 const isHeader = finalImageInfo.path === blobUrl;
-                if (!isContent && !isHeader) return;
+
+                if (!isContent && !isHeader) continue;
+
                 const formData = new FormData();
                 formData.append("file", file);
                 formData.append("repo_name", data.selectedBlog.repo_name);
-                const upRes = await axios.post(`${API_URL}/blog/upload/image`, formData, { headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" } });
+
+                // 개별 이미지 업로드 수행
+                const upRes = await axios.post(`${API_URL}/blog/upload/image`, formData, {
+                    headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" }
+                });
+
+                // 성공 시 URL 치환
                 if (isContent) finalContent = finalContent.replaceAll(blobUrl, upRes.data.path);
                 if (isHeader) finalImageInfo = { ...finalImageInfo, path: upRes.data.path, lqip: upRes.data.lqip };
-            });
-            await Promise.all(uploadTasks);
+            }
+
+            // [Fix] 치환되지 않은 blob: URL이 남아있는지 검사 (새로고침 등으로 인한 pendingFiles 유실 감지)
+            if (finalContent.includes('blob:') || (finalImageInfo.path && finalImageInfo.path.includes('blob:'))) {
+                throw new Error("이미지 원본 파일 정보가 유실되었습니다(새로고침 등). 본문의 이미지를 삭제하고 다시 추가해주세요.");
+            }
 
             const tagList = data.tags ? (Array.isArray(data.tags) ? data.tags : data.tags.split(',').map(t => t.trim()).filter(Boolean)) : [];
             const themeType = activeTab === 'tech' ? 'chirpy' : activeTab;
@@ -643,6 +688,36 @@ export default function BlogPostingPage() {
                         mode: data.mode
                     }
                 });
+
+                // [Reset] 업로드 완료 후 작업 공간 초기화
+                if (activeTab === 'tech') {
+                    setUserWorkspace('tech', null); // 저장된 작업 삭제
+
+                    // 상태 초기화 (블로그 선택 등은 편의상 유지, 내용은 삭제)
+                    setTechData(prev => ({
+                        ...prev,
+                        postTitle: "",
+                        markdownContent: "",
+                        // category: prev.categories?.[0] || "", // 카테고리는 유지할지 선택사항이나 보통 유지
+                        tags: "",
+                        aiResult: null,
+                        imageInfo: { path: "", alt: "" },
+                        mode: 'create'
+                    }));
+                } else {
+                    setUserWorkspace('docs', null);
+                    setDocsData(prev => ({
+                        ...prev,
+                        postTitle: "",
+                        markdownContent: "",
+                        // activeDocPath: "", // Docs는 경로가 중요하므로 초기화
+                        sourceFiles: null,
+                        aiResult: null,
+                        imageInfo: { path: "", alt: "" },
+                        mode: 'create'
+                    }));
+                }
+                console.log(`🧹 ${activeTab} workspace cleared after upload.`);
 
                 pendingFiles.current.clear();
                 setIsDirty(false);
@@ -677,8 +752,8 @@ export default function BlogPostingPage() {
                 <PostingSettings
                     activeTab={activeTab}
                     setActiveTab={setActiveTab}
-                    isProcessing={activeTab === 'tech' ? isTechProcessing : isDocsProcessing}
-                    currentTaskType={activeTab === 'tech' ? techTaskType : docsTaskType}
+                    isProcessing={isProcessing}
+                    currentTaskType={currentTaskType}
 
                     techData={techData} setTechData={setTechData}
                     docsData={docsData} setDocsData={setDocsData}
@@ -740,13 +815,25 @@ export default function BlogPostingPage() {
                     onSaveUser={handleSaveWorkspace} // [New] 추가 필요
                 />
 
-                {/* AI Panel (Tech Only) */}
-                {activeTab === 'tech' && techData.aiResult && (
+                {/* AI Panel (Integrated Request & Result) */}
+                {activeTab && (
                     <AIAssistant
-                        isGenerating={false}
-                        aiRecommendations={techData.aiResult}
-                        onApplyTopic={(val) => setTechData(prev => ({ ...prev, postTitle: val }))}
-                        onApplyExample={(code) => setTechData(prev => ({ ...prev, markdownContent: prev.markdownContent + `\n${code}` }))}
+                        isGenerating={isProcessing}
+                        aiRecommendations={activeTab === 'tech' ? techData.aiResult : null} // Docs result is handled internally via sourceFiles
+
+                        onApplyTopic={(val) => activeTab === 'tech' ? setTechData(prev => ({ ...prev, postTitle: val })) : setDocsData(prev => ({ ...prev, postTitle: val }))}
+                        onApplyExample={(code) => {
+                            if (activeTab === 'tech') setTechData(prev => ({ ...prev, markdownContent: prev.markdownContent + `\n${code}` }));
+                        }}
+
+                        // New Props
+                        currentMode={activeTab === 'tech' ? 'tech' : 'docs'}
+                        sourceRepos={sourceRepos}
+                        docsSourceFiles={docsData.sourceFiles}
+                        onGenerate={handleGenerateContent}
+                        onReset={handleResetAI}
+                        initialTitle={activeTab === 'tech' ? techData.postTitle : docsData.postTitle}
+                        activeDocPath={activeTab === 'docs' ? docsData.activeDocPath : null}
                     />
                 )}
             </div>
