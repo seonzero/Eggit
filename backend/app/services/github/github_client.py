@@ -107,9 +107,20 @@ class GithubClient:
             return []
         except Exception:
             return []
-# =================================================================
+    # =================================================================
     # [Upgrade] 선물 생성용 데이터 수집 (Length Limit 적용)
     # =================================================================
+    async def get_default_branch(self, full_name: str) -> str:
+        """레포지토리의 기본 브랜치(main 또는 master 등)를 조회합니다."""
+        url = f"https://api.github.com/repos/{full_name}"
+        try:
+            r = await self.client.get(url)
+            if r.status_code == 200:
+                return r.json().get("default_branch", "main")
+            return "main"
+        except Exception:
+            return "main"
+
     async def get_recent_activity_summary(self, username: str, days: int = 3) -> str:
         """
         AI에게 줄 '유저 활동 요약' 데이터를 생성합니다.
