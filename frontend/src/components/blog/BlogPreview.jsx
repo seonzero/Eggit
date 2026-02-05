@@ -32,7 +32,7 @@ export default function BlogPreview({
             }}></div>
 
             <div className="w-full max-w-5xl h-[85vh] bg-white rounded-xl shadow-2xl overflow-hidden border border-gray-200 flex flex-col z-10 transition-all duration-500 ease-in-out">
-                
+
                 {/* [Modified] Windows Style Browser Header */}
                 <div className="bg-[#f3f3f3] h-10 flex items-center justify-between px-4 border-b border-gray-300 select-none">
                     {/* Left: Title / URL Bar */}
@@ -53,7 +53,7 @@ export default function BlogPreview({
 
                 {/* Preview Content Area */}
                 <div className="flex-1 flex overflow-hidden relative" style={fontStyle}>
-                    
+
                     {isLoading && (
                         <div className="absolute inset-0 bg-white/80 backdrop-blur-sm z-50 flex flex-col items-center justify-center">
                             <div className="w-16 h-16 border-4 border-blue-100 border-t-blue-600 rounded-full animate-spin"></div>
@@ -69,9 +69,9 @@ export default function BlogPreview({
                                 <div className="mb-8">
                                     <div className="w-24 h-24 rounded-full bg-gray-200 mb-4 overflow-hidden border-4 border-white/10 shadow-sm mx-auto">
                                         {/* Avatar Preview */}
-                                        <img 
-                                            src={avatarUrl || `https://github.com/${nickname}.png`} 
-                                            alt="Profile" 
+                                        <img
+                                            src={avatarUrl || `https://github.com/${nickname}.png`}
+                                            alt="Profile"
                                             className="w-full h-full object-cover"
                                             onError={(e) => {
                                                 e.target.onerror = null;
@@ -90,9 +90,9 @@ export default function BlogPreview({
                                         </div>
                                     ))}
                                 </nav>
-                                
+
                                 <div className="text-[10px] opacity-40 text-center mt-4">
-                                    © 2024 {nickname || 'User'}. Powered by Eggit.
+                                    © 2026 {nickname || 'User'}. Powered by Eggit.
                                 </div>
                             </div>
 
@@ -114,7 +114,7 @@ export default function BlogPreview({
                                                 </div>
                                                 <h3 className="text-xl font-bold text-gray-800 mb-2">How to build a great blog with Eggit - Part {i}</h3>
                                                 <p className="text-gray-600 text-sm leading-relaxed line-clamp-2">
-                                                    This is a preview of your post content. The theme colors you selected are applied here. 
+                                                    This is a preview of your post content. The theme colors you selected are applied here.
                                                     Experience the modern and clean design of the Chirpy theme.
                                                 </p>
                                                 <div className="mt-4 flex gap-2">

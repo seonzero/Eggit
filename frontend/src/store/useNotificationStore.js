@@ -94,7 +94,26 @@ const useNotificationStore = create((set) => ({
      */
     hideEvolution: () => set((state) => ({
         evolution: { show: false, resultCode: 'VBS', childImage: '', adultImage: '', isMaster: false, animStage: 'strange' }
-    }))
+    })),
+
+    // Level Up Overlay State
+    levelUp: {
+        show: false
+    },
+
+    /**
+     * Trigger the full-screen level-up animation
+     */
+    showLevelUp: () => set({
+        levelUp: { show: true }
+    }),
+
+    /**
+     * Hide the level-up overlay
+     */
+    hideLevelUp: () => set({
+        levelUp: { show: false }
+    })
 }));
 
 export default useNotificationStore;
