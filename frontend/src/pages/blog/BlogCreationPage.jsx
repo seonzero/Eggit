@@ -7,6 +7,7 @@ import ConfirmModal from '../../components/common/ConfirmModal';
 import useRepoStore from '../../store/useRepoStore';
 import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
+import useAuthStore from '../../store/useAuthStore';
 
 export default function BlogCreationPage() {
     const navigate = useNavigate();
@@ -44,7 +45,18 @@ export default function BlogCreationPage() {
         card_bg: "#ffffff"
     });
 
-    const username = "my-username";
+
+
+    // [Fix] 실제 로그인 유저 정보 가져오기
+    const { user } = useAuthStore();
+    const username = user?.username || "my-username"; // Fallback 유지
+
+    // 유저 정보 로드 시 닉네임 기본값 설정
+    useEffect(() => {
+        if (user?.username && !nickname) {
+            setNickname(user.username);
+        }
+    }, [user, nickname]);
 
     // Theme Preset Logic
     useEffect(() => {
