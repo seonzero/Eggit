@@ -1,23 +1,66 @@
-import { HelpCircle } from 'lucide-react';
+import { useState } from 'react';
+import { HelpCircle, PenTool, CheckCircle, Gift, RefreshCw, ChevronRight, Star } from 'lucide-react';
+import apiClient from '../../utils/apiClient';
+import useUserStore from '../../store/useUserStore';
+import useNotificationStore from '../../store/useNotificationStore';
+
+// Dynamically import all avatar images for the growth guide
+const avatarImages = import.meta.glob('../../assets/images/**/*.png', { eager: true });
 
 /**
  * HelpModal - 사용설명서 모달 (Windows 95 Retro Style)
  * 
- * 초보 사용자를 위한 간단한 가이드를 제공합니다.
+ * 초보 사용자를 위한 가이드와 캐릭터 성장 시스템 소개를 제공합니다.
  */
 const HelpModal = ({ isOpen, onClose }) => {
+    const { user, setUser } = useUserStore();
+    const { notify, confirm } = useNotificationStore();
+    const [isResetting, setIsResetting] = useState(false);
+
     if (!isOpen) return null;
+
+    const handleRestartTutorial = () => {
+        confirm(
+            "튜토리얼을 처음부터 다시 시작하시겠습니까?\n이전 튜토리얼 진행 내역이 초기화됩니다.",
+            async () => {
+                setIsResetting(true);
+                try {
+                    const res = await apiClient.post('/users/tutorial/reset');
+                    if (res.data.tutorial_completed === false || res.data.message) {
+                        if (user) {
+                            setUser({ ...user, tutorial_completed: false });
+                        }
+                        notify("튜토리얼이 초기화되었습니다! 페이지를 새로고침하면 가이드가 시작됩니다.", "success");
+                        onClose();
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 1000);
+                    }
+                } catch (err) {
+                    console.error("튜토리얼 리셋 실패:", err);
+                    notify("초기화 실패! 잠시 후 다시 시도해주세요.", "error");
+                } finally {
+                    setIsResetting(false);
+                }
+            },
+            "초기화",
+            "info"
+        );
+    };
+
+    // Helper to get image path safely
+    const getImg = (path) => avatarImages[path]?.default || null;
 
     return (
         <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[9999] p-4"
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[9999] p-4 font-sans"
             onClick={onClose}
         >
             <div
                 className="w-[92%] max-w-3xl bg-white border-[3px] border-[#2D3748] overflow-hidden flex flex-col max-h-[90vh] animate-scale-in"
                 onClick={(e) => e.stopPropagation()}
             >
-                {/* Retro Title Bar */}
+                {/* Windows 95 Retro Title Bar */}
                 <div className="bg-[#B3E5FC] border-b-[3px] border-[#2D3748] px-5 py-3 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                         <HelpCircle size={20} className="text-[#2D3748]" />
@@ -37,115 +80,236 @@ const HelpModal = ({ isOpen, onClose }) => {
                     </div>
                 </div>
 
-                {/* Content */}
-                <div className="overflow-y-auto max-h-[calc(90vh-60px)] px-8 md:px-12 py-8 md:py-10 bg-white custom-scrollbar">
-                    {/* Introduction */}
-                    <div className="mb-10">
+                {/* Content Area */}
+                <div className="overflow-y-auto max-h-[calc(100%-60px)] px-8 md:px-12 py-8 md:py-10 bg-white custom-scrollbar">
+                    {/* 서비스 소개 */}
+                    <div className="mb-12">
                         <h3 className="text-2xl md:text-3xl font-black text-[#2D3748] mb-6 flex items-center gap-3" style={{ fontFamily: 'RoundedFixedsys' }}>
                             <span className="text-3xl">✨</span>
-                            여긴 뭐하는 곳이냐면요!
+                            반가워요! Eggit 입니다.
                         </h3>
                         <p className="text-[#4A5568] font-bold text-lg md:text-xl leading-relaxed mb-4" style={{ fontFamily: 'Umdot' }}>
-                            Eggit은 <strong className="text-[#3182CE]">GitHub에서 코딩한 기록을 모아서</strong> 블로그로 정리해주고, 캐릭터가 같이 성장하는 웹사이트예요!
+                            Eggit은 <strong className="text-[#3182CE]">나의 GitHub 성장을 기록으로 남기는</strong> 특별한 공간이에요.
                         </p>
                         <p className="text-[#718096] font-medium text-base md:text-lg leading-relaxed" style={{ fontFamily: 'Umdot' }}>
-                            복잡한 블로그 설정 없이 GitHub 계정만 있으면 <strong className="text-[#2D3748]">원클릭으로 나만의 기술 블로그</strong>를 만들 수 있어요.
-                            AI가 커밋을 분석해서 글감도 추천해주니까 편하게 기록을 시작할 수 있답니다.
+                            코드를 짤 때마다 쌓이는 커밋(Commit)들, 그냥 두기엔 아깝죠?
+                            Eggit AI가 커밋을 분석해 블로그 글감을 만들어주고,
+                            그 활동만큼 내가 키우는 아바타도 무럭무럭 자라난답니다.
                         </p>
                     </div>
 
                     <hr className="border-t-[2px] border-[#E2E8F0] my-8" />
 
-                    {/* What to Do */}
-                    <div className="mb-10">
-                        <h3 className="text-xl md:text-2xl font-black text-[#2D3748] mb-5 flex items-center gap-3" style={{ fontFamily: 'RoundedFixedsys' }}>
-                            🕹️ 여기서 뭐 하면 돼?
+                    {/* 핵심 기능 상세 */}
+                    <div className="mb-16">
+                        <h3 className="text-xl md:text-2xl font-black text-[#2D3748] mb-10 flex items-center gap-3" style={{ fontFamily: 'RoundedFixedsys' }}>
+                            🕹️ 주요 기능을 소개할게요
                         </h3>
 
-                        <div className="space-y-4 text-[#4A5568] font-medium text-base md:text-lg leading-relaxed" style={{ fontFamily: 'Umdot' }}>
-                            <p>
-                                <strong className="text-[#38A169] font-black">✓ 블로그 만들고 글 쓰기</strong><br />
-                                Eggit AI agent가 GitHub 커밋을 분석해서 블로그 글감을 추천해줘요. 마크다운 에디터로 편하게 작성하면 자동으로 배포까지 완료!
-                            </p>
+                        <div className="space-y-16">
+                            {/* 1. 글쓰기 */}
+                            <div className="flex flex-col md:flex-row gap-8 items-start">
+                                <div className="shrink-0 flex justify-center w-full md:w-auto">
+                                    <div className="w-36 flex items-center justify-center space-x-2 py-3 px-4 border-2 border-gray-800 bg-gray-800 text-white rounded-lg shadow-xl hover:scale-105 transition-all">
+                                        <PenTool size={20} />
+                                        <span className="font-bold text-base">글쓰기</span>
+                                    </div>
+                                </div>
+                                <div className="flex-1">
+                                    <h4 className="font-black text-[#2D3748] text-xl mb-3 flex items-center gap-2">
+                                        📝 블로그 만들기
+                                    </h4>
+                                    <p className="text-[#4A5568] font-medium text-base md:text-lg leading-relaxed" style={{ fontFamily: 'Umdot' }}>
+                                        좌측 패널에서 <strong>[글쓰기]</strong> 버튼을 클릭해보세요.
+                                        최근 GitHub 커밋들을 AI 에이전트가 분석해서 <strong className="text-[#3182CE]">기술 블로그 초안</strong>을 뚝딱 만들어줘요.
+                                        기록에 대한 부담은 Eggit에게 맡기세요!
+                                    </p>
+                                </div>
+                            </div>
 
-                            <p>
-                                <strong className="text-[#3182CE] font-black">✓ 퀘스트 완료하고 경험치 획득</strong><br />
-                                일일 출석, 블로그 작성, 친구 방문 등 다양한 퀘스트를 자동으로 감지해요. 퀘스트를 완료하면 경험치를 받고, 아바타가 성장해요!
-                            </p>
+                            {/* 2. 퀘스트 */}
+                            <div className="flex flex-col md:flex-row gap-8 items-start">
+                                <div className="shrink-0 flex justify-center w-full md:w-auto">
+                                    <div className="w-52 p-3 rounded-xl border bg-blue-100 border-blue-500 shadow-lg scale-110">
+                                        <div className="flex items-start gap-2">
+                                            <div className="mt-1 flex-shrink-0">
+                                                <div className="w-2.5 h-2.5 rounded-full bg-blue-600 animate-pulse"></div>
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <p className="font-bold text-xs text-blue-900 leading-tight">오늘의 출석체크</p>
+                                                <p className="text-[9px] font-black text-blue-600 mt-1 animate-bounce">
+                                                    클릭하여 보상 받기! ✨
+                                                </p>
+                                            </div>
+                                            <div className="flex flex-col items-end">
+                                                <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-yellow-50 text-yellow-600 border border-yellow-200">
+                                                    +10 XP
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="flex-1">
+                                    <h4 className="font-black text-[#2D3748] text-xl mb-3 flex items-center gap-2">
+                                        🎯 미션과 보상
+                                    </h4>
+                                    <p className="text-[#4A5568] font-medium text-base md:text-lg leading-relaxed" style={{ fontFamily: 'Umdot' }}>
+                                        우측 패널에는 매일 새로운 미션들이 기다리고 있어요.
+                                        완료된 항목을 클릭해 <strong className="text-[#805AD5]">경험치(XP)</strong>를 받으세요!
+                                        이 경험치는 캐릭터를 성장시키는 소중한 에너지가 된답니다.
+                                    </p>
+                                </div>
+                            </div>
 
-                            <p>
-                                <strong className="text-[#805AD5] font-black">✓ 친구랑 함께 성장하기</strong><br />
-                                친구를 추가하고 실시간 채팅도 하고, 서로의 홈에 방명록도 남겨보세요. 함께하면 더 빨리 성장할 수 있어요!
-                            </p>
+                            {/* 3. 선물 상자 */}
+                            <div className="flex flex-col md:flex-row gap-8 items-start">
+                                <div className="shrink-0 flex justify-center w-full md:w-auto">
+                                    <div className="relative w-24 h-24 group cursor-default">
+                                        <div className="absolute inset-0 bg-gradient-to-br from-red-400 to-pink-500 rounded-2xl shadow-xl transform transition-transform group-hover:scale-110">
+                                            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-4 h-full bg-yellow-300 shadow-sm" />
+                                            <div className="absolute top-1/2 left-0 -translate-y-1/2 w-full h-4 bg-yellow-300 shadow-sm" />
+                                            <div className="absolute -top-3 left-1/2 -translate-x-1/2 flex gap-1">
+                                                <div className="w-6 h-6 rounded-full border-4 border-yellow-300" />
+                                                <div className="w-6 h-6 rounded-full border-4 border-yellow-300" />
+                                            </div>
+                                            <div className="absolute inset-0 flex items-center justify-center">
+                                                <Gift size={36} className="text-white drop-shadow-md animate-bounce" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="flex-1">
+                                    <h4 className="font-black text-[#2D3748] text-xl mb-3 flex items-center gap-2">
+                                        🎁 AI의 깜짝 선물
+                                    </h4>
+                                    <p className="text-[#4A5568] font-medium text-base md:text-lg leading-relaxed" style={{ fontFamily: 'Umdot' }}>
+                                        매일 오후 5시 30분이 되면 중앙 화면에 선물 상자가 나타나요.
+                                        상자를 열면 내 최근 활동을 바탕으로 한 <strong className="text-[#D53F8C]">개발 퀴즈</strong>나
+                                        맞춤형 블로그 글감을 추천받을 수 있어요.
+                                    </p>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
                     <hr className="border-t-[2px] border-[#E2E8F0] my-8" />
 
-                    {/* Important Features */}
-                    <div className="mb-10">
-                        <h3 className="text-xl md:text-2xl font-black text-[#2D3748] mb-5 flex items-center gap-3" style={{ fontFamily: 'RoundedFixedsys' }}>
-                            🎮 중요한 기능만 기억해요
+                    {/* 캐릭터 성장 가이드 */}
+                    <div className="mb-12">
+                        <h3 className="text-xl md:text-2xl font-black text-[#2D3748] mb-8 flex items-center gap-3" style={{ fontFamily: 'RoundedFixedsys' }}>
+                            🐣 함께 성장하는 캐릭터
                         </h3>
+                        <p className="text-[#4A5568] font-bold text-base md:text-lg leading-relaxed mb-8" style={{ fontFamily: 'Umdot' }}>
+                            Eggit에는 왜 캐릭터가 있냐고요? 이 캐릭터는 바로 <strong className="text-[#3182CE]">학습하고 기록하는 당신의 모습</strong>을 닮아있기 때문이에요!
+                            블로그를 쓰고 퀘스트를 깰 때마다 캐릭터는 점점 더 멋진 모습으로 진화합니다.
+                        </p>
 
-                        <div className="space-y-5 text-[#4A5568] font-medium text-base md:text-lg leading-relaxed" style={{ fontFamily: 'Umdot' }}>
-                            <div>
-                                <h4 className="font-black text-[#2D3748] text-lg mb-2 flex items-center gap-2">
-                                    📝 글쓰기
-                                </h4>
-                                <p>
-                                    내 GitHub 블로그에 글을 쓸 수 있어요. 좌측 패널에서 "Tech Blog 작성" 또는 "Docs 작성" 버튼을 눌러보세요.
-                                    <strong className="text-[#3182CE]">AI 도우미</strong>가 커밋 내역을 분석해서 초안을 만들어주니 걱정 마세요!
-                                </p>
-                            </div>
+                        <div className="bg-gray-50 rounded-2xl p-6 md:p-8 border-2 border-gray-100 shadow-inner">
+                            <div className="grid grid-cols-4 gap-2 md:gap-4 relative">
+                                {/* Connection lines */}
+                                <div className="absolute top-1/2 left-[12%] right-[12%] h-[2px] bg-indigo-100 -translate-y-1/2 hidden md:block"></div>
 
-                            <div>
-                                <h4 className="font-black text-[#2D3748] text-lg mb-2 flex items-center gap-2">
-                                    🎯 퀘스트
-                                </h4>
-                                <p>
-                                    우측 패널에서 퀘스트를 확인할 수 있어요. 완료된 퀘스트를 클릭하면 <strong className="text-[#805AD5]">보상을 받고 레벨업</strong>할 수 있어요.
-                                    레벨이 오르면 아바타가 진화할지도 몰라요! 🐣
-                                </p>
-                            </div>
+                                {/* Stage 1: Egg */}
+                                <div className="flex flex-col items-center z-10">
+                                    <div className="w-16 h-16 md:w-20 md:h-20 bg-white rounded-full border-2 border-indigo-200 flex items-center justify-center shadow-md mb-3 overflow-hidden">
+                                        <img src={getImg('../../assets/images/egg/egg.png')} alt="Egg" className="w-10 md:w-12 h-auto object-contain" />
+                                    </div>
+                                    <p className="text-[10px] md:text-xs font-black text-indigo-400 mb-1">LV.0</p>
+                                    <p className="text-xs md:text-sm font-bold text-gray-700">EGG</p>
+                                </div>
 
-                            <div>
-                                <h4 className="font-black text-[#2D3748] text-lg mb-2 flex items-center gap-2">
-                                    🎁 선물 상자
-                                </h4>
-                                <p>
-                                    매일 오후 5시 30분에 <strong className="text-[#D53F8C]">AI가 맞춤형 선물</strong>을 준비해요.
-                                    중앙 화면의 선물 상자를 클릭하면 깃허브 활동 기반 퀴즈와 블로그 글감 추천을 받을 수 있어요!
-                                </p>
+                                <div className="flex items-center justify-center md:hidden"><ChevronRight size={14} className="text-indigo-200" /></div>
+
+                                {/* Stage 2: Child (Blurred) */}
+                                <div className="flex flex-col items-center z-10">
+                                    <div className="w-16 h-16 md:w-20 md:h-20 bg-white rounded-full border-2 border-indigo-300 flex items-center justify-center shadow-md mb-3 overflow-hidden">
+                                        <img src={getImg('../../assets/images/child/LAG.png')} alt="Child" className="w-12 md:w-14 h-auto object-contain blur-[6px]" />
+                                    </div>
+                                    <p className="text-[10px] md:text-xs font-black text-indigo-500 mb-1">LV.1~9</p>
+                                    <p className="text-xs md:text-sm font-bold text-gray-700">CHILD</p>
+                                </div>
+
+                                <div className="flex items-center justify-center md:hidden"><ChevronRight size={14} className="text-indigo-200" /></div>
+
+                                {/* Stage 3: Adult (Blurred) */}
+                                <div className="flex flex-col items-center z-10">
+                                    <div className="w-16 h-16 md:w-20 md:h-20 bg-white rounded-full border-2 border-indigo-400 flex items-center justify-center shadow-md mb-3 overflow-hidden">
+                                        <img src={getImg('../../assets/images/adult/LAG.png')} alt="Adult" className="w-14 md:w-16 h-auto object-contain blur-[8px]" />
+                                    </div>
+                                    <p className="text-[10px] md:text-xs font-black text-indigo-600 mb-1">LV.10~</p>
+                                    <p className="text-xs md:text-sm font-bold text-gray-700">ADULT</p>
+                                </div>
+
+                                <div className="flex items-center justify-center md:hidden"><ChevronRight size={14} className="text-indigo-200" /></div>
+
+                                {/* Stage 4: Master (Mysterious question mark) */}
+                                <div className="flex flex-col items-center z-10">
+                                    <div className="w-16 h-16 md:w-20 md:h-20 bg-indigo-600 rounded-full border-2 border-indigo-700 flex items-center justify-center shadow-xl mb-3 overflow-hidden ring-4 ring-indigo-100 relative group">
+                                        <div className="text-white text-3xl md:text-4xl font-black animate-pulse drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]">?</div>
+                                    </div>
+                                    <p className="text-[10px] md:text-xs font-black text-indigo-700 mb-1">LV. ???</p>
+                                    <p className="text-xs md:text-sm font-black text-indigo-800 flex items-center gap-1">
+                                        MASTER <Star size={10} className="fill-yellow-400 text-yellow-400 animate-pulse" />
+                                    </p>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <hr className="border-t-[2px] border-[#E2E8F0] my-8" />
-
-                    {/* Encouragement */}
-                    <div className="bg-[#FEFCBF] border-l-[4px] border-[#F6AD55] px-6 py-5 rounded-r-lg">
-                        <p className="text-[#744210] font-black text-xl mb-2" style={{ fontFamily: 'RoundedFixedsys' }}>
-                            💡 걱정 마세요!
+                    {/* 응원 메시지 */}
+                    <div className="bg-[#FEFCBF] border-l-[4px] border-[#F6AD55] px-6 py-6 rounded-r-lg mb-10 shadow-sm">
+                        <p className="text-[#744210] font-black text-xl mb-2 flex items-center gap-2" style={{ fontFamily: 'RoundedFixedsys' }}>
+                            <span className="text-2xl">🌱</span> 조금씩 시작해볼까요?
                         </p>
                         <p className="text-[#744210] font-bold text-base leading-relaxed" style={{ fontFamily: 'Umdot' }}>
-                            완벽하게 안 해도 괜찮아요. <strong>조금씩 기록하면 캐릭터는 알아서 자라요 🐣</strong><br />
-                            부담 갖지 말고 천천히 시작해보세요!
+                            오늘의 커밋 하나를 블로그 글로 기록하는 것부터 시작해보세요.
+                            캐릭터가 자라나는 기쁨만큼이나, 당신의 기록도 멋진 자산이 될 거예요.
+                            Eggit이 당신의 꾸준함을 응원합니다!
                         </p>
+                    </div>
+
+                    {/* 튜토리얼 리셋 옵션 */}
+                    <div className="flex justify-center border-t border-gray-100 pt-8 mt-4">
+                        <button
+                            onClick={handleRestartTutorial}
+                            disabled={isResetting}
+                            className="flex items-center gap-2 text-[11px] font-bold text-gray-400 hover:text-red-500 hover:bg-red-50 px-4 py-2.5 rounded-xl transition-all group"
+                        >
+                            <RefreshCw size={14} className={`transition-transform duration-700 ${isResetting ? "animate-spin" : "group-hover:rotate-180"}`} />
+                            <span className="underline decoration-dotted underline-offset-4 tracking-tight">튜토리얼 다시 시작하기</span>
+                        </button>
                     </div>
                 </div>
 
                 {/* Footer Button */}
-                <div className="bg-[#F7FAFC] px-6 py-4 border-t-[3px] border-[#2D3748]">
+                <div className="bg-[#F7FAFC] px-6 py-5 border-t-[3px] border-[#2D3748] flex-shrink-0">
                     <button
                         onClick={onClose}
-                        className="w-full py-4 border-[3px] border-[#2D3748] bg-[#4A5568] text-white font-black text-xl hover:bg-[#2D3748] shadow-[8px_8px_0_0_#CBD5E1] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all"
+                        className="w-full py-4 border-[3px] border-[#2D3748] bg-[#4A5568] text-white font-black text-xl hover:bg-[#2D3748] active:bg-[#1a202c] shadow-[8px_8px_0_0_#CBD5E1] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all flex items-center justify-center gap-3"
                         style={{ fontFamily: 'RoundedFixedsys' }}
                     >
-                        START! 🚀
+                        가이드 닫고 시작하기! 🚀
                     </button>
                 </div>
             </div>
+
+            {/* Retro Scrollbar Style (Inline for simplicity) */}
+            <style>{`
+                .custom-scrollbar::-webkit-scrollbar {
+                    width: 10px;
+                }
+                .custom-scrollbar::-webkit-scrollbar-track {
+                    background: #f1f1f1;
+                    border-left: 1px solid #ddd;
+                }
+                .custom-scrollbar::-webkit-scrollbar-thumb {
+                    background: #c1c1c1;
+                    border: 2px solid #f1f1f1;
+                }
+                .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+                    background: #a8a8a8;
+                }
+            `}</style>
         </div>
     );
 };

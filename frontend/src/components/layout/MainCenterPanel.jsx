@@ -326,11 +326,11 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             {/* Help Button - 좌측 상단 */}
             <button
                 onClick={() => setShowHelpModal(true)}
-                className="absolute top-4 left-4 z-50 bg-white/90 hover:bg-blue-50 border-2 border-blue-300 hover:border-blue-500 rounded-full w-10 h-10 flex items-center justify-center shadow-lg hover:shadow-xl transition-all group"
+                className="absolute top-4 left-4 z-50 w-14 h-14 bg-white/50 backdrop-blur-xl border-2 border-white rounded-2xl flex items-center justify-center cursor-pointer hover:bg-white/60 hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.15)] group"
                 title="사용 가이드"
                 aria-label="사용 가이드 열기"
             >
-                <span className="text-blue-600 font-bold text-xl group-hover:scale-110 transition-transform">?</span>
+                <span className="text-red-500 font-black text-2xl group-hover:scale-110 transition-transform">?</span>
             </button>
 
             {/* Help Modal */}
