@@ -16,6 +16,40 @@ const GlobalLoadingModal = () => {
         setCurrentTab(searchParams.get('tab'));
     }, [searchParams]);
 
+    // [Draggable Logic]
+    const [position, setPosition] = useState({ x: 0, y: 0 });
+    const [isDragging, setIsDragging] = useState(false);
+    const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+    const handleMouseDown = (e) => {
+        setIsDragging(true);
+        setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });
+    };
+
+    useEffect(() => {
+        const handleMouseMove = (e) => {
+            if (!isDragging) return;
+            // 부드러운 이동을 위해 requestAnimationFrame 사용 가능하나, 간단히 state 업데이트
+            setPosition({
+                x: e.clientX - dragStart.x,
+                y: e.clientY - dragStart.y
+            });
+        };
+
+        const handleMouseUp = () => {
+            setIsDragging(false);
+        };
+
+        if (isDragging) {
+            window.addEventListener('mousemove', handleMouseMove);
+            window.addEventListener('mouseup', handleMouseUp);
+        }
+        return () => {
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+        };
+    }, [isDragging, dragStart]);
+
     // 1. 현재 사용자의 위치 파악
     const isMainPage = location.pathname === '/';
     const isPostPage = location.pathname === '/blog/post';
@@ -87,7 +121,10 @@ const GlobalLoadingModal = () => {
     };
 
     return (
-        <div className="fixed top-12 left-1/2 -translate-x-1/2 z-[9999] flex flex-col gap-4 w-96 pointer-events-none">
+        <div
+            className="fixed top-12 left-1/2 z-[9999] flex flex-col gap-4 w-96 pointer-events-none transition-none"
+            style={{ transform: `translate(calc(-50% + ${position.x}px), ${position.y}px)` }}
+        >
             {visibleTasks.map(([key, task]) => (
                 <div
                     key={key}
@@ -96,8 +133,12 @@ const GlobalLoadingModal = () => {
                         ${task.status === 'success' ? 'bg-white border-green-200' : 'bg-white/95 border-gray-200 backdrop-blur'}
                     `}
                 >
-                    {/* Header */}
-                    <div className="flex items-start justify-between mb-2">
+                    {/* Header - Drag Handle */}
+                    <div
+                        className="flex items-start justify-between mb-2 cursor-move select-none"
+                        onMouseDown={handleMouseDown}
+                        title="드래그하여 이동"
+                    >
                         <div className="flex items-center gap-2">
                             <div className={`p-1.5 rounded-full ${task.status === 'processing' ? 'bg-purple-100 text-purple-600' :
                                 task.status === 'success' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'

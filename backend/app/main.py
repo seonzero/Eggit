@@ -43,6 +43,7 @@ def get_application():
     _app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
+        allow_origin_regex=r"https://.*\.github\.io", # [Add] GitHub Pages 허용
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
