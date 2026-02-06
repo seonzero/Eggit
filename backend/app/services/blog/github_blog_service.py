@@ -46,10 +46,11 @@ class BlogDeployService:
     # =================================================================
     # [Helper] Chirpy Config 수정 (전체 필드 주입)
     # =================================================================
-    def _update_chirpy_config(self, work_dir: str, user_info: dict, avatar_path_rel: Optional[str]):
+    def _update_chirpy_config(self, work_dir: str, user_info: dict, avatar_path_rel: Optional[str], repo_name: str):
         """
         Chirpy 테마 설정을 업데이트합니다.
-        * avatar_path_rel: _setup_avatar_image에서 결정된 실제 아바타 경로 (예: /assets/img/avatar.jpg)
+        * avatar_path_rel: _setup_avatar_image에서 결정된 실제 아바타 경로
+        * repo_name: BaseURL 설정을 위해 필요
         """
         config_path = os.path.join(work_dir, '_config.yml')
         
@@ -62,11 +63,19 @@ class BlogDeployService:
         config['description'] = user_info.get('description', '')
         config['url'] = f"https://{user_info['github_username']}.github.io"
         
+        # [Fix] BaseURL 설정 (CSS/JS 로딩 문제 해결의 핵심)
+        # username.github.io 포맷이면 baseurl은 빈 문자열, 아니면 /repo_name
+        if repo_name.lower() == f"{user_info['github_username'].lower()}.github.io":
+            config['baseurl'] = ""
+        else:
+            config['baseurl'] = f"/{repo_name}"
+            
+        logger.info(f"✅ BaseURL 설정: '{config.get('baseurl')}' (Repo: {repo_name})")
+        
         # 2. 아바타 경로 동적 설정 (중요)
         if avatar_path_rel:
             config['avatar'] = avatar_path_rel
-            logger.info(f"✅ Config 아바타 경로 설정: {avatar_path_rel}")
-        
+            
         if 'github' not in config: config['github'] = {}
         config['github']['username'] = user_info['github_username']
         # [Add] 템플릿에서 방문자 추적 등에 사용할 소유자 정보
@@ -196,9 +205,13 @@ class BlogDeployService:
             avatar_path_rel = self._setup_avatar_image(work_dir, user_info)
             
             # 3. 확정된 아바타 경로를 Config에 주입
-            self._update_chirpy_config(work_dir, user_info, avatar_path_rel)
+            self._update_chirpy_config(work_dir, user_info, avatar_path_rel, repo_name)
             
             # 4. Git 배포 진행
+            # [New] CSS Override for Chirpy Font Customization
+            if user_info.get('theme_settings'):
+                self._inject_chirpy_custom_css(work_dir, user_info['theme_settings'])
+            
             repo_url = f"https://{self.user_token}@github.com/{user_info['github_username']}/{repo_name}.git"
             self._git_deploy(work_dir, repo_url, 'main')
             
@@ -208,6 +221,36 @@ class BlogDeployService:
             logger.info("🎉 Chirpy 배포 완료")
         finally:
             shutil.rmtree(work_dir, ignore_errors=True)
+
+    def _inject_chirpy_custom_css(self, work_dir: str, settings: dict):
+        """Chirpy 테마에 커스텀 폰트 CSS 주입"""
+        font_url = settings.get('font_import_url', '')
+        font_family = settings.get('font_family_base', '')
+
+        if not font_url and not font_family:
+            return
+
+        # Chirpy는 assets/css/jekyll-theme-chirpy.scss가 메인이지만
+        # _includes/head.html에서 custom css를 로드하는 로직을 추가하거나
+        # assets/css/style.scss에 덧붙여야 함.
+        # 안전하게 assets/css/style.scss (없으면 생성)에 append.
+        
+        css_path = os.path.join(work_dir, 'assets', 'css', 'style.scss')
+        os.makedirs(os.path.dirname(css_path), exist_ok=True)
+        
+        css_content = ["\n/* Eggit Custom Font Override */"]
+        if font_url:
+            css_content.append(f"@import url('{font_url}');")
+        
+        if font_family:
+            # Chirpy uses --font-family-sans variables usually, but simple override works best
+            css_content.append(f"body {{ font-family: {font_family}, sans-serif !important; }}")
+            css_content.append(f":root {{ --font-family-sans: {font_family}, sans-serif; }}")
+            
+        with open(css_path, 'a', encoding='utf-8') as f:
+            f.write("\n".join(css_content))
+            
+        logger.info(f"✅ Chirpy Custom Font CSS Injected")
 
     # --------------------------------------------------------------------------------
     # Just-the-Docs 관련 메서드 (SCSS 및 Config)

@@ -105,7 +105,8 @@ export const QuestionView = ({ step, questions, onAnswer }) => {
     );
 };
 
-export const ResultView = ({ result, onStartEggit }) => (
+export const ResultView = ({ result, onStartEggit, hasExistingAvatar }) => (
+
     <GridBg bgColor="bg-indigo-50" overlayColor="rgba(190, 227, 248, 0.6)">
         <div className="animate-result-pop">
             <Window title="test_result.txt" color="bg-[#BEE3F8]" width="max-w-4xl">
@@ -133,7 +134,7 @@ export const ResultView = ({ result, onStartEggit }) => (
                         ))}
                     </div>
 
-                    <div className="pt-4">
+                    <div className="pt-4 space-y-4">
                         <button
                             onClick={onStartEggit}
                             className="w-full py-6 bg-[#4A5568] hover:bg-[#2D3748] text-white border-[3px] border-[#2D3748] font-black text-2xl shadow-[6px_6px_0_0_#CBD5E1] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all"
@@ -141,7 +142,14 @@ export const ResultView = ({ result, onStartEggit }) => (
                         >
                             START Eggit ➔
                         </button>
+
+                        {hasExistingAvatar && (
+                            <p className="text-sm font-bold text-pink-500 animate-pulse" style={{ fontFamily: 'Mulmaru' }}>
+                                (이미 아바타가 있는 유저는 아바타가 변경되지 않아요!)
+                            </p>
+                        )}
                     </div>
+
                 </div>
             </Window>
         </div>

@@ -1,12 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
-from app.api.deps import get_db, get_current_user  # 의존성 주입 가정
-from app.core.security import decrypt_token # 아까 작성한 복호화 함수
-from app.services.github.github_service import GitHubService # 작성하신 서비스 클래스
-from app.models.user import User # User 모델
 from app.api.deps import get_db, get_current_user
 from app.core.security import decrypt_token
+from app.services.github.github_service import GitHubService
 from app.models.user import User
 from app.models.friend import Friendship
 from app.models.chat import ChatMessage
@@ -16,7 +13,9 @@ from app.models.guestbook import Guestbook
 from app.models.visit import UserVisit
 from app.models.calendar import Calendar
 from app.models.gift import DailyGift
+from app.models.gift import DailyGift
 from app.models.checkin import DailyCheckinLog
+from app.models.dashboard import BlogPost, UserDashboard, BlogVisitLog
 
 router = APIRouter()
 
@@ -42,8 +41,24 @@ async def read_users_me(
         "email": current_user.email,
         "username": current_user.username,
         "avatar_url": current_user.avatar_url,
+        "tutorial_completed": current_user.tutorial_completed, # [Add] 튜토리얼 상태 추가
         "created_at": current_user.created_at,
         "github_raw_info": github_raw_data 
+    }
+
+@router.patch("/tutorial/complete")
+async def complete_tutorial(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """튜토리얼 완료 상태로 변경"""
+    current_user.tutorial_completed = True
+    db.add(current_user)
+    db.commit()
+    db.refresh(current_user)
+    return {
+        "message": "Tutorial marked as completed",
+        "tutorial_completed": current_user.tutorial_completed
     }
 
 @router.get("/by-username/{username}")
@@ -96,6 +111,11 @@ async def delete_user_account(
         db.query(DailyGift).filter(DailyGift.user_id == user_id).delete()
         db.query(UserQuest).filter(UserQuest.user_id == user_id).delete()
         db.query(Calendar).filter(Calendar.user_id == user_id).delete()
+        
+        # [Fix] 대시보드 및 블로그 관련 데이터 삭제
+        db.query(BlogPost).filter(BlogPost.user_id == user_id).delete()
+        db.query(UserDashboard).filter(UserDashboard.user_id == user_id).delete()
+        db.query(BlogVisitLog).filter(BlogVisitLog.owner_id == user_id).delete()
         db.query(UserVisit).filter(or_(UserVisit.visitor_id == user_id, UserVisit.owner_id == user_id)).delete()
         db.query(Guestbook).filter(Guestbook.owner_id == user_id).delete()
         db.query(ChatMessage).filter(or_(ChatMessage.sender_id == user_id, ChatMessage.receiver_id == user_id)).delete()
@@ -110,3 +130,23 @@ async def delete_user_account(
         db.rollback()
         print(f"회원 탈퇴 에러: {str(e)}")
         raise HTTPException(status_code=500, detail=f"에러 발생: {str(e)}")
+
+@router.post("/tutorial/reset")
+async def reset_tutorial(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    튜토리얼 진행 상태를 초기화합니다.
+    사용자가 튜토리얼을 다시 진행할 수 있도록 tutorial_completed를 False로 설정합니다.
+    """
+    try:
+        current_user.tutorial_completed = False
+        db.commit()
+        return {
+            "message": "튜토리얼이 초기화되었습니다.",
+            "tutorial_completed": False
+        }
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"튜토리얼 초기화 실패: {str(e)}")

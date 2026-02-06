@@ -18,12 +18,9 @@ def create_my_avatar(
     current_user: User = Depends(deps.get_current_user),
 ):
     
-    # 이미 아바타가 존재하는지 체크
-    existing_avatar = crud_avatar.get_avatar_by_user_id(db, current_user.id)
-    if existing_avatar:
-        raise HTTPException(status_code=400, detail="이미 아바타가 존재합니다.")
-
+    # 중복 체크 및 생성을 crud 로직에서 통합 관리 (DEFAULT 업데이트 허용을 위해)
     new_avatar = crud_avatar.create_user_avatar(db, current_user.id, avatar_in)
+
     
     # 🎯 신규 유저: 아바타 생성 시점에도 출석 체크 (첫 보상 지급)
     quest_service.auto_check_in_user(db, current_user.id)

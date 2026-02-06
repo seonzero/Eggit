@@ -1,6 +1,8 @@
 import { useEffect, useState, useRef } from 'react';
 import useRepoStore from '../../store/useRepoStore';
-import { RefreshCw, Palette, Image as ImageIcon, UploadCloud, X } from 'lucide-react';
+import { RefreshCw, Palette, Image as ImageIcon, UploadCloud, X, Loader2, GitBranch, Book, PenTool, Hash, Layout, UserCircle } from 'lucide-react';
+import FloatingBackButton from '../../components/common/FloatingBackButton';
+import useNotificationStore from '../../store/useNotificationStore';
 
 export default function BlogCreationSettings({
     repositoryName,
@@ -29,13 +31,23 @@ export default function BlogCreationSettings({
     const [isDragging, setIsDragging] = useState(false);
     const fileInputRef = useRef(null);
 
+    // [New] 단일 컬러 피커 제어 (팝업 위치 고정을 위해)
+    const [pickingColorKey, setPickingColorKey] = useState(null);
+    const hiddenColorInputRef = useRef(null);
+
+    // Theme Helpers
+    const isTech = blogTemplate === 'tech';
+    const themeColor = isTech ? 'text-teal-600' : 'text-purple-600';
+    const themeBg = isTech ? 'bg-teal-50' : 'bg-purple-50';
+    const themeBorder = isTech ? 'focus:border-teal-500' : 'focus:border-purple-500';
+    const themeRing = isTech ? 'focus:ring-teal-100' : 'focus:ring-purple-100';
+
     useEffect(() => {
         if (blogTemplate === 'docs') {
             fetchRepos();
         }
     }, [blogTemplate, fetchRepos]);
 
-    // ... (기존 handleRepoSelect, handleThemeChange, fontOptions 코드는 동일)
     const handleRepoSelect = (e) => {
         const selectedFullName = e.target.value;
         if (!selectedFullName) return;
@@ -53,13 +65,23 @@ export default function BlogCreationSettings({
         setCustomTheme(prev => ({ ...prev, [key]: value }));
     };
 
+    const handleColorClick = (key) => {
+        setPickingColorKey(key);
+        hiddenColorInputRef.current?.click();
+    };
+
+    const handleHiddenColorChange = (e) => {
+        if (pickingColorKey) {
+            handleThemeChange(pickingColorKey, e.target.value);
+        }
+    };
+
     const fontOptions = [
         { label: "Noto Sans KR (Standard)", family: "'Noto Sans KR', sans-serif", url: "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap" },
         { label: "Nanum Gothic (Friendly)", family: "'Nanum Gothic', sans-serif", url: "https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap" },
         { label: "Nanum Myeongjo (Classic)", family: "'Nanum Myeongjo', serif", url: "https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700&display=swap" },
     ];
 
-    // [New] 드래그 앤 드롭 핸들러
     const handleDragOver = (e) => {
         e.preventDefault();
         setIsDragging(true);
@@ -81,123 +103,166 @@ export default function BlogCreationSettings({
         processFile(file);
     };
 
+    const { notify } = useNotificationStore();
+
     const processFile = (file) => {
-        if (file && file.type.startsWith('image/')) {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                // 주의: Base64 스트링을 avatarUrl에 저장합니다.
-                // 백엔드 deploy_service.py의 requests.get은 Base64를 직접 처리하지 못하므로,
-                // 실제 서비스에서는 여기서 S3 업로드를 수행하고 URL을 받아와야 합니다.
-                // 현재는 Preview 목적(Data URL)으로 설정합니다.
-                setAvatarUrl(reader.result);
-            };
-            reader.readAsDataURL(file);
-        } else {
-            alert("이미지 파일만 업로드 가능합니다.");
+        if (!file) return;
+
+        if (!file.type.startsWith('image/')) {
+            notify("이미지 파일만 업로드 가능합니다.", "error");
+            return;
         }
+
+        if (file.size > 5 * 1024 * 1024) { // 5MB Limit
+            notify("이미지 용량이 큽니다 (5MB 이하 권장)", "error");
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onloadend = () => {
+            setAvatarUrl(reader.result);
+        };
+        reader.readAsDataURL(file);
     };
 
     return (
-        <div className="w-96 bg-white border-r border-gray-200 h-full flex flex-col font-sans shadow-xl z-20">
+        <div className="relative w-96 bg-white border-r border-gray-200 h-full flex flex-col font-sans shadow-xl z-20 overflow-y-auto scrollbar-hide blog-settings-container">
             {/* Header */}
-            <div className="px-6 py-5 border-b border-gray-100 bg-white">
-                <h2 className="text-xl font-black text-gray-900 tracking-tight">블로그 설정</h2>
-                <p className="text-xs text-gray-400 mt-1 font-medium">블로그의 기본 설정을 구성하세요</p>
+            <div className="px-5 py-6 border-b border-gray-100 bg-white relative">
+                <FloatingBackButton className="!absolute !top-5 !right-5 !left-auto !p-2 !h-auto !w-auto border-none shadow-none bg-transparent hover:bg-gray-100 text-gray-400 hover:text-gray-900" />
+                <h2 className="text-2xl font-black text-gray-900 tracking-tight flex items-center gap-2">
+                    {isTech ? <GitBranch className="text-teal-600" /> : <Book className="text-purple-600" />}
+                    블로그 생성
+                </h2>
+                <p className="text-xs text-gray-400 mt-2 font-medium leading-relaxed">
+                    {isTech ? "GitHub 기반의 기술 블로그를 생성합니다." : "체계적인 기술 문서를 위한 사이트입니다."}
+                </p>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-6">
+            {/* Content Wrapper */}
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-6">
 
                 {/* 1. Template Selection */}
                 <div className="space-y-3">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 ml-1">
-                        템플릿 선택
-                    </label>
+                    <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1.5 ml-1">
+                        <Layout size={12} strokeWidth={3} /> 블로그 템플릿 (Template)
+                    </h4>
                     <div className="grid grid-cols-1 gap-3">
-                        <label className={`relative flex items-center gap-4 cursor-pointer p-3 rounded-xl border-2 transition-all group ${blogTemplate === 'tech' ? 'bg-blue-50/50 border-blue-500 shadow-sm' : 'bg-white border-gray-100 hover:border-gray-300'}`}>
-                            <input type="radio" name="template" value="tech" checked={blogTemplate === 'tech'} onChange={(e) => setBlogTemplate(e.target.value)} className="hidden" />
-                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${blogTemplate === 'tech' ? 'border-blue-500' : 'border-gray-300'}`}>
-                                {blogTemplate === 'tech' && <div className="w-2 h-2 bg-blue-500 rounded-full" />}
+                        <div
+                            onClick={() => setBlogTemplate('tech')}
+                            className={`cursor-pointer p-4 border-2 rounded-2xl transition-all group relative ${isTech ? 'bg-teal-50 border-teal-500 shadow-md' : 'bg-white border-gray-100 hover:border-teal-200'}`}
+                        >
+                            <div className="flex items-center gap-3 mb-1">
+                                <GitBranch size={18} className={isTech ? "text-teal-600" : "text-gray-400"} />
+                                <span className={`text-sm font-bold ${isTech ? 'text-teal-700' : 'text-gray-600'}`}>Tech Blog</span>
                             </div>
-                            <div className="flex-1">
-                                <span className={`text-sm font-bold block ${blogTemplate === 'tech' ? 'text-blue-700' : 'text-gray-700'}`}>Tech Blog (기술 블로그)</span>
-                                <span className="text-[10px] text-gray-400 font-medium">Chirpy 테마 • GitHub Pages</span>
-                            </div>
-                            <div className="absolute right-3 top-3 opacity-20 group-hover:opacity-100 transition-opacity">
-                                <ImageIcon size={32} className={blogTemplate === 'tech' ? "text-blue-500" : "text-gray-300"} />
-                            </div>
-                        </label>
+                            <p className="text-[10px] text-gray-400 font-medium pl-0.5">Chirpy 테마 • GitHub Pages</p>
+                            {isTech && <div className="absolute right-3 top-3 w-2 h-2 rounded-full bg-teal-500 shadow-sm" />}
+                        </div>
 
-                        <label className={`relative flex items-center gap-4 cursor-pointer p-3 rounded-xl border-2 transition-all group ${blogTemplate === 'docs' ? 'bg-purple-50/50 border-purple-500 shadow-sm' : 'bg-white border-gray-100 hover:border-gray-300'}`}>
-                            <input type="radio" name="template" value="docs" checked={blogTemplate === 'docs'} onChange={(e) => { setBlogTemplate(e.target.value); setRepositoryName(""); }} className="hidden" />
-                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${blogTemplate === 'docs' ? 'border-purple-500' : 'border-gray-300'}`}>
-                                {blogTemplate === 'docs' && <div className="w-2 h-2 bg-purple-500 rounded-full" />}
+                        <div
+                            onClick={() => { setBlogTemplate('docs'); setRepositoryName(""); }}
+                            className={`cursor-pointer p-4 border-2 rounded-2xl transition-all group relative ${!isTech ? 'bg-purple-50 border-purple-500 shadow-md' : 'bg-white border-gray-100 hover:border-purple-200'}`}
+                        >
+                            <div className="flex items-center gap-3 mb-1">
+                                <Book size={18} className={!isTech ? "text-purple-600" : "text-gray-400"} />
+                                <span className={`text-sm font-bold ${!isTech ? 'text-purple-700' : 'text-gray-600'}`}>Docs Site</span>
                             </div>
-                            <div className="flex-1">
-                                <span className={`text-sm font-bold block ${blogTemplate === 'docs' ? 'text-purple-700' : 'text-gray-700'}`}>Docs Site (문서 사이트)</span>
-                                <span className="text-[10px] text-gray-400 font-medium">Just-the-Docs • 지식 베이스</span>
-                            </div>
-                        </label>
+                            <p className="text-[10px] text-gray-400 font-medium pl-0.5">Just-the-Docs • Knowledge Base</p>
+                            {!isTech && <div className="absolute right-3 top-3 w-2 h-2 rounded-full bg-purple-500 shadow-sm" />}
+                        </div>
                     </div>
                 </div>
 
-                <div className="border-t border-gray-100"></div>
+                <div className="border-t border-dashed border-gray-200"></div>
 
-                {/* 2. Basic Information */}
+                {/* 2. Basic Info */}
                 <div className="space-y-4">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 ml-1">
-                        기본 정보 (Basic Info)
-                    </label>
+                    <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1.5 ml-1">
+                        <PenTool size={12} strokeWidth={3} /> 기본 정보 (Basic Info)
+                    </h4>
 
-                    {blogTemplate === 'docs' ? (
+                    {/* Repository Selection for Docs */}
+                    {!isTech ? (
                         <div className="space-y-1">
-                            <label className="text-[9px] font-bold text-gray-500 ml-1">연동할 저장소 (Repository)</label>
+                            <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Repository</label>
                             <div className="relative">
-                                <select onChange={handleRepoSelect} value={repositoryName} className="w-full pl-3 pr-8 py-2.5 text-xs font-bold border border-gray-200 rounded-lg bg-white outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-50 transition-all appearance-none">
+                                <select
+                                    onChange={handleRepoSelect}
+                                    value={repositoryName}
+                                    className="w-full text-xs font-bold bg-gray-50 border-0 rounded-lg p-2.5 outline-none ring-1 ring-gray-200 focus:ring-purple-500 appearance-none"
+                                >
                                     <option value="" disabled>{isRepoLoading ? "로딩 중..." : "저장소 선택..."}</option>
                                     {!isRepoLoading && repos.map((repo) => (<option key={repo.id} value={repo.full_name}>{repo.name}</option>))}
                                 </select>
-                                <button onClick={() => fetchRepos()} className="absolute right-2 top-2 text-gray-400 hover:text-blue-500 bg-white p-0.5 rounded" disabled={isRepoLoading}><RefreshCw size={14} className={isRepoLoading ? "animate-spin" : ""} /></button>
+                                <button onClick={() => fetchRepos()} className="absolute right-2 top-2 text-gray-400 hover:text-purple-500 p-0.5" disabled={isRepoLoading}>
+                                    <RefreshCw size={12} className={isRepoLoading ? "animate-spin" : ""} />
+                                </button>
                             </div>
                         </div>
                     ) : (
-                        <div className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between group">
-                            <span className="text-[10px] font-bold text-slate-500 ml-2">{username}.github.io</span>
-                            <span className="text-[9px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded font-bold">자동 설정됨</span>
+                        <div className="px-3 py-2 bg-gray-50 border border-gray-100 rounded-lg text-gray-500 text-[11px] font-medium flex items-center gap-2">
+                            <GitBranch size={12} /> {username}.github.io
+                            <span className="text-[9px] text-teal-500 bg-teal-50 px-1.5 py-0.5 rounded ml-auto font-bold">Auto</span>
                         </div>
                     )}
 
+                    {/* Project Name */}
                     <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-gray-500 ml-1">프로젝트 이름 <span className="text-red-400">*</span></label>
-                        <input type="text" value={blogTitle} onChange={(e) => setBlogTitle(e.target.value)} placeholder="나만의 멋진 블로그" className="w-full px-3 py-2.5 text-sm font-bold border border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-50 outline-none transition-all placeholder-gray-300" />
+                        <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Project Name <span className="text-red-400">*</span></label>
+                        <input
+                            type="text"
+                            name="blog_title"
+                            value={blogTitle}
+                            maxLength={20}
+                            onChange={(e) => setBlogTitle(e.target.value)}
+                            placeholder="블로그 이름"
+                            className={`w-full text-sm font-bold bg-white border border-gray-200 rounded-xl p-3 outline-none ${themeBorder} ring-4 ring-transparent ${themeRing} transition-all placeholder-gray-300`}
+                        />
                     </div>
 
-                    {blogTemplate === 'tech' && (
+                    {/* Tagline (Tech Only) */}
+                    {isTech && (
                         <div className="space-y-1">
-                            <label className="text-[9px] font-bold text-gray-500 ml-1">슬로건 (Tagline)</label>
-                            <input type="text" value={blogTagline} onChange={(e) => setBlogTagline(e.target.value)} placeholder="블로그를 한마디로 표현해보세요" className="w-full px-3 py-2.5 text-xs font-medium border border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-50 outline-none transition-all" />
+                            <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Tagline</label>
+                            <input
+                                type="text"
+                                value={blogTagline}
+                                maxLength={50}
+                                onChange={(e) => setBlogTagline(e.target.value)}
+                                placeholder="블로그를 한마디로 표현해보세요"
+                                className={`w-full text-xs font-medium bg-white border border-gray-200 rounded-xl p-3 outline-none ${themeBorder} ring-4 ring-transparent ${themeRing} transition-all placeholder-gray-300`}
+                            />
                         </div>
                     )}
 
+                    {/* Description */}
                     <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-gray-500 ml-1">설명 (Description)</label>
-                        <textarea value={blogDescription} onChange={(e) => setBlogDescription(e.target.value)} rows={2} placeholder="이 블로그는 어떤 주제인가요?" className="w-full px-3 py-2.5 text-xs font-medium border border-gray-200 rounded-lg resize-none focus:border-blue-500 focus:ring-2 focus:ring-blue-50 outline-none transition-all" />
+                        <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Description</label>
+                        <textarea
+                            value={blogDescription}
+                            maxLength={100}
+                            onChange={(e) => setBlogDescription(e.target.value)}
+                            rows={2}
+                            placeholder="블로그에 대한 설명을 입력하세요"
+                            className={`w-full text-xs font-medium bg-white border border-gray-200 rounded-xl p-3 resize-none outline-none ${themeBorder} ring-4 ring-transparent ${themeRing} transition-all placeholder-gray-300`}
+                        />
                     </div>
                 </div>
 
-                <div className="border-t border-gray-100"></div>
+                <div className="border-t border-dashed border-gray-200"></div>
 
-                {/* 3. Theme & Appearance */}
+                {/* 3. Theme Customization */}
                 <div className="space-y-4">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 ml-1">
-                        디자인 설정 (Appearance)
-                    </label>
+                    <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1.5 ml-1">
+                        <Palette size={12} strokeWidth={3} /> 테마 설정 (Theme)
+                    </h4>
 
-                    {/* Font Selector */}
                     <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-gray-500 ml-1">글꼴 (Typography)</label>
+                        <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Font Style</label>
                         <div className="relative">
                             <select
-                                className="w-full px-3 py-2.5 text-xs font-medium border border-gray-200 rounded-lg bg-white outline-none focus:border-blue-500 appearance-none"
+                                className="w-full text-xs font-medium bg-gray-50 border-0 rounded-lg p-2.5 outline-none appearance-none cursor-pointer"
                                 value={customTheme.font_family_base}
                                 onChange={(e) => {
                                     const selected = fontOptions.find(f => f.family === e.target.value);
@@ -206,80 +271,89 @@ export default function BlogCreationSettings({
                             >
                                 {fontOptions.map((f, i) => (<option key={i} value={f.family}>{f.label}</option>))}
                             </select>
-                            <div className="absolute right-3 top-2.5 pointer-events-none text-gray-400"><Palette size={14} /></div>
+                            <div className="absolute right-2.5 top-2.5 pointer-events-none text-gray-400"><Palette size={12} /></div>
                         </div>
                     </div>
 
-                    {/* Compact Color Grid */}
                     <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-gray-500 ml-1">색상 팔레트 (Color Palette)</label>
-                        <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                            {blogTemplate === 'docs' ? (
-                                <div className="space-y-3">
-                                    <ColorRow label="사이드바" value={customTheme.sidebar_bg} onChange={(v) => handleThemeChange('sidebar_bg', v)} />
-                                    <ColorRow label="메인 배경" value={customTheme.main_bg} onChange={(v) => handleThemeChange('main_bg', v)} />
-                                    <ColorRow label="강조 색상" value={customTheme.active_color} onChange={(v) => handleThemeChange('active_color', v)} />
-                                </div>
+                        <label className="text-[9px] font-bold text-gray-400 uppercase tracking-wider ml-1">Color Palette</label>
+                        <div className="bg-white rounded-xl border border-gray-200 p-2 space-y-1">
+                            {isTech ? (
+                                <>
+                                    <ColorRow label="메인 배경" value={customTheme.main_bg} onClick={() => handleColorClick('main_bg')} />
+                                    <ColorRow label="사이드바" value={customTheme.sidebar_bg} onClick={() => handleColorClick('sidebar_bg')} />
+                                    <ColorRow label="텍스트" value={customTheme.sidebar_text} onClick={() => handleColorClick('sidebar_text')} />
+                                    <ColorRow label="강조 색상" value={customTheme.active_color} onClick={() => handleColorClick('active_color')} />
+                                </>
                             ) : (
-                                <div className="space-y-3">
-                                    <ColorRow label="메인 배경" value={customTheme.main_bg} onChange={(v) => handleThemeChange('main_bg', v)} />
-                                    <ColorRow label="사이드바" value={customTheme.sidebar_bg} onChange={(v) => handleThemeChange('sidebar_bg', v)} />
-                                    <ColorRow label="텍스트" value={customTheme.sidebar_text} onChange={(v) => handleThemeChange('sidebar_text', v)} />
-                                    <ColorRow label="강조 색상" value={customTheme.active_color} onChange={(v) => handleThemeChange('active_color', v)} />
-                                    <ColorRow label="카드 배경" value={customTheme.card_bg} onChange={(v) => handleThemeChange('card_bg', v)} />
-                                </div>
+                                <>
+                                    <ColorRow label="사이드바" value={customTheme.sidebar_bg} onClick={() => handleColorClick('sidebar_bg')} />
+                                    <ColorRow label="메인 배경" value={customTheme.main_bg} onClick={() => handleColorClick('main_bg')} />
+                                    <ColorRow label="강조 색상" value={customTheme.active_color} onClick={() => handleColorClick('active_color')} />
+                                </>
                             )}
                         </div>
                     </div>
                 </div>
 
-                {/* 4. Author (Tech Only) */}
-                {blogTemplate === 'tech' && (
+                {/* 4. Author Profile (Tech Only) */}
+                {isTech && (
                     <>
-                        <div className="border-t border-gray-100"></div>
+                        <div className="border-t border-dashed border-gray-200"></div>
                         <div className="space-y-4">
-                            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 ml-1">작성자 프로필 (Profile)</label>
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1.5 ml-1">
+                                <UserCircle size={12} strokeWidth={3} /> 작성자 프로필 (Profile)
+                            </h4>
 
                             <div className="grid grid-cols-2 gap-2">
-                                <input type="text" value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="표시 이름 (닉네임)" className="w-full px-3 py-2.5 text-xs font-bold border border-gray-200 rounded-lg focus:border-blue-500 outline-none" />
-                                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="이메일 주소" className="w-full px-3 py-2.5 text-xs font-medium border border-gray-200 rounded-lg focus:border-blue-500 outline-none" />
+                                <input
+                                    type="text"
+                                    value={nickname}
+                                    maxLength={10}
+                                    onChange={(e) => setNickname(e.target.value)}
+                                    placeholder="닉네임"
+                                    className="w-full text-xs font-bold bg-gray-50 border-0 rounded-lg p-2.5 outline-none focus:ring-1 focus:ring-teal-500"
+                                />
+                                <input
+                                    type="email"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    placeholder="이메일"
+                                    className="w-full text-xs font-bold bg-gray-50 border-0 rounded-lg p-2.5 outline-none focus:ring-1 focus:ring-teal-500"
+                                />
                             </div>
 
-                            <div className="space-y-2">
-                                <div
-                                    onClick={() => fileInputRef.current?.click()}
-                                    onDragOver={handleDragOver}
-                                    onDragLeave={handleDragLeave}
-                                    onDrop={handleDrop}
-                                    className={`
-                                        relative w-full h-24 rounded-xl border-2 border-dashed flex items-center justify-center cursor-pointer transition-all gap-3 overflow-hidden group
-                                        ${isDragging ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-blue-300 hover:bg-slate-50'}
-                                        ${avatarUrl ? 'bg-white' : ''}
-                                    `}
-                                >
-                                    <input type="file" ref={fileInputRef} onChange={handleFileInput} accept="image/*" className="hidden" />
-
-                                    {avatarUrl ? (
-                                        <>
-                                            <img src={avatarUrl} alt="Preview" className="h-full w-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
-                                            <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <span className="text-white text-xs font-bold drop-shadow-md">이미지 변경</span>
-                                            </div>
-                                            <button
-                                                onClick={(e) => { e.stopPropagation(); setAvatarUrl(""); }}
-                                                className="absolute top-2 right-2 p-1.5 bg-white/90 rounded-lg text-gray-500 hover:text-red-500 shadow-sm backdrop-blur"
-                                            >
-                                                <X size={12} strokeWidth={3} />
-                                            </button>
-                                        </>
-                                    ) : (
-                                        <div className="flex flex-col items-center">
-                                            <UploadCloud className={`w-6 h-6 mb-1 ${isDragging ? 'text-blue-500' : 'text-gray-300'}`} />
-                                            <span className="text-[10px] font-bold text-gray-400">클릭 또는 드래그하여 업로드</span>
+                            <div
+                                onClick={() => fileInputRef.current?.click()}
+                                onDragOver={handleDragOver}
+                                onDragLeave={handleDragLeave}
+                                onDrop={handleDrop}
+                                className={`
+                                    relative w-full h-20 rounded-xl border-2 border-dashed flex items-center justify-center cursor-pointer transition-all gap-2 overflow-hidden group
+                                    ${isDragging ? 'border-teal-500 bg-teal-50' : 'border-gray-200 hover:border-teal-300 hover:bg-slate-50'}
+                                    ${avatarUrl ? 'bg-white' : ''}
+                                `}
+                            >
+                                <input type="file" ref={fileInputRef} onChange={handleFileInput} accept="image/*" className="hidden" />
+                                {avatarUrl ? (
+                                    <>
+                                        <img src={avatarUrl} alt="Preview" className="h-full w-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
+                                        <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <span className="text-white text-[10px] font-bold drop-shadow-md">이미지 변경</span>
                                         </div>
-                                    )}
-                                </div>
-                                {!avatarUrl && <p className="text-[9px] text-gray-400 ml-1 text-center">선택사항 - 비워두면 GitHub 프로필 사용</p>}
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); setAvatarUrl(""); }}
+                                            className="absolute top-1.5 right-1.5 p-1 bg-white/90 rounded-md text-gray-500 hover:text-red-500 shadow-sm"
+                                        >
+                                            <X size={10} strokeWidth={3} />
+                                        </button>
+                                    </>
+                                ) : (
+                                    <div className="flex flex-col items-center">
+                                        <UploadCloud className={`w-5 h-5 mb-1 ${isDragging ? 'text-teal-500' : 'text-gray-300'}`} />
+                                        <span className="text-[9px] font-bold text-gray-400">프로필 이미지 업로드</span>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </>
@@ -288,33 +362,82 @@ export default function BlogCreationSettings({
 
             {/* Footer Action */}
             <div className="p-4 bg-white border-t border-gray-100 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
-                <div className="mb-3 p-2 bg-yellow-50 border border-yellow-100 rounded-lg flex items-start gap-2">
-                    <span className="text-yellow-500 mt-0.5">ℹ️</span>
-                    <p className="text-[10px] text-gray-600 font-medium leading-tight">
-                        블로그 생성 및 포스팅 완료 시, <strong>GitHub Pages 빌드까지 수분(최대 5분) 소요</strong>될 수 있습니다.
-                        반영이 안 되면 잠시 후 다시 확인해주세요.
-                    </p>
-                </div>
-                <button
-                    onClick={onDeploy}
-                    disabled={isLoading || !blogTitle}
-                    className={`w-full py-3.5 rounded-xl font-black text-sm text-white shadow-lg transition-all flex items-center justify-center gap-2 transform active:scale-95 ${isLoading || !blogTitle ? 'bg-gray-300 cursor-not-allowed shadow-none' : 'bg-gray-900 hover:bg-black hover:shadow-xl'}`}
-                >
-                    {isLoading ? <><Loader2 size={16} className="animate-spin" /> 생성 중...</> : '🚀 블로그 생성 시작'}
-                </button>
+                {/* Validation and Create Button */}
+                {(() => {
+                    // Validation Constants
+                    const MAX_TITLE = 20;
+                    const MAX_TAGLINE = 50;
+                    const MAX_DESC = 100;
+                    const MAX_NICKNAME = 10;
+
+                    // Validation Check Functions
+                    const getError = (val, max, name) => {
+                        if (!val) return null; // 빈 값은 required 체크에서 처리
+                        if (val.length > max) return `${name} ${max}자 초과`;
+                        return null;
+                    };
+
+                    const titleError = !blogTitle.trim() ? "프로젝트 이름 필수" : getError(blogTitle, MAX_TITLE, "이름");
+                    const taglineError = getError(blogTagline, MAX_TAGLINE, "슬로건");
+                    const descError = getError(blogDescription, MAX_DESC, "설명");
+                    const nicknameError = isTech ? getError(nickname, MAX_NICKNAME, "닉네임") : null;
+                    const repoError = (!isTech && !repositoryName) ? "저장소 선택 필요" : null;
+
+                    const hasError = titleError || taglineError || descError || nicknameError || repoError;
+                    const isValid = !hasError;
+
+                    return (
+                        <div className="space-y-3">
+                            {hasError && (blogTitle || repositoryName) && (
+                                <div className="p-2.5 bg-red-50 border border-red-100 rounded-lg text-[10px] text-red-600 font-medium animate-fade-in-up">
+                                    <ul className="list-disc pl-4 space-y-0.5">
+                                        {titleError && <li>{titleError}</li>}
+                                        {repoError && <li>{repoError}</li>}
+                                        {taglineError && <li>{taglineError}</li>}
+                                        {descError && <li>{descError}</li>}
+                                        {nicknameError && <li>{nicknameError}</li>}
+                                    </ul>
+                                </div>
+                            )}
+
+                            <button
+                                onClick={onDeploy}
+                                disabled={isLoading || !isValid}
+                                className={`w-full py-3.5 px-4 rounded-xl font-bold text-white text-xs shadow-lg transition-all create-blog-button 
+                                ${isLoading || !isValid
+                                        ? 'bg-gray-300 cursor-not-allowed text-gray-500 shadow-none'
+                                        : 'bg-gray-900 hover:bg-black hover:scale-[1.02] active:scale-[0.98]'}`}
+                            >
+                                {isLoading ? (
+                                    <span className="flex items-center justify-center gap-2"><Loader2 size={14} className="animate-spin" /> 생성 중...</span>
+                                ) : (
+                                    <span className="flex items-center justify-center gap-2">🚀 블로그 생성하기</span>
+                                )}
+                            </button>
+                        </div>
+                    );
+                })()}
             </div>
+
+            {/* Hidden Color Input */}
+            <input
+                type="color"
+                ref={hiddenColorInputRef}
+                className="fixed bottom-10 left-10 w-0 h-0 opacity-0 pointer-events-none"
+                value={pickingColorKey ? customTheme[pickingColorKey] : "#000000"}
+                onChange={handleHiddenColorChange}
+            />
         </div>
     );
 }
 
 // Helper Component for Color Row
-const ColorRow = ({ label, value, onChange }) => (
-    <div className="flex items-center justify-between group">
+const ColorRow = ({ label, value, onClick }) => (
+    <div className="flex items-center justify-between group cursor-pointer hover:bg-gray-50 p-1.5 rounded-lg transition-colors" onClick={onClick}>
         <span className="text-[10px] font-bold text-gray-500 group-hover:text-gray-800 transition-colors">{label}</span>
         <div className="flex items-center gap-2">
             <span className="text-[9px] font-mono text-gray-400 uppercase hidden group-hover:inline-block transition-opacity opacity-0 group-hover:opacity-100">{value}</span>
-            <div className="relative w-8 h-5 rounded-md overflow-hidden ring-1 ring-gray-200 shadow-sm hover:ring-2 hover:ring-blue-100 transition-all">
-                <input type="color" className="absolute -top-2 -left-2 w-16 h-16 cursor-pointer opacity-0" value={value} onChange={(e) => onChange(e.target.value)} />
+            <div className="relative w-7 h-4 rounded overflow-hidden ring-1 ring-gray-200 shadow-sm hover:ring-2 hover:ring-black/10 transition-all">
                 <div className="w-full h-full" style={{ backgroundColor: value }}></div>
             </div>
         </div>

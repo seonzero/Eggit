@@ -59,8 +59,16 @@ body {
   background-image: url('./assets/images/stripe_bg.png');
   background-repeat: repeat;
   background-color: #f0f4ff;
-  /* 폴백 배경색 */
+  transition: background-image 0.5s ease;
 }
+
+/* 🏠 친구 홈 테마 */
+body.friends-home {
+  background-image: url('./assets/images/friends_bg.png');
+  background-color: #fff9f0;
+  /* 따뜻한 느낌의 폴백 컬러 */
+}
+
 
 /* --- Basic Animations --- */
 @keyframes float {
@@ -77,6 +85,22 @@ body {
 
 .animate-float {
   animation: float 4s ease-in-out infinite;
+}
+
+@keyframes tutorial-float {
+
+  0%,
+  100% {
+    transform: translateY(0) rotate(-0.5deg);
+  }
+
+  50% {
+    transform: translateY(-12px) rotate(1deg);
+  }
+}
+
+.animate-tutorial-float {
+  animation: tutorial-float 2.8s ease-in-out infinite;
 }
 
 /* Typewriter Cursor animation */
@@ -501,7 +525,14 @@ body {
   box-shadow: none;
   background-clip: padding-box;
   background-color: transparent !important;
+  transition: border-image-source 0.5s ease;
 }
+
+/* 친구 홈 방문 시 패널 타일 변경 */
+body.friends-home .panel-border {
+  border-image-source: url('./assets/images/friends_Tile.png');
+}
+
 
 .panel-border-alt {
   border-style: solid;

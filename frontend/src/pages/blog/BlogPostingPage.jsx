@@ -11,6 +11,8 @@ import { useGeneration } from "../../contexts/GenerationContext";
 import useDeploymentStore from "../../store/useDeploymentStore";
 import useNotificationStore from "../../store/useNotificationStore";
 import useBlogPostingStore from "../../store/useBlogPostingStore";
+import TutorialOverlay from "../../components/common/TutorialOverlay";
+import useTutorialStore from "../../store/useTutorialStore";
 
 // ============================================================================
 // [Helper] YAML Front Matter Parser
@@ -82,7 +84,8 @@ export default function BlogPostingPage() {
     // [Context] AI 작업 상태 및 제어 함수
     const { startGeneration, genStatus, genResult, resetGeneration, tasks, removeTask } = useGeneration();
     const { startDeploy } = useDeploymentStore();
-    const { notify } = useNotificationStore();
+    const { notify, confirm } = useNotificationStore();
+    const { isActive: isTutorialActive, nextStep } = useTutorialStore();
 
     // [Global Store] 블로그 포스팅 상태 관리
     const {
@@ -180,8 +183,6 @@ export default function BlogPostingPage() {
         fetchInitData();
     }, [API_URL]);
 
-    // [CRITICAL FIX] Navigation State 처리 (AI 완료 후 복원)
-    // blogList가 로드된 이후에만 실행되도록 의존성 관리
     // [CRITICAL FIX] Navigation State 처리 (AI 완료 후 복원)
     // blogList가 로드된 이후에만 실행되도록 의존성 관리
     useEffect(() => {
@@ -524,7 +525,7 @@ export default function BlogPostingPage() {
         let payload = { ...customPayload };
 
         if (activeTab === 'docs') {
-            if (!docsData.selectedBlog) return alert("블로그를 선택해주세요.");
+            if (!docsData.selectedBlog) return notify("블로그를 선택해주세요.", "error");
 
             // 1. 경로 추론
             let targetPath = docsData.activeDocPath;
@@ -547,7 +548,7 @@ export default function BlogPostingPage() {
             };
         } else {
             const targetRepo = payload.targetRepo || techData.targetRepo;
-            if (!targetRepo) return alert("소스 저장소를 선택해주세요.");
+            if (!targetRepo) return notify("소스 저장소를 선택해주세요.", "error");
 
             // Sync with state if different
             if (payload.targetRepo && payload.targetRepo !== techData.targetRepo) {
@@ -572,9 +573,12 @@ export default function BlogPostingPage() {
         if (activeTab === 'tech') {
             setTechData(prev => ({ ...prev, aiResult: null }));
         } else {
-            if (window.confirm("AI 분석 결과를 초기화하시겠습니까? (스캔된 문서는 유지됩니다)")) {
-                setDocsData(prev => ({ ...prev, sourceFiles: null, aiResult: null }));
-            }
+            confirm(
+                "AI 분석 결과를 초기화하시겠습니까?\n(스캔된 문서는 유지됩니다)",
+                () => setDocsData(prev => ({ ...prev, sourceFiles: null, aiResult: null })),
+                "초기화",
+                "info"
+            );
         }
     };
 
@@ -609,7 +613,7 @@ export default function BlogPostingPage() {
             setIsDirty(false);
         } catch (err) {
             console.error(err);
-            alert("파일을 불러오지 못했습니다.");
+            notify("파일을 불러오지 못했습니다.", "error");
         } finally {
             setIsLoading(false);
         }
@@ -618,119 +622,138 @@ export default function BlogPostingPage() {
     // 업로드
     const handleUpload = async () => {
         const data = currentData;
-        if (!data.postTitle || !data.markdownContent) return alert("제목과 내용을 입력해주세요.");
-        if (!data.selectedBlog) return alert("블로그를 선택해주세요.");
+        if (!data.postTitle || !data.markdownContent) return notify("제목과 내용을 입력해주세요.", "error");
+        if (!data.selectedBlog) return notify("블로그를 선택해주세요.", "error");
 
         handleSaveWorkspace();
 
-        if (!window.confirm("업로드 하시겠습니까?")) return;
+        // [Tutorial] 튜토리얼 진행 중이면 confirm 없이 바로 업로드
+        const proceedWithUpload = async () => {
 
-        setIsLoading(true);
-        const token = localStorage.getItem('access_token');
-        try {
-            let finalContent = data.markdownContent;
-            let finalImageInfo = { ...data.imageInfo };
+            setIsLoading(true);
+            const token = localStorage.getItem('access_token');
+            try {
+                let finalContent = data.markdownContent;
+                let finalImageInfo = { ...data.imageInfo };
 
-            // [Fix] 순차 처리로 변경하여 Race Condition 방지 및 안정성 확보
-            for (const [blobUrl, file] of Array.from(pendingFiles.current.entries())) {
-                const isContent = finalContent.includes(blobUrl);
-                const isHeader = finalImageInfo.path === blobUrl;
+                // [Fix] 순차 처리로 변경하여 Race Condition 방지 및 안정성 확보
+                for (const [blobUrl, file] of Array.from(pendingFiles.current.entries())) {
+                    const isContent = finalContent.includes(blobUrl);
+                    const isHeader = finalImageInfo.path === blobUrl;
 
-                if (!isContent && !isHeader) continue;
+                    if (!isContent && !isHeader) continue;
 
-                const formData = new FormData();
-                formData.append("file", file);
-                formData.append("repo_name", data.selectedBlog.repo_name);
+                    const formData = new FormData();
+                    formData.append("file", file);
+                    formData.append("repo_name", data.selectedBlog.repo_name);
 
-                // 개별 이미지 업로드 수행
-                const upRes = await axios.post(`${API_URL}/blog/upload/image`, formData, {
-                    headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" }
-                });
+                    // 개별 이미지 업로드 수행
+                    const upRes = await axios.post(`${API_URL}/blog/upload/image`, formData, {
+                        headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" }
+                    });
 
-                // 성공 시 URL 치환
-                if (isContent) finalContent = finalContent.replaceAll(blobUrl, upRes.data.path);
-                if (isHeader) finalImageInfo = { ...finalImageInfo, path: upRes.data.path, lqip: upRes.data.lqip };
-            }
-
-            // [Fix] 치환되지 않은 blob: URL이 남아있는지 검사 (새로고침 등으로 인한 pendingFiles 유실 감지)
-            if (finalContent.includes('blob:') || (finalImageInfo.path && finalImageInfo.path.includes('blob:'))) {
-                throw new Error("이미지 원본 파일 정보가 유실되었습니다(새로고침 등). 본문의 이미지를 삭제하고 다시 추가해주세요.");
-            }
-
-            const tagList = data.tags ? (Array.isArray(data.tags) ? data.tags : data.tags.split(',').map(t => t.trim()).filter(Boolean)) : [];
-            const themeType = activeTab === 'tech' ? 'chirpy' : activeTab;
-            const payload = {
-                mode: data.mode,
-                blog_repo: data.selectedBlog.repo_name,
-                branch: data.selectedBlog.default_branch,
-                theme_type: themeType,
-                title: data.postTitle,
-                category: data.category || "General",
-                markdown_content: finalContent,
-                tags: tagList,
-                image: (finalImageInfo.path && finalImageInfo.path.trim() !== "") ? finalImageInfo : null,
-                options: data.options || {},
-                file_path: data.mode === 'update' ? data.originalPath : null,
-                original_sha: data.mode === 'update' ? data.originalSha : null
-            };
-
-            const res = await axios.post(`${API_URL}/blog/upload`, payload, { headers: { Authorization: `Bearer ${token}` } });
-            if (res.data.status === 'processing') {
-                // 비동기 작업 추적 시작
-                notify("📤 포스트 업로드가 시작되었습니다! 메인 화면에서 진행 상황을 확인하세요.", "success");
-
-                startDeploy(res.data.task_id, {
-                    taskType: 'blog_posting',
-                    blogInfo: {
-                        postTitle: data.postTitle,
-                        blogName: data.selectedBlog.blog_title || data.selectedBlog.repo_name,
-                        mode: data.mode
-                    }
-                });
-
-                // [Reset] 업로드 완료 후 작업 공간 초기화
-                if (activeTab === 'tech') {
-                    setUserWorkspace('tech', null); // 저장된 작업 삭제
-
-                    // 상태 초기화 (블로그 선택 등은 편의상 유지, 내용은 삭제)
-                    setTechData(prev => ({
-                        ...prev,
-                        postTitle: "",
-                        markdownContent: "",
-                        // category: prev.categories?.[0] || "", // 카테고리는 유지할지 선택사항이나 보통 유지
-                        tags: "",
-                        aiResult: null,
-                        imageInfo: { path: "", alt: "" },
-                        mode: 'create'
-                    }));
-                } else {
-                    setUserWorkspace('docs', null);
-                    setDocsData(prev => ({
-                        ...prev,
-                        postTitle: "",
-                        markdownContent: "",
-                        // activeDocPath: "", // Docs는 경로가 중요하므로 초기화
-                        sourceFiles: null,
-                        aiResult: null,
-                        imageInfo: { path: "", alt: "" },
-                        mode: 'create'
-                    }));
+                    // 성공 시 URL 치환
+                    if (isContent) finalContent = finalContent.replaceAll(blobUrl, upRes.data.path);
+                    if (isHeader) finalImageInfo = { ...finalImageInfo, path: upRes.data.path, lqip: upRes.data.lqip };
                 }
-                console.log(`🧹 ${activeTab} workspace cleared after upload.`);
 
-                pendingFiles.current.clear();
-                setIsDirty(false);
+                // [Fix] 치환되지 않은 blob: URL이 남아있는지 검사 (새로고침 등으로 인한 pendingFiles 유실 감지)
+                if (finalContent.includes('blob:') || (finalImageInfo.path && finalImageInfo.path.includes('blob:'))) {
+                    setIsLoading(false);
+                    return notify("이미지 원본 파일 정보가 유실되었습니다(새로고침 등).\n본문의 이미지를 삭제하고 다시 추가해주세요.", "error");
+                }
 
-                // 메인 화면으로 이동하여 진행 상황 확인
-                navigate('/');
-            } else {
-                notify(`업로드 실패: ${res.data.message}`, "error");
+                const tagList = data.tags ? (Array.isArray(data.tags) ? data.tags : data.tags.split(',').map(t => t.trim()).filter(Boolean)) : [];
+                const themeType = activeTab === 'tech' ? 'chirpy' : activeTab;
+                const payload = {
+                    mode: data.mode,
+                    blog_repo: data.selectedBlog.repo_name,
+                    branch: data.selectedBlog.default_branch,
+                    theme_type: themeType,
+                    title: data.postTitle,
+                    category: data.category || "General",
+                    markdown_content: finalContent,
+                    tags: tagList,
+                    image: (finalImageInfo.path && finalImageInfo.path.trim() !== "") ? finalImageInfo : null,
+                    options: data.options || {},
+                    file_path: data.mode === 'update' ? data.originalPath : null,
+                    original_sha: data.mode === 'update' ? data.originalSha : null
+                };
+
+                const res = await axios.post(`${API_URL}/blog/upload`, payload, { headers: { Authorization: `Bearer ${token}` } });
+                if (res.data.status === 'processing') {
+                    // 비동기 작업 추적 시작
+                    notify("📤 포스트 업로드가 시작되었습니다! 메인 화면에서 진행 상황을 확인하세요.", "success");
+
+                    startDeploy(res.data.task_id, {
+                        taskType: 'blog_posting',
+                        blogInfo: {
+                            postTitle: data.postTitle,
+                            blogName: data.selectedBlog.blog_title || data.selectedBlog.repo_name,
+                            mode: data.mode
+                        }
+                    });
+
+                    // [Reset] 업로드 완료 후 작업 공간 초기화
+                    if (activeTab === 'tech') {
+                        setUserWorkspace('tech', null); // 저장된 작업 삭제
+
+                        // 상태 초기화 (블로그 선택 등은 편의상 유지, 내용은 삭제)
+                        setTechData(prev => ({
+                            ...prev,
+                            postTitle: "",
+                            markdownContent: "",
+                            // category: prev.categories?.[0] || "", // 카테고리는 유지할지 선택사항이나 보통 유지
+                            tags: "",
+                            aiResult: null,
+                            imageInfo: { path: "", alt: "" },
+                            mode: 'create'
+                        }));
+                    } else {
+                        setUserWorkspace('docs', null);
+                        setDocsData(prev => ({
+                            ...prev,
+                            postTitle: "",
+                            markdownContent: "",
+                            // activeDocPath: "", // Docs는 경로가 중요하므로 초기화
+                            sourceFiles: null,
+                            aiResult: null,
+                            imageInfo: { path: "", alt: "" },
+                            mode: 'create'
+                        }));
+                    }
+                    console.log(`🧹 ${activeTab} workspace cleared after upload.`);
+
+                    pendingFiles.current.clear();
+                    setIsDirty(false);
+
+                    // [Tutorial] 튜토리얼 진행 중이면 다음 단계로 이동
+                    if (isTutorialActive) {
+                        nextStep('main', 12); // system-logs 단계로
+                    }
+
+                    // 메인 화면으로 이동하여 진행 상황 확인
+                    navigate('/');
+                } else {
+                    notify(`업로드 실패: ${res.data.message}`, "error");
+                }
+            } catch (e) {
+                console.error("Upload Error:", e);
+                notify(`업로드 중 오류가 발생했습니다: ${e.response?.data?.detail || e.message}`, "error");
+            } finally {
+                setIsLoading(false);
             }
-        } catch (e) {
-            console.error("Upload Error:", e);
-            notify(`업로드 중 오류가 발생했습니다: ${e.response?.data?.detail || e.message}`, "error");
-        } finally {
-            setIsLoading(false);
+        };
+
+        if (isTutorialActive) {
+            proceedWithUpload();
+        } else {
+            confirm(
+                "업로드 하시겠습니까?",
+                proceedWithUpload,
+                "업로드",
+                "info"
+            );
         }
     };
 
@@ -836,6 +859,8 @@ export default function BlogPostingPage() {
                     />
                 )}
             </div>
+
+            <TutorialOverlay page="blog-posting" />
         </>
     );
 }

@@ -11,7 +11,7 @@ const UserProfileSection = ({
     hasLoaded
 }) => {
     return (
-        <div className="flex items-center space-x-2.5 mb-2">
+        <div className="flex items-center space-x-2.5 mb-2 profile-section">
             {/* Profile Picture with Character Badge */}
             <div className="w-14 h-14 relative flex-shrink-0">
                 {/* GitHub Profile Picture */}

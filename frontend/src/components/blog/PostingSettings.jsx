@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import useNotificationStore from "../../store/useNotificationStore";
 
 // ============================================================================
 // [Sub-Component] Source Tree Selector (Docs 모드용 - 기능 복원됨)
@@ -279,6 +280,8 @@ const DocsSettings = ({
     isProcessing, currentTaskType, onClose, docsSourceFiles, onRestoreAI, hasDocsScanHistory,
     onSaveWorkspace, onRestoreUserWorkspace, hasUserWorkspace
 }) => {
+    const { notify } = useNotificationStore();
+    const [panelState, setPanelState] = useState('idle');
     const [docsTree, setDocsTree] = useState({ home: null, folders: [], files: [] });
     const [isReordering, setIsReordering] = useState(false);
     const [isCustomCategory, setIsCustomCategory] = useState(false);
@@ -407,6 +410,26 @@ const DocsSettings = ({
                             </div>
                         )}
 
+                        {/* [Restored] AI Source Selector */}
+                        {docsSourceFiles && docsSourceFiles.length > 0 && (
+                            <div className="space-y-2 mb-4">
+                                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 ml-1">
+                                    <Sparkles size={10} className="text-purple-500" /> AI Source Analysis
+                                </h4>
+                                <SourceTreeSelector
+                                    sourceFiles={docsSourceFiles}
+                                    selectedFiles={data.selectedRefs || []}
+                                    onToggle={(path) => {
+                                        const current = data.selectedRefs || [];
+                                        const next = current.includes(path)
+                                            ? current.filter(p => p !== path)
+                                            : [...current, path];
+                                        setData(prev => ({ ...prev, selectedRefs: next }));
+                                    }}
+                                />
+                            </div>
+                        )}
+
                         <div className="space-y-2">
                             <div className="flex items-center justify-between px-1">
                                 <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
@@ -435,7 +458,7 @@ const DocsSettings = ({
                 <button
                     onClick={onUpload}
                     disabled={isLoading || !data.selectedBlog}
-                    className="w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transform active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed"
+                    className="w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transform active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed save-post-button"
                 >
                     {data.mode === 'create' ? <MonitorUp size={14} /> : <Save size={14} />}
                     {data.mode === 'create' ? 'Publish Document' : 'Save Changes'}
@@ -691,7 +714,7 @@ const TechSettings = ({
                 <button
                     onClick={onUpload}
                     disabled={isLoading || !data.selectedBlog}
-                    className="w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transform active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed"
+                    className="w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transform active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed save-post-button"
                 >
                     {data.mode === 'create' ? <Rocket size={14} /> : <Save size={14} />}
                     {data.mode === 'create' ? 'Publish Post' : 'Safety Update'}

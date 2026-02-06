@@ -11,22 +11,15 @@ import apiClient from '../../utils/apiClient';
 // Sub-components
 import UserProfileSection from '../left/UserProfileSection';
 import BlogActionsSection from '../left/BlogActionsSection';
+import { getAnimalNameWithPrefix, animalNames } from '../../utils/avatarUtils';
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../../assets/images/**/*.png', { eager: true });
 
-// 동물 이름 매핑 (match_type -> 동물 이름)
-const animalNames = {
+// 💡 동물이름 매핑 (유틸리티와 동기화됨)
+const animalNamesMap = {
     "LAG": "토끼", "LAS": "햄스터", "LBG": "고양이", "LBS": "다람쥐",
     "VAG": "강아지", "VAS": "여우", "VBG": "펭귄", "VBS": "라쿤"
-};
-
-const getAnimalNameWithPrefix = (matchType, growthStage) => {
-    if (growthStage === "MASTER") return "마스터";
-    const baseName = animalNames[matchType] || "동물";
-    if (growthStage === "ADULT") return `멋진 ${baseName}`;
-    if (growthStage === "CHILD") return `귀여운 ${baseName}`;
-    return baseName;
 };
 
 const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
@@ -331,7 +324,7 @@ const LeftSidePanel = ({ isMe = true, targetUserId = null }) => {
             </div>
 
             {/* Calendar Section - flex-1 min-h-0으로 남은 공간 차지 */}
-            <Panel className="flex-1 min-h-0">
+            <Panel className="flex-1 min-h-0 calendar-panel">
                 <BlogCalendar userId={isMe ? null : targetUserId} />
             </Panel>
 

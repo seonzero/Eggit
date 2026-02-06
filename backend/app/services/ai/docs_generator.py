@@ -113,6 +113,15 @@ class DocsGeneratorService:
         
         # 1. 데이터 수집
         all_files = await self.gh.fetch_all_file_paths(repo_name, branch)
+        
+        # [Fix] 브랜치가 유효하지 않은 경우 (파일 0개), 실제 기본 브랜치로 재시도
+        if not all_files:
+            real_default = await self.gh.get_default_branch(repo_name)
+            if real_default and real_default != branch:
+                self._force_print("BRANCH CORRECTION", f"'{branch}' failed. Retrying with default: '{real_default}'")
+                branch = real_default
+                all_files = await self.gh.fetch_all_file_paths(repo_name, branch)
+
         filtered = [f for f in all_files if not self._is_ignored(f)]
         
         # 파일 트리 생성 (Max 3000개)
@@ -228,6 +237,24 @@ class DocsGeneratorService:
         
         # 1. Fetch Data (Target + References)
         target_file_task = self.gh.fetch_raw_content(repo_name, safe_doc_path, branch)
+        
+        # [Fix Preview] 먼저 content를 확인하여 브랜치가 유효한지 체크 (Optimistic check)
+        # 만약 fetch 결과가 404/Empty라면 브랜치를 바꿔서 다시 시도해야 함.
+        # 하지만 gather로 병렬 요청 중이라, 여기서 사전 체크를 하나만 먼저 수행하거나,
+        # 그냥 안전하게 get_default_branch를 먼저 호출하여 branch를 갱신하는 것이 나음 (속도 vs 정확성).
+        # 여기서는 "실패 시 재시도" 전략 대신, "docs_generator"는 이미 검증된 branch를 받는다고 가정하되,
+        # 혹시 모르니 README 조회로 브랜치 생사 확인을 먼저 함.
+        
+        # (간소화) README를 먼저 찔러보고 실패하면 브랜치 변경
+        readme_check = await self.gh.analyze_readme(repo_name, branch)
+        if readme_check == "No README found.":
+            real_default = await self.gh.get_default_branch(repo_name)
+            if real_default != branch:
+                self._force_print("BRANCH CORRECTION", f"Retrying content gen with: {real_default}")
+                branch = real_default
+
+        # 다시 Task 구성 (Updated Branch)
+        target_file_task = self.gh.fetch_raw_content(repo_name, safe_doc_path, branch)
         unique_refs = [f for f in reference_files if f != safe_doc_path]
         ref_tasks = [self.gh.fetch_raw_content(repo_name, f, branch) for f in unique_refs]
         
@@ -271,13 +298,16 @@ class DocsGeneratorService:
         1. **Language**: **KOREAN (한국어)**. Use a professional, technical tone (e.g., "제공합니다", "구현되어 있습니다").
         2. **Badges**: Use labels for status/type. Syntax: `{: .label .label-blue }`
         3. **No Mermaid**: Do NOT generate Mermaid diagrams. Use text descriptions instead.
-        4. **Tables (STRICT FORMAT)**:
-           - You MUST use GFM pipe tables with explicit alignment rows.
-           - **REQUIRED**: The second row must contain alignment colons (e.g., `|:---|`).
-           - Example:
-            | Name | Type | Description |
-            |:-----|:-----|:------------|
-            | id   | int  | Primary Key |
+        4. **Tables (CRITICAL - STRICT COMPLIANCE REQUIRED)**:
+           - **Rule 1**: You MUST insert an **Empty Line** before and after the table.
+           - **Rule 2**: You MUST include the **Alignment Row** (second row) with hyphens and colons (e.g., `|:---|---:|`).
+           - **Rule 3**: Do NOT indent the table. Keep it at the start of the line.
+           - **Example (CORRECT)**:
+             
+             | Name | Type | Description |
+             |:-----|:-----|:------------|
+             | id   | int  | Primary Key |
+             
         5. **No Front Matter**: Do NOT include YAML front matter (--- ... ---) at the beginning. Start with the Title (# Title).
         6. **No Chat**: Do NOT output conversational fillers like "Here is the document" or "How can I help next?". Output ONLY the documentation content.
         """

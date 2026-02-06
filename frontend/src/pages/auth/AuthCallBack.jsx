@@ -26,13 +26,29 @@ export default function AuthCallback() {
 
     useEffect(() => {
         const code = searchParams.get("code");
+        const error = searchParams.get("error");
+        const errorDescription = searchParams.get("error_description");
+
+        // [New] 에러 처리 (권한 거부 등)
+        if (error) {
+            if (!processedRef.current) {
+                processedRef.current = true;
+                if (error === 'access_denied') {
+                    alert("GitHub 권한 설정이 거부되었습니다.\n서비스 이용을 위해 권한이 필요합니다.");
+                } else {
+                    alert(`로그인 오류가 발생했습니다.\n내용: ${errorDescription || error}`);
+                }
+                navigate("/login", { replace: true });
+            }
+            return;
+        }
 
         if (code && !processedRef.current) {
             processedRef.current = true;
 
             // API call immediately (animation runs in parallel)
             apiClient.post(`/auth/login/github`, null, {
-                params: { 
+                params: {
                     code,
                     redirect_uri: `${window.location.origin}/auth/callback`
                 }
@@ -68,14 +84,17 @@ export default function AuthCallback() {
                     }
                 }
 
-                // 4. 백엔드에서 받은 has_avatar로 판단
+                // 4. 백엔드에서 받은 정보로 페이지 결정
                 const hasAvatar = res.data.has_avatar;
+                const matchType = res.data.avatar?.match_type;
 
-                if (hasAvatar) {
+                // 아바타가 없거나, 있더라도 아직 DEFAULT(알) 상태면 테스트 페이지로
+                if (hasAvatar && matchType !== 'DEFAULT') {
                     navigate("/", { replace: true });
                 } else {
                     navigate("/test", { replace: true });
                 }
+
             })
                 .catch((err) => {
                     console.error("로그인 에러:", err);

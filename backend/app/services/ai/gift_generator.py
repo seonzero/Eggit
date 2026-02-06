@@ -58,6 +58,7 @@ class GiftGeneratorService:
         - Create a multiple-choice question (4 options) in **Korean**.
         - It must be related to the user's Tech Stack or recent code changes.
         - The explanation must also be in **Korean**.
+        - **IMPORTANT**: The correct answer MUST be randomly placed among the 4 options. Do NOT always put the correct answer at index 0.
         - **CRITICAL - Options Format**:
           * Each option MUST be plain text WITHOUT any prefix like "A.", "B.", "1.", "2.", etc.
           * DO NOT include letters, numbers, or symbols before the option text
@@ -81,12 +82,14 @@ class GiftGeneratorService:
                     "세 번째 선택지 텍스트만",
                     "네 번째 선택지 텍스트만"
                 ], 
-                "answer_idx": 0, 
+                "answer_idx": 2, 
                 "explanation": "정답 해설 (한글)..." 
             }}}}
         }}}}
         
-        **REMINDER**: options array must contain ONLY the option text itself, with NO prefixes like "A.", "B.", "1.", "2.".
+        **REMINDER**: 
+        1. Options array must contain ONLY the option text itself, with NO prefixes.
+        2. "answer_idx" must be the integer index (0-3) of the correct option, and it should be random.
         """
 
         # 3. LLM 호출

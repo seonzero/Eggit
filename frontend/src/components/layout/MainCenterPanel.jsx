@@ -7,11 +7,14 @@ import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
 import useRefreshStore from '../../store/useRefreshStore';
 import { useGeneration } from '../../contexts/GenerationContext';
+import useTutorialStore from '../../store/useTutorialStore';
+
 
 // Sub-components
 import GiftInteractionLayer from '../center/GiftInteractionLayer';
 import MainAvatarScene from '../center/MainAvatarScene';
 import SystemLogsPanel from '../center/SystemLogsPanel';
+import HelpModal from '../common/HelpModal';
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../../assets/images/**/*.png', { eager: true });
@@ -32,6 +35,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const { deployStatus, deployMessage, resultUrl, resetStatus, setDeployStatus } = useDeploymentStore();
     const { avatarRefreshKey, questRefreshKey, refreshQuest } = useRefreshStore();
     const { tasks } = useGeneration(); // AI 작업 상태 가져오기
+    const { isActive: isTutorialActive } = useTutorialStore();
+
 
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -48,6 +53,9 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     // [Gift State]
     const [giftStatus, setGiftStatus] = useState('none'); // 'none' | 'unopened' | 'opened'
     const [showGiftModal, setShowGiftModal] = useState(false);
+
+    // [Help Modal State]
+    const [showHelpModal, setShowHelpModal] = useState(false);
     // 0. 선물 데이터 체크 함수 추출
     const checkGift = async () => {
         if (!isMe) return;
@@ -173,15 +181,30 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
         apiClient.get(url)
             .then(res => {
-                setAvatarData(res.data);
                 const stage = res.data.growth_stage?.toUpperCase();
-                if (isMe && (stage === 'EGG' || res.data.level === 1)) {
+                const matchType = res.data.match_type;
+
+                console.log("[Debug] Avatar Load Success:", {
+                    stage,
+                    matchType,
+                    level: res.data.level,
+                    isMe
+                });
+
+                setAvatarData(res.data);
+
+                // 🛠️ 로직 수정: 
+                // 1. match_type이 아예 없으면 -> 성향 검사부터 (needsTest = true)
+                // 2. level 1(EGG)인데 match_type이 있으면 -> 알 깨기부터 (needsTest = true)
+                // 3. 그 외 (level >= 2) -> 알 깨기 불필요 (needsTest = false)
+                if (isMe && (!matchType || stage === 'EGG' || res.data.level === 1)) {
                     setNeedsTest(true);
                 } else {
                     setNeedsTest(false);
                 }
                 setLoading(false);
             })
+
             .catch(err => {
                 console.error('Avatar API Error:', err);
                 if (isMe) {
@@ -190,6 +213,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 }
                 setLoading(false);
             });
+
     };
 
     const loadGuestbookLogs = async () => {
@@ -198,11 +222,20 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             const res = await apiClient.get(`/guestbook/${targetUserId}`);
             const logs = res.data.map(msg => ({
                 id: `guest-${msg.id}`, dbId: msg.id, type: 'guestbook', authorId: msg.author_id,
+                authorName: msg.author_name,
                 text: `${msg.author_name}: ${msg.content}`,
                 timestamp: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                rawTimestamp: new Date(msg.created_at).getTime()
+                rawTimestamp: new Date(msg.created_at).getTime(),
+                isPinned: msg.is_pinned === 1
             }));
-            setChatLogs(logs.sort((a, b) => a.rawTimestamp - b.rawTimestamp).slice(-50));
+
+            // Sort: Normal messages by time, then Pinned messages at the very bottom
+            // This places pinned messages right above the "Write" input field.
+            const sortedLogs = logs.sort((a, b) => {
+                if (a.isPinned !== b.isPinned) return a.isPinned ? 1 : -1;
+                return a.rawTimestamp - b.rawTimestamp;
+            });
+            setChatLogs(sortedLogs.slice(-50));
         } catch (err) { console.error("방명록 로드 실패:", err); }
     };
 
@@ -319,13 +352,30 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
     return (
         <Panel className="h-full relative overflow-hidden">
-            <GiftInteractionLayer
-                isMe={isMe}
-                giftStatus={giftStatus}
-                showGiftModal={showGiftModal}
-                setShowGiftModal={setShowGiftModal}
-                setGiftStatus={setGiftStatus}
-            />
+            {/* Help Button - 좌측 상단 */}
+            <button
+                onClick={() => setShowHelpModal(true)}
+                className="absolute top-4 left-4 z-50 w-14 h-14 bg-white/50 backdrop-blur-xl border-2 border-white rounded-2xl flex items-center justify-center cursor-pointer hover:bg-white/60 hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.15)] group"
+                title="사용 가이드"
+                aria-label="사용 가이드 열기"
+            >
+                <span className="text-red-500 font-black text-2xl group-hover:scale-110 transition-transform">?</span>
+            </button>
+
+            {/* Help Modal */}
+            <HelpModal isOpen={showHelpModal} onClose={() => setShowHelpModal(false)} />
+
+            {/* 튜토리얼 중에는 선물 상자 상호작용 레이어를 숨김 */}
+            {!isTutorialActive && (
+                <GiftInteractionLayer
+                    isMe={isMe}
+                    giftStatus={giftStatus}
+                    showGiftModal={showGiftModal}
+                    setShowGiftModal={setShowGiftModal}
+                    setGiftStatus={setGiftStatus}
+                />
+            )}
+
 
             <MainAvatarScene
                 isMe={isMe}

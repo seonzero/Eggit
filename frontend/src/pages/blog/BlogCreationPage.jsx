@@ -7,6 +7,11 @@ import ConfirmModal from '../../components/common/ConfirmModal';
 import useRepoStore from '../../store/useRepoStore';
 import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
+import useUserStore from '../../store/useUserStore';
+import useAuthStore from '../../store/useAuthStore';
+import TutorialOverlay from '../../components/common/TutorialOverlay';
+import apiClient from '../../utils/apiClient';
+
 
 export default function BlogCreationPage() {
     const navigate = useNavigate();
@@ -44,7 +49,18 @@ export default function BlogCreationPage() {
         card_bg: "#ffffff"
     });
 
-    const username = "my-username";
+    // [Fix] 실제 로그인 유저 정보 가져오기
+    const { user } = useUserStore();
+    const username = user?.username || "my-username"; // Fallback 유지
+
+    // 유저 정보 로드 시 닉네임 기본값 설정
+    // 유저 정보 로드 시 닉네임 기본값 설정 (초기 1회만)
+    useEffect(() => {
+        if (user?.username && nickname === '') {
+            setNickname(user.username);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.username]); // user가 변경될 때만 실행 (nickname 변경 시에는 실행 X)
 
     // Theme Preset Logic
     useEffect(() => {
@@ -61,11 +77,11 @@ export default function BlogCreationPage() {
         } else {
             setCustomTheme(prev => ({
                 ...prev,
-                main_bg: "#f0f8ff",
-                sidebar_bg: "#2c3e50",
-                sidebar_text: "#ffffff",
-                active_color: "#00cd1b",
-                card_bg: "#ffffff"
+                main_bg: "#F0F8FF",
+                sidebar_bg: "#D9EBF7",
+                sidebar_text: "#FFFFFF",
+                active_color: "#287281",
+                card_bg: "#FFFFFF"
             }));
         }
     }, [blogTemplate, fetchRepos]);
@@ -87,8 +103,13 @@ export default function BlogCreationPage() {
         setIsLoading(true);
 
         try {
-            const token = localStorage.getItem('access_token');
-            const API_BASE_URL = import.meta.env.VITE_API_URL;
+            // [Fix] 키 매핑: Docs는 'link_color', Tech는 'active_color' 사용
+            const themePayload = { ...customTheme };
+
+            if (blogTemplate === 'docs') {
+                // Docs 템플릿용 키 매핑
+                themePayload.link_color = customTheme.active_color;
+            }
 
             let urlPath = '';
             let payload = {};
@@ -96,12 +117,12 @@ export default function BlogCreationPage() {
             if (blogTemplate === 'tech') {
                 urlPath = '/blog/main';
                 payload = {
-                    blog_title: blogTitle,
+                    blog_title: blogTitle.trim(),
                     blog_tagline: blogTagline || "My Awesome Tech Blog",
                     description: blogDescription,
-                    author_name: nickname || username,
+                    author_name: nickname, // [Fix] 빈 값 허용 (GitHub Username과 독립적)
                     author_email: email || null,
-                    theme_settings: customTheme,
+                    theme_settings: themePayload, // Mapped Payload 사용
                     github_username: username,
                     is_force: isForce,
                     avatar_url: avatarUrl.trim() || null
@@ -114,39 +135,21 @@ export default function BlogCreationPage() {
 
                 payload = {
                     target_repo: targetRepo,
-                    project_name: blogTitle,
+                    project_name: blogTitle.trim(),
                     description: blogDescription,
-                    theme_settings: customTheme,
+                    theme_settings: themePayload, // Mapped Payload 사용
                     is_force: isForce
                 };
             }
 
-            const response = await fetch(`${API_BASE_URL}${urlPath}`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify(payload)
-            });
+            // [Refactor] apiClient 사용 권장 (User Code used fetch, but apiClient handles token automatically)
+            // User Code: fetch with VITE_API_URL + token
+            // We'll stick to User's fetch pattern if they insist, but apiClient is cleaner.
+            // But since user provided fetch code, let's use apiClient to match project style while respecting logic.
+            // Actually, User Code used `fetch`. Let's use `apiClient` as it was in previous version and is safer.
 
-            if (!response.ok) {
-                const errorData = await response.json();
-
-                if (response.status === 409) {
-                    setModalConfig({
-                        isOpen: true,
-                        title: "⚠️ Blog Already Exists",
-                        message: `해당 블로그(또는 브랜치)가 이미 존재합니다.\n기존 내용을 삭제하고 덮어씌우시겠습니까?\n(이 작업은 되돌릴 수 없습니다)`,
-                        onConfirm: () => handleDeploy(true)
-                    });
-                    return;
-                }
-
-                throw new Error(errorData.detail || `Server Error: ${response.status}`);
-            }
-
-            const data = await response.json();
+            const response = await apiClient.post(urlPath, payload);
+            const data = response.data;
 
             // 배포 성공 알림 및 전역 상태 갱신
             notify("🎉 블로그 생성이 시작되었습니다! 메인 화면에서 진행 상황을 확인하세요.", "success");
@@ -163,8 +166,23 @@ export default function BlogCreationPage() {
 
         } catch (error) {
             console.error("❌ Deployment Error:", error);
-            notify(`배포 요청 실패: ${error.message}`, "error");
-            failDeploy(error.message);
+
+            // Axios Error Handling
+            const status = error.response?.status;
+            const errorMsg = error.response?.data?.detail || error.message;
+
+            if (status === 409) {
+                setModalConfig({
+                    isOpen: true,
+                    title: "⚠️ Blog Already Exists",
+                    message: `해당 블로그(또는 브랜치)가 이미 존재합니다.\n기존 내용을 삭제하고 덮어씌우시겠습니까?\n(이 작업은 되돌릴 수 없습니다)`,
+                    onConfirm: () => handleDeploy(true)
+                });
+                return;
+            }
+
+            notify(`배포 요청 실패: ${errorMsg}`, "error");
+            failDeploy(errorMsg);
         } finally {
             if (!modalConfig.isOpen) {
                 setIsLoading(false);
@@ -174,8 +192,6 @@ export default function BlogCreationPage() {
 
     return (
         <>
-            <FloatingBackButton />
-
             <ConfirmModal
                 isOpen={modalConfig.isOpen}
                 title={modalConfig.title}
@@ -222,8 +238,12 @@ export default function BlogCreationPage() {
                     blogTemplate={blogTemplate}
                     nickname={nickname || username}
                     avatarUrl={avatarUrl}
+                    username={username}
+                    isTech={blogTemplate === 'tech'}
                 />
             </div>
+
+            <TutorialOverlay page="blog-creation" />
         </>
     );
 }

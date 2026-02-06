@@ -3,6 +3,8 @@ import {
     Sparkles, Lightbulb, BookOpen, Code, ArrowRight, Loader2, Copy, Check, GitBranch, FileText, RotateCcw
 } from "lucide-react";
 import SourceTreeSelector from "./SourceTreeSelector";
+import useNotificationStore from "../../store/useNotificationStore";
+
 
 export default function AIAssistant({
     isGenerating,
@@ -19,6 +21,7 @@ export default function AIAssistant({
     initialTitle = "",
     activeDocPath = null
 }) {
+    const { notify } = useNotificationStore();
     const [activeTab, setActiveTab] = useState('topics');
 
     // Tech Inputs
@@ -46,7 +49,7 @@ export default function AIAssistant({
 
     // Handlers
     const handleDocsScan = () => {
-        if (!docTitle.trim()) return alert("문서 주제나 제목을 입력해주세요.");
+        if (!docTitle.trim()) return notify("문서 주제나 제목을 입력해주세요.", "error");
         onGenerate({
             type: 'docs_recommend',
             doc_title: docTitle,
@@ -55,7 +58,7 @@ export default function AIAssistant({
     };
 
     const handleDocsGenerate = () => {
-        if (selectedRefs.length === 0) return alert("참고할 파일을 최소 1개 선택해주세요.");
+        if (selectedRefs.length === 0) return notify("참고할 파일을 최소 1개 선택해주세요.", "error");
         onGenerate({
             type: 'docs_copilot',
             reference_files: selectedRefs,
@@ -66,7 +69,7 @@ export default function AIAssistant({
     const handleSourceToggle = (path) => {
         setSelectedRefs(prev => {
             if (prev.includes(path)) return prev.filter(p => p !== path);
-            if (prev.length >= 10) { alert("최대 10개까지 선택 가능합니다."); return prev; }
+            if (prev.length >= 10) { notify("최대 10개까지 선택 가능합니다.", "error"); return prev; }
             return [...prev, path];
         });
     };
@@ -96,7 +99,7 @@ export default function AIAssistant({
         const { recommended_topics = [], key_concepts = [], code_examples = [] } = aiRecommendations;
 
         return (
-            <div className="w-80 bg-white border-l border-gray-200 flex flex-col h-full shadow-2xl z-30 font-sans">
+            <div className="w-80 bg-white border-l border-gray-200 flex flex-col h-full shadow-2xl z-30 font-sans ai-panel">
                 {/* Header with Reset */}
                 <div className="px-5 py-4 border-b border-gray-100 bg-white flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -221,7 +224,7 @@ export default function AIAssistant({
 
     // [View 3] Request Form State (Default)
     return (
-        <div className="w-80 bg-white border-l border-gray-200 flex flex-col h-full shadow-2xl z-30 font-sans">
+        <div className="w-80 bg-white border-l border-gray-200 flex flex-col h-full shadow-2xl z-30 font-sans ai-panel">
             {/* Header */}
             <div className="px-5 py-4 border-b border-gray-100 bg-purple-50 flex items-center gap-2">
                 <Sparkles className="text-purple-600" size={18} />
@@ -244,7 +247,7 @@ export default function AIAssistant({
                             </p>
                         </div>
 
-                        <div className="space-y-2 bg-gray-50 p-4 rounded-xl border border-gray-100">
+                        <div className="space-y-2 bg-gray-50 p-4 rounded-xl border border-gray-100 style-preset-selector">
                             <label className="text-xs font-bold text-gray-700 flex items-center gap-1">
                                 1. 분석할 저장소 선택
                             </label>
@@ -261,7 +264,7 @@ export default function AIAssistant({
                         <button
                             onClick={() => onGenerate({ type: 'tech_blog', targetRepo })}
                             disabled={!targetRepo}
-                            className="w-full py-3.5 bg-teal-600 text-white rounded-xl text-sm font-bold shadow-lg hover:bg-teal-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none transition-all flex items-center justify-center gap-2 transform active:scale-95"
+                            className="w-full py-3.5 bg-teal-600 text-white rounded-xl text-sm font-bold shadow-lg hover:bg-teal-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none transition-all flex items-center justify-center gap-2 transform active:scale-95 generate-button"
                         >
                             <Sparkles size={16} /> 초안 생성하기
                         </button>
@@ -279,7 +282,7 @@ export default function AIAssistant({
                         </div>
 
                         {!docsSourceFiles ? (
-                            <div className="space-y-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
+                            <div className="space-y-4 bg-gray-50 p-4 rounded-xl border border-gray-100 style-preset-selector">
                                 <label className="text-xs font-bold text-gray-700 block">작성할 문서 주제 / 제목</label>
                                 <input
                                     type="text"
@@ -291,7 +294,7 @@ export default function AIAssistant({
                                 <button
                                     onClick={handleDocsScan}
                                     disabled={!docTitle.trim()}
-                                    className="w-full py-3 bg-purple-600 text-white rounded-xl text-sm font-bold shadow-lg hover:bg-purple-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none transition-all mt-2"
+                                    className="w-full py-3 bg-purple-600 text-white rounded-xl text-sm font-bold shadow-lg hover:bg-purple-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none transition-all mt-2 generate-button"
                                 >
                                     관련 문서 스캔 시작
                                 </button>
@@ -322,7 +325,7 @@ export default function AIAssistant({
 
                                 <button
                                     onClick={handleDocsGenerate}
-                                    className="w-full py-3 bg-purple-600 text-white rounded-xl text-sm font-bold shadow-lg hover:bg-purple-700 transition-all flex items-center justify-center gap-2 active:scale-95"
+                                    className="w-full py-3 bg-purple-600 text-white rounded-xl text-sm font-bold shadow-lg hover:bg-purple-700 transition-all flex items-center justify-center gap-2 active:scale-95 generate-button"
                                 >
                                     <Sparkles size={16} /> 문서 생성하기
                                 </button>

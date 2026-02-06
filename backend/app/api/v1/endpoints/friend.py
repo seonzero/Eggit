@@ -9,6 +9,10 @@ from app.models.friend import Friendship, FriendStatus
 from app.schemas.friend import FriendRequestCreate, FriendResponse, FriendInfo, PendingRequestInfo, SentRequestInfo
 from app.utils.friendship_utils import get_accepted_friendships, get_accepted_friendship
 
+# [Config] 친구 요청을 자동으로 수락할 관리자(봇) ID 목록
+# 이 리스트에 포함된 ID로 친구 요청을 보내면 즉시 '수락' 처리됩니다.
+AUTO_ACCEPT_ADMINS = ["kimssafy126", "root", "eggit-official"]
+
 router = APIRouter()
 
 # 친구 요청 보내기 (POST /api/v1/friends/request)
@@ -41,10 +45,15 @@ def send_friend_request(
         raise HTTPException(status_code=400, detail=msg)
 
     # 4. 요청 저장
+    # [Mod] 관리자/봇 계정에게 보내는 요청은 즉시 수락(ACCEPTED) 처리
+    initial_status = FriendStatus.PENDING
+    if target_user.username in AUTO_ACCEPT_ADMINS:
+        initial_status = FriendStatus.ACCEPTED
+        
     new_friendship = Friendship(
         requester_id=current_user.id,
         addressee_id=target_user.id,
-        status=FriendStatus.PENDING
+        status=initial_status
     )
     db.add(new_friendship)
     db.commit()
