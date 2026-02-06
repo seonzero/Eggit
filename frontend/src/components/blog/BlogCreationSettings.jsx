@@ -106,15 +106,23 @@ export default function BlogCreationSettings({
     const { notify } = useNotificationStore();
 
     const processFile = (file) => {
-        if (file && file.type.startsWith('image/')) {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setAvatarUrl(reader.result);
-            };
-            reader.readAsDataURL(file);
-        } else {
+        if (!file) return;
+
+        if (!file.type.startsWith('image/')) {
             notify("이미지 파일만 업로드 가능합니다.", "error");
+            return;
         }
+
+        if (file.size > 5 * 1024 * 1024) { // 5MB Limit
+            notify("이미지 용량이 큽니다 (5MB 이하 권장)", "error");
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onloadend = () => {
+            setAvatarUrl(reader.result);
+        };
+        reader.readAsDataURL(file);
     };
 
     return (

@@ -51,22 +51,35 @@ def get_guestbook_list(
     owner_id: int,
     db: Session = Depends(deps.get_db)
 ):
-    entries = db.query(Guestbook).filter(Guestbook.owner_id == owner_id).order_by(Guestbook.is_pinned.desc(), Guestbook.created_at.desc()).all()
-    
-    result = []
-    for e in entries:
-        resp = GuestbookResponse(
-            id=e.id,
-            owner_id=e.owner_id,
-            author_id=e.author_id,
-            content=e.content,
-            created_at=to_iso8601(e.created_at),
-            author_name=e.author.username if e.author else "Unknown",
-            is_pinned=e.is_pinned
-        )
-        result.append(resp)
+    try:
+        entries = db.query(Guestbook).filter(Guestbook.owner_id == owner_id).order_by(Guestbook.is_pinned.desc(), Guestbook.created_at.desc()).all()
         
-    return result
+        result = []
+        for e in entries:
+            # 안전하게 데이터 매핑
+            author_name = "Unknown"
+            try:
+                if e.author:
+                    author_name = e.author.username
+            except Exception as author_err:
+                print(f"Error accessing author for guestbook {e.id}: {author_err}")
+                
+            resp = GuestbookResponse(
+                id=e.id,
+                owner_id=e.owner_id,
+                author_id=e.author_id,
+                content=e.content,
+                created_at=to_iso8601(e.created_at),
+                author_name=author_name,
+                is_pinned=e.is_pinned
+            )
+            result.append(resp)
+            
+        return result
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to fetch guestbook: {str(e)}")
 
 @router.delete("/{guestbook_id}")
 def delete_guestbook_entry(

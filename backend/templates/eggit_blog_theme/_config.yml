@@ -192,8 +192,8 @@ user_custom_theme:
   font_import_url: "https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap"
   font_family_base: "'Nanum Gothic', sans-serif"
 
-  main_bg:      "#ff000085"
-  sidebar_bg:   "#007bff"
-  sidebar_text: "#2fff00"
-  active_color: "#bf00ff"
-  card_bg:      "#ffffff"
+  main_bg:      "#F0F8FF"
+  sidebar_bg:   "#D9EBF7"
+  sidebar_text: "#FFFFFF"
+  active_color: "#287281"
+  card_bg:      "#FFFFFF"
