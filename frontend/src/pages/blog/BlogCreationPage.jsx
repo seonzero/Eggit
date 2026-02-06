@@ -7,7 +7,7 @@ import ConfirmModal from '../../components/common/ConfirmModal';
 import useRepoStore from '../../store/useRepoStore';
 import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
-import useAuthStore from '../../store/useAuthStore';
+
 import useUserStore from '../../store/useUserStore';
 import TutorialOverlay from '../../components/common/TutorialOverlay';
 import apiClient from '../../utils/apiClient';
@@ -76,11 +76,11 @@ export default function BlogCreationPage() {
         } else {
             setCustomTheme(prev => ({
                 ...prev,
-                main_bg: "#f0f8ff",
-                sidebar_bg: "#2c3e50",
-                sidebar_text: "#ffffff",
-                active_color: "#00cd1b",
-                card_bg: "#ffffff"
+                main_bg: "#F0F8FF",
+                sidebar_bg: "#D9EBF7",
+                sidebar_text: "#FFFFFF",
+                active_color: "#287281",
+                card_bg: "#FFFFFF"
             }));
         }
     }, [blogTemplate, fetchRepos]);
@@ -222,7 +222,8 @@ export default function BlogCreationPage() {
                     customTheme={customTheme}
                     isLoading={isLoading}
                     blogTemplate={blogTemplate}
-                    nickname={nickname || username}
+                    nickname={nickname}
+                    username={username}
                     avatarUrl={avatarUrl}
                 />
             </div>
