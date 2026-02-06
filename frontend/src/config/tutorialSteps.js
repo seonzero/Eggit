@@ -81,7 +81,7 @@ export const tutorialSteps = {
         {
             id: 'friend-search-input',
             title: '6. 친구 검색',
-            message: '**kimssafy126** 관리자 아이디를 검색해 친구를 맺어보세요! 👋',
+            message: '**kimssafy126** 관리자 아이디를 검색해 친구를 맺어보세요!\n (아이디 입력 후 엔터) 👋',
             target: '.friend-search-input',
             position: 'left',
             action: 'confirm'

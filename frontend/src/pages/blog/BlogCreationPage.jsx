@@ -54,11 +54,22 @@ export default function BlogCreationPage() {
     const username = user?.username || "my-username"; // Fallback 유지
 
     // 유저 정보 로드 시 닉네임 기본값 설정
+    // 유저 정보 로드 시 닉네임 기본값 설정 (초기 1회만)
     useEffect(() => {
-        if (user?.username && !nickname) {
+        if (user?.username && nickname === '') {
+            // 닉네임이 초기 상태(빈 문자열)일 때만 자동 설정
+            // 하지만 사용자가 지웠을 수도 있으므로 '초기화' 개념이 모호함.
+            // 보통은 초기값으로 설정하고 끝내야 함.
+            // 여기서는 nickname state 초기화에 user.username을 넣는게 좋지만,
+            // user가 나중에 로드될 수 있으므로, 
+            // "사용자가 아직 입력하지 않았고(dirty check?), user가 로드되었을 때"만 설정
+            // 단순하게는 이 useEffect를 제거하고, 초기값만 잘 잡으면 됨.
+            // 하지만 user가 async로 오기 때문에 useEffect 필요.
+            // 다만 'nickname'을 의존성에서 빼야 함.
             setNickname(user.username);
         }
-    }, [user, nickname]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.username]); // user가 변경될 때만 실행 (nickname 변경 시에는 실행 X)
 
     // Theme Preset Logic
     useEffect(() => {
@@ -118,7 +129,7 @@ export default function BlogCreationPage() {
                     blog_title: blogTitle.trim(),
                     blog_tagline: blogTagline || "My Awesome Tech Blog",
                     description: blogDescription,
-                    author_name: nickname || username,
+                    author_name: nickname, // [Fix] 빈 값 허용 (GitHub Username과 독립적)
                     author_email: email || null,
                     theme_settings: themePayload, // Mapped Payload 사용
                     github_username: username,
