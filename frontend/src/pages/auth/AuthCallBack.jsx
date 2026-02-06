@@ -32,7 +32,7 @@ export default function AuthCallback() {
 
             // API call immediately (animation runs in parallel)
             apiClient.post(`/auth/login/github`, null, {
-                params: { 
+                params: {
                     code,
                     redirect_uri: `${window.location.origin}/auth/callback`
                 }
@@ -68,14 +68,17 @@ export default function AuthCallback() {
                     }
                 }
 
-                // 4. 백엔드에서 받은 has_avatar로 판단
+                // 4. 백엔드에서 받은 정보로 페이지 결정
                 const hasAvatar = res.data.has_avatar;
+                const matchType = res.data.avatar?.match_type;
 
-                if (hasAvatar) {
+                // 아바타가 없거나, 있더라도 아직 DEFAULT(알) 상태면 테스트 페이지로
+                if (hasAvatar && matchType !== 'DEFAULT') {
                     navigate("/", { replace: true });
                 } else {
                     navigate("/test", { replace: true });
                 }
+
             })
                 .catch((err) => {
                     console.error("로그인 에러:", err);

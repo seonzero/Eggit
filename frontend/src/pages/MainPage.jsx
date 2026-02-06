@@ -59,7 +59,8 @@ const MainPage = () => {
     const hasAutoOpenedGift = useRef(false);
 
     // Tutorial hooks
-    const { startTutorial, isCompleted, setCompleted, startTutorialAtStep } = useTutorialStore();
+    const { startTutorial, isCompleted, setCompleted, startTutorialAtStep, isActive: isTutorialActive } = useTutorialStore();
+
 
     // Get avatar image from match_type
     const getAvatarImageSrc = (data) => {
@@ -116,12 +117,17 @@ const MainPage = () => {
                     if (res.data.has_gift) {
                         setGiftStatus(res.data.is_opened ? 'opened' : 'unopened');
                         // Only auto-show if unopened AND we haven't shown it yet in this mount
-                        if (!res.data.is_opened && !hasAutoOpenedGift.current) {
+                        // 💡 튜토리얼이 완료되지 않았거나 진행 중이면 선물을 자동으로 열지 않음
+                        const currentIsActive = useTutorialStore.getState().isActive;
+                        const currentIsCompleted = useTutorialStore.getState().isCompleted;
+
+                        if (!res.data.is_opened && !hasAutoOpenedGift.current && !currentIsActive && currentIsCompleted) {
                             setShowGiftModal(true);
                             hasAutoOpenedGift.current = true;
                         } else if (res.data.is_opened) {
                             hasAutoOpenedGift.current = true;
                         }
+
                     } else {
                         setGiftStatus('none');
                     }
@@ -146,6 +152,16 @@ const MainPage = () => {
         }
     }, [questRefreshKey, avatarRefreshKey]);
 
+    // 📌 친구 홈 방문 여부에 따라 Body 클래스 토글 (CSS 배경 변경용)
+    useEffect(() => {
+        if (!isMe) {
+            document.body.classList.add('friends-home');
+        } else {
+            document.body.classList.remove('friends-home');
+        }
+        return () => document.body.classList.remove('friends-home');
+    }, [isMe]);
+
     useEffect(() => {
         if (location.state?.showLoading && !targetUsername) {
             setIsLoading(true);
@@ -167,9 +183,7 @@ const MainPage = () => {
             } else if (isMe && !isCompleted && !targetUsername) {
                 // 내 홈이고 튜토리얼 미완료시 시작 (이미 활성화된 상태면 건너뜀)
                 if (!useTutorialStore.getState().isActive) {
-                    setTimeout(() => {
-                        startTutorial('main');
-                    }, 1000);
+                    startTutorial('main');
                 }
             }
 
@@ -361,14 +375,17 @@ const MainPage = () => {
                                     showToggle={false}
                                 />
                                 {/* Gift Button Layer (Aligned to right edge) */}
-                                <GiftInteractionLayer
-                                    isMe={isMe}
-                                    giftStatus={giftStatus}
-                                    showGiftModal={showGiftModal}
-                                    setShowGiftModal={setShowGiftModal}
-                                    setGiftStatus={setGiftStatus}
-                                    customPosition="right-4"
-                                />
+                                {!isTutorialActive && (
+                                    <GiftInteractionLayer
+                                        isMe={isMe}
+                                        giftStatus={giftStatus}
+                                        showGiftModal={showGiftModal}
+                                        setShowGiftModal={setShowGiftModal}
+                                        setGiftStatus={setGiftStatus}
+                                        customPosition="right-4"
+                                    />
+                                )}
+
                             </div>
 
                             {/* Account Actions */}

@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Trash2, ExternalLink, ArrowRight, Pin } from 'lucide-react';
 import { useGeneration } from '../../contexts/GenerationContext';
 
+
+
 const SystemLogsPanel = ({
     chatPanelRef,
     chatMinimized,
@@ -24,6 +26,8 @@ const SystemLogsPanel = ({
     const navigate = useNavigate();
     const { tasks, removeTask } = useGeneration();
     const scrollRef = useRef(null);
+
+
 
     // Auto-scroll to bottom when logs change
     useEffect(() => {
@@ -69,7 +73,6 @@ const SystemLogsPanel = ({
         });
     };
 
-    // [New] 로그 아이템 클릭 핸들러 (개별 작업 이동)
     const handleLogClick = (log) => {
         if (!log.link) return;
 
@@ -86,6 +89,8 @@ const SystemLogsPanel = ({
             navigate(log.link);
         }
     };
+
+
 
     return (
         <div
@@ -140,6 +145,8 @@ const SystemLogsPanel = ({
                                     {log.text}
                                 </span>
                             </div>
+
+
                             {log.type === 'guestbook' && (isMe || log.authorId === currentUser?.id) && (
                                 <button
                                     onClick={(e) => { e.stopPropagation(); handleDeleteGuestbook(log.dbId); }}

@@ -7,7 +7,9 @@ from app.services.github.github_service import GitHubService
 from app.crud import crud_user, crud_avatar
 from app.core import security
 from app.schemas.user import UserResponse
-from app.models.avatar import Avatar
+from app.models.avatar import Avatar, AvatarMeta, GrowthStage, MatchType
+
+
 from app.models.dashboard import UserDashboard
 from app.services import quest_service
 from app.utils.datetime_utils import now_utc, now_kst
@@ -48,7 +50,32 @@ async def login_github(
         db.commit()
         db.refresh(dashboard)
 
-    # 4. [Background] GitHub Stats Sync
+    # 4. [New] 기본 아바타(알) 생성 - 404 방지 및 초기 상태 부여
+    avatar = crud_avatar.get_avatar_by_user_id(db, user.id)
+    if not avatar:
+        # DEFAULT 메타가 있는지 확인 (없으면 생성 - 시드 미실행 대비)
+        default_meta = crud_avatar.get_meta_by_match_type(db, MatchType.DEFAULT)
+        if not default_meta:
+            default_meta = AvatarMeta(match_type=MatchType.DEFAULT, name="알")
+            db.add(default_meta)
+            db.commit()
+            db.refresh(default_meta)
+
+            
+        avatar = Avatar(
+            user_id=user.id,
+            avatar_meta_id=default_meta.id,
+            level=1,
+            exp=0,
+            growth_stage=GrowthStage.EGG
+        )
+
+        db.add(avatar)
+        db.commit()
+        db.refresh(avatar)
+
+    # 5. [Background] GitHub Stats Sync
+
     background_tasks.add_task(
         GitHubService.fetch_and_update_github_stats, 
         db, user.id, tokens["access_token"]

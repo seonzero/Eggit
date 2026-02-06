@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+
 import { useNavigate } from 'react-router-dom';
 import { Send, User, Clock, Trash2, X, Home, ExternalLink, Pin } from 'lucide-react';
 import apiClient from '../../utils/apiClient';
@@ -25,6 +26,8 @@ const GuestbookModal = ({ targetUserId = null }) => {
     const [isDragging, setIsDragging] = useState(false);
     const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
     const [openMenuId, setOpenMenuId] = useState(null);
+    const menuRef = useRef(null);
+
 
     const effectiveUserId = targetUserId || currentUser?.id;
 
@@ -152,12 +155,17 @@ const GuestbookModal = ({ targetUserId = null }) => {
 
     // Close profile menu when clicking outside
     useEffect(() => {
-        const handleClickOutside = () => setOpenMenuId(null);
+        const handleClickOutside = (e) => {
+            if (menuRef.current && !menuRef.current.contains(e.target)) {
+                setOpenMenuId(null);
+            }
+        };
         if (openMenuId) {
             window.addEventListener('mousedown', handleClickOutside);
             return () => window.removeEventListener('mousedown', handleClickOutside);
         }
     }, [openMenuId]);
+
 
     if (!isOpen) return null;
 
@@ -267,32 +275,56 @@ const GuestbookModal = ({ targetUserId = null }) => {
 
                                                     {/* Profile Action Menu */}
                                                     {openMenuId === msg.id && (
-                                                        <div className="absolute left-0 top-full mt-2 bg-white border-2 border-gray-100 rounded-xl shadow-2xl p-1.5 z-[100] min-w-[160px] animate-fade-in pointer-events-auto">
+                                                        <div
+                                                            ref={menuRef}
+                                                            className="absolute left-0 top-full mt-2 bg-white border-2 border-gray-100 rounded-xl shadow-2xl p-1.5 z-[100] min-w-[170px] animate-fade-in pointer-events-auto"
+                                                        >
                                                             <button
                                                                 onClick={(e) => {
                                                                     e.stopPropagation();
                                                                     setOpenMenuId(null);
                                                                     close();
-                                                                    navigate(`/friend/${msg.author_username || msg.author_name}`);
+                                                                    // 🛠️ 약간의 지연을 주어 모달이 닫히는 애니메이션과 충돌하지 않게 함
+                                                                    setTimeout(() => {
+                                                                        navigate(`/friend/${msg.author_username || msg.author_name}`);
+                                                                    }, 100);
                                                                 }}
                                                                 className="w-full px-3 py-2 text-left text-xs font-bold text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 rounded-lg transition-all flex items-center gap-2 group/btn"
                                                             >
                                                                 <Home size={14} className="text-gray-400 group-hover/btn:text-indigo-500" />
-                                                                <span>친구 홈 가기</span>
+                                                                <span className="whitespace-nowrap">친구 홈 가기</span>
                                                             </button>
                                                             <button
-                                                                onClick={(e) => {
+                                                                onClick={async (e) => {
                                                                     e.stopPropagation();
-                                                                    setOpenMenuId(null);
-                                                                    window.open(`https://${msg.author_username || msg.author_name}.github.io`, '_blank');
+                                                                    const username = msg.author_username || msg.author_name;
+                                                                    const authorId = msg.author_id;
+
+                                                                    try {
+                                                                        // 🛠️ 블로그 존재 여부 체크 보강
+                                                                        const res = await apiClient.get(`/blog/check?user_id=${authorId}`);
+                                                                        if (res.data.exists) {
+                                                                            setOpenMenuId(null);
+                                                                            window.open(`https://${username}.github.io`, '_blank');
+                                                                        } else {
+                                                                            notify(`${username}님은 아직 생성된 블로그가 없습니다.`, "info");
+                                                                            setOpenMenuId(null);
+                                                                        }
+                                                                    } catch (err) {
+                                                                        console.error("Blog check failed:", err);
+                                                                        // 에러 시에도 기본적으로 시도는 해봄
+                                                                        window.open(`https://${username}.github.io`, '_blank');
+                                                                        setOpenMenuId(null);
+                                                                    }
                                                                 }}
                                                                 className="w-full px-3 py-2 text-left text-xs font-bold text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 rounded-lg transition-all flex items-center gap-2 group/btn"
                                                             >
                                                                 <ExternalLink size={14} className="text-gray-400 group-hover/btn:text-indigo-500" />
-                                                                <span>친구 블로그 가기</span>
+                                                                <span className="whitespace-nowrap">친구 블로그 가기</span>
                                                             </button>
                                                         </div>
                                                     )}
+
                                                 </div>
 
                                                 <div className="flex-1 min-w-0">

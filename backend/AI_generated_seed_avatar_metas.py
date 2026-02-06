@@ -15,8 +15,7 @@ def seed_avatar_metas():
             print(f"Already seeded {existing_count} AvatarMeta records. Skipping...")
             return
 
-        # 8가지 개발자 성향 타입에 맞는 아바타 메타 생성
-        # name 필드: DeveloperTest.jsx의 resultData에서 괄호 안의 짧은 이름 사용
+        # 9가지 개발자 성향 타입에 맞는 아바타 메타 생성
         avatar_metas = [
             AvatarMeta(match_type=MatchType.VBS, name="프론트엔드"),            # 픽셀 아티스트 (프론트엔드)
             AvatarMeta(match_type=MatchType.LBS, name="백엔드"),                # 데이터 설계자 (백엔드)
@@ -26,7 +25,9 @@ def seed_avatar_metas():
             AvatarMeta(match_type=MatchType.LAG, name="DevOps/보안"),           # 철벽의 수문장 (DevOps/보안)
             AvatarMeta(match_type=MatchType.VAG, name="PM"),                    # 큰 그림을 그리는 리더 (PM)
             AvatarMeta(match_type=MatchType.VAS, name="UI/UX"),                 # 사용자 경험 설계자 (UI/UX)
+            AvatarMeta(match_type=MatchType.DEFAULT, name="알"),                 # 기본 알
         ]
+
 
         db.add_all(avatar_metas)
         db.commit()
