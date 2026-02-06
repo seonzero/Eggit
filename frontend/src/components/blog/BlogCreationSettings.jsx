@@ -431,23 +431,15 @@ export default function BlogCreationSettings({
     );
 }
 
-<<<<<<< HEAD
-
 // Helper Component for Color Row
 const ColorRow = ({ label, value, onClick }) => (
     <div className="flex items-center justify-between group cursor-pointer hover:bg-gray-50 p-1.5 rounded-lg transition-colors" onClick={onClick}>
-=======
-// Helper Component for Color Row (Simplified)
-const ColorRow = ({label, value, onClick}) => (
-        <div className="flex items-center justify-between group cursor-pointer" onClick={onClick}>
-
->>>>>>> 521d555341918f9a464ec3003f3a5f23d4981baa
-            <span className="text-[10px] font-bold text-gray-500 group-hover:text-gray-800 transition-colors">{label}</span>
-            <div className="flex items-center gap-2">
-                <span className="text-[9px] font-mono text-gray-400 uppercase hidden group-hover:inline-block transition-opacity opacity-0 group-hover:opacity-100">{value}</span>
-                <div className="relative w-7 h-4 rounded overflow-hidden ring-1 ring-gray-200 shadow-sm hover:ring-2 hover:ring-black/10 transition-all">
-                    <div className="w-full h-full" style={{ backgroundColor: value }}></div>
-                </div>
+        <span className="text-[10px] font-bold text-gray-500 group-hover:text-gray-800 transition-colors">{label}</span>
+        <div className="flex items-center gap-2">
+            <span className="text-[9px] font-mono text-gray-400 uppercase hidden group-hover:inline-block transition-opacity opacity-0 group-hover:opacity-100">{value}</span>
+            <div className="relative w-7 h-4 rounded overflow-hidden ring-1 ring-gray-200 shadow-sm hover:ring-2 hover:ring-black/10 transition-all">
+                <div className="w-full h-full" style={{ backgroundColor: value }}></div>
             </div>
         </div>
-        );
+    </div>
+);

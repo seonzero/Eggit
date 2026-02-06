@@ -50,7 +50,7 @@ export default function BlogCreationPage() {
     });
 
     // [Fix] 실제 로그인 유저 정보 가져오기
-    const { user } = useAuthStore();
+    const { user } = useUserStore();
     const username = user?.username || "my-username"; // Fallback 유지
 
     // 유저 정보 로드 시 닉네임 기본값 설정
