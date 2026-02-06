@@ -7,7 +7,7 @@ const RightSideDashboard = ({ analytics, isMe, onOpenGuestbook }) => {
         <Panel className="flex-shrink-0">
             <div className="grid grid-cols-2 gap-2 p-1">
                 {/* 기술 스택 */}
-                <div className="bg-indigo-100/50 rounded-2xl p-3 flex flex-col justify-between border-2 border-indigo-200 h-28 relative overflow-hidden group">
+                <div className="bg-indigo-100/50 rounded-2xl p-3 flex flex-col justify-between border-2 border-indigo-200 h-28 relative overflow-hidden group tech-stack-card">
                     <div className="flex items-center gap-2 mb-1">
                         <Layers size={16} className="text-indigo-500" />
                         <span className="text-[14px] font-black text-indigo-800 uppercase tracking-widest">기술 스택</span>
@@ -28,7 +28,7 @@ const RightSideDashboard = ({ analytics, isMe, onOpenGuestbook }) => {
                 </div>
 
                 {/* 게시글 수 */}
-                <div className="bg-emerald-100/50 rounded-2xl p-3 flex flex-col justify-between border-2 border-emerald-200 h-28 relative overflow-hidden group">
+                <div className="bg-emerald-100/50 rounded-2xl p-3 flex flex-col justify-between border-2 border-emerald-200 h-28 relative overflow-hidden group post-count-card">
                     <div className="flex items-center gap-2 mb-1">
                         <PenTool size={16} className="text-emerald-500" />
                         <span className="text-[14px] font-black text-emerald-800 uppercase tracking-widest">게시글 수</span>
@@ -49,7 +49,7 @@ const RightSideDashboard = ({ analytics, isMe, onOpenGuestbook }) => {
                 </div>
 
                 {/* 방문자 수 */}
-                <div className={`${isMe ? 'col-span-1' : 'col-span-2'} bg-sky-100/50 rounded-2xl p-3 flex flex-col justify-between border-2 border-sky-200 h-24 relative overflow-hidden group`}>
+                <div className={`${isMe ? 'col-span-1' : 'col-span-2'} bg-sky-100/50 rounded-2xl p-3 flex flex-col justify-between border-2 border-sky-200 h-24 relative overflow-hidden group visitor-count-card`}>
                     <div className="flex items-center gap-2 mb-1">
                         <BarChart2 size={16} className="text-sky-500" />
                         <span className="text-[14px] font-black text-sky-800 uppercase tracking-widest">방문자 수</span>
@@ -66,7 +66,7 @@ const RightSideDashboard = ({ analytics, isMe, onOpenGuestbook }) => {
                 {isMe && (
                     <button
                         onClick={onOpenGuestbook}
-                        className="bg-violet-100/80 hover:bg-violet-200 rounded-2xl p-3 flex flex-col justify-center items-center text-violet-700 transition-all shadow-md active:scale-95 h-24 group relative border-2 border-violet-300 overflow-hidden"
+                        className="bg-violet-100/80 hover:bg-violet-200 rounded-2xl p-3 flex flex-col justify-center items-center text-violet-700 transition-all shadow-md active:scale-95 h-24 group relative border-2 border-violet-300 overflow-hidden guestbook-card"
                     >
                         <div className="absolute top-2 left-2 p-1 bg-violet-200/70 rounded-lg group-hover:bg-violet-300 transition-colors">
                             <ArrowUpRight size={12} className="text-violet-700" />

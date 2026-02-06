@@ -46,10 +46,11 @@ class BlogDeployService:
     # =================================================================
     # [Helper] Chirpy Config 수정 (전체 필드 주입)
     # =================================================================
-    def _update_chirpy_config(self, work_dir: str, user_info: dict, avatar_path_rel: Optional[str]):
+    def _update_chirpy_config(self, work_dir: str, user_info: dict, avatar_path_rel: Optional[str], repo_name: str):
         """
         Chirpy 테마 설정을 업데이트합니다.
-        * avatar_path_rel: _setup_avatar_image에서 결정된 실제 아바타 경로 (예: /assets/img/avatar.jpg)
+        * avatar_path_rel: _setup_avatar_image에서 결정된 실제 아바타 경로
+        * repo_name: BaseURL 설정을 위해 필요
         """
         config_path = os.path.join(work_dir, '_config.yml')
         
@@ -62,11 +63,19 @@ class BlogDeployService:
         config['description'] = user_info.get('description', '')
         config['url'] = f"https://{user_info['github_username']}.github.io"
         
+        # [Fix] BaseURL 설정 (CSS/JS 로딩 문제 해결의 핵심)
+        # username.github.io 포맷이면 baseurl은 빈 문자열, 아니면 /repo_name
+        if repo_name.lower() == f"{user_info['github_username'].lower()}.github.io":
+            config['baseurl'] = ""
+        else:
+            config['baseurl'] = f"/{repo_name}"
+            
+        logger.info(f"✅ BaseURL 설정: '{config.get('baseurl')}' (Repo: {repo_name})")
+        
         # 2. 아바타 경로 동적 설정 (중요)
         if avatar_path_rel:
             config['avatar'] = avatar_path_rel
-            logger.info(f"✅ Config 아바타 경로 설정: {avatar_path_rel}")
-        
+            
         if 'github' not in config: config['github'] = {}
         config['github']['username'] = user_info['github_username']
         # [Add] 템플릿에서 방문자 추적 등에 사용할 소유자 정보
@@ -196,7 +205,7 @@ class BlogDeployService:
             avatar_path_rel = self._setup_avatar_image(work_dir, user_info)
             
             # 3. 확정된 아바타 경로를 Config에 주입
-            self._update_chirpy_config(work_dir, user_info, avatar_path_rel)
+            self._update_chirpy_config(work_dir, user_info, avatar_path_rel, repo_name)
             
             # 4. Git 배포 진행
             repo_url = f"https://{self.user_token}@github.com/{user_info['github_username']}/{repo_name}.git"

@@ -1,136 +1,91 @@
 ---
 ---
 
-/* [1] Sass 모듈 및 Chirpy 오리지널 테마 로드 (이게 있어야 원본 다크모드가 존재함) */
 @use 'sass:color';
 @use 'main{% if jekyll.environment == 'production' %}.bundle{% endif %}';
+@use 'themes/light';
+@use 'themes/dark';
 
-/* [2] 사용자 설정값 로드 (_config.yml) */
-$u-main-bg:      {{ site.user_custom_theme.main_bg | default: '#a9cff0' }};
-$u-sidebar-bg:   {{ site.user_custom_theme.sidebar_bg | default: '#5499de' }};
-$u-sidebar-text: {{ site.user_custom_theme.sidebar_text | default: '#b9b9b9' }};
-$u-active:       {{ site.user_custom_theme.active_color | default: '#000000' }};
-$u-card-bg:      {{ site.user_custom_theme.card_bg | default: '#ffffff' }};
+/* [Eggit] User Configuration Variables */
+$main-bg:       {{ site.user_custom_theme.main_bg | default: '#ffffff' }};
+$sidebar-bg:    {{ site.user_custom_theme.sidebar_bg | default: '#f6f8fa' }};
+$sidebar-text:  {{ site.user_custom_theme.sidebar_text | default: '#b9b9b9' }};
+$active-color:  {{ site.user_custom_theme.active_color | default: '#000000' }};
+$card-bg:       {{ site.user_custom_theme.card_bg | default: '#ffffff' }};
+$font-url:      '{{ site.user_custom_theme.font_import_url }}';
+$font-family:   '{{ site.user_custom_theme.font_family_base | default: "sans-serif" }}';
 
-/* ==========================================================================
-   [PART A] 라이트 모드 (Light Mode) 
-   - 'html[data-mode="light"]'일 때만! 이 스타일이 적용됩니다.
-   - !important를 사용하여 원본 라이트 테마를 확실하게 덮어씁니다.
-   ==========================================================================
-*/
-html[data-mode="light"] {
+/* [Eggit] Custom Light Theme Mixin (Inherit & Override) */
+@mixin custom-light {
+  /* 1. Reset to Chirpy Base Light Theme */
+  @include light.styles;
 
-  /* -----------------------------------------------------------------
-     [Group 1] 메인 배경 및 톱바/풋터
-     ----------------------------------------------------------------- */
-  --main-bg: #{$u-main-bg} !important;
-  --body-bg: #{$u-main-bg} !important;
-  --main-wrapper-bg: #{$u-main-bg} !important;
-  --topbar-wrapper-bg: #{$u-main-bg} !important;
-  --search-wrapper-bg: #{$u-main-bg} !important;
-  --footer-bg: #{$u-main-bg} !important;
+  /* 2. Override with User Colors */
+  --main-bg: #{$main-bg} !important;
+  --body-bg: #{$main-bg} !important;
+  --main-wrapper-bg: #{$main-bg} !important;
+  --topbar-wrapper-bg: #{$main-bg} !important;
+  --search-wrapper-bg: #{$main-bg} !important;
+  --topbar-bg: #{$main-bg} !important;
+  --footer-bg: #{$main-bg} !important;
+
+  --sidebar-bg: #{$sidebar-bg} !important;
+  --sidebar-border-color: #{$sidebar-bg} !important;
   
-  --mask-bg: #{color.mix(#000000, $u-main-bg, 60%)} !important;
-  --main-border-color: #{color.mix(#000000, $u-main-bg, 5%)} !important;
-
-  /* -----------------------------------------------------------------
-     [Group 2] 사이드바 (Sidebar)
-     ----------------------------------------------------------------- */
-  --sidebar-bg: #{$u-sidebar-bg} !important;
-  --sidebar-border-color: #{$u-sidebar-bg} !important;
-  --sidebar-hover-bg: #{color.mix(#000000, $u-sidebar-bg, 10%)} !important;
-
-  /* 텍스트 */
-  --site-title-color: #{$u-sidebar-text} !important;
-  --site-subtitle-color: #{color.change($u-sidebar-text, $alpha: 0.7)} !important;
-  --label-color: #{$u-sidebar-text} !important;
-  --sidebar-muted-color: #{color.change($u-sidebar-text, $alpha: 0.6)} !important;
+  --site-title-color: #{$sidebar-text} !important;
+  --label-color: #{$sidebar-text} !important;
   
-  /* 활성 메뉴 색상 */
-  --sidebar-active-color: #{$u-active} !important;
-  --nav-cursor-color: #{$u-active} !important;
+  --sidebar-active-color: #{$active-color} !important;
+  --nav-cursor-color: #{$active-color} !important;
+  --toc-highlight: #{$active-color} !important;
+  --checkbox-checked-color: #{$active-color} !important;
+
+  --card-bg: #{$card-bg} !important;
+
+  /* 3. Derived Colors (Clean Calculation) */
+  --mask-bg: #{color.mix(black, $main-bg, 60%)} !important;
+  --main-border-color: #{color.mix(black, $main-bg, 5%)} !important;
+  --sidebar-hover-bg: #{color.mix(black, $sidebar-bg, 10%)} !important;
+  --sidebar-muted-color: #{color.change($sidebar-text, $alpha: 0.6)} !important;
+  --site-subtitle-color: #{color.change($sidebar-text, $alpha: 0.7)} !important;
   
-  /* 버튼 등 */
-  --sidebar-btn-bg: #{color.mix(#000000, $u-sidebar-bg, 5%)} !important;
-  --sidebar-btn-color: #{color.change($u-sidebar-text, $alpha: 0.8)} !important;
-  --btn-share-color: #{color.change($u-sidebar-text, $alpha: 0.5)} !important;
-  --btn-share-hover-color: #{$u-active} !important;
-
-  /* -----------------------------------------------------------------
-     [Group 3] 포인트 컬러 (링크, 체크박스 등)
-     ----------------------------------------------------------------- */
-  --toc-highlight: #{$u-active} !important;
-  --checkbox-checked-color: #{$u-active} !important;
-
-  /* -----------------------------------------------------------------
-     [Group 4] 카드 (Card)
-     ----------------------------------------------------------------- */
-  --card-bg: #{$u-card-bg} !important;
-  --card-hover-bg: #{color.mix(#000000, $u-card-bg, 3%)} !important;
-  --card-shadow: #{color.change(#000000, $alpha: 0.05)} 0 2px 6px 0 !important;
-
-  /* -----------------------------------------------------------------
-     [Override] 컴포넌트별 강제 스타일링
-     ----------------------------------------------------------------- */
+  --sidebar-btn-bg: #{color.mix(black, $sidebar-bg, 5%)} !important;
+  --sidebar-btn-color: #{color.change($sidebar-text, $alpha: 0.8)} !important;
+  --btn-share-color: #{color.change($sidebar-text, $alpha: 0.5)} !important;
+  --btn-share-hover-color: #{$active-color} !important;
   
-  /* 메인 래퍼 */
-  #main-wrapper {
-    background-color: var(--body-bg) !important;
-  }
+  --card-hover-bg: #{color.mix(black, $card-bg, 3%)} !important;
 
-  /* 사이드바 */
-  #sidebar {
-    background-color: var(--sidebar-bg) !important;
+  /* Specific Layout Overrides */
+  #main-wrapper { background-color: var(--body-bg) !important; }
+  #sidebar { background-color: var(--sidebar-bg) !important; }
+  
+  #topbar-wrapper { 
+    background-color: var(--topbar-bg) !important;
+    backdrop-filter: none !important;
   }
   
-  #sidebar .nav-list .nav-item.active .nav-link {
-    color: var(--sidebar-active-color) !important;
-  }
-  
+  #sidebar .nav-list .nav-item.active .nav-link,
   #sidebar .nav-list .nav-item.active .nav-link i {
     color: var(--sidebar-active-color) !important;
   }
-
-  /* 카드 */
-  .card {
-    background-color: var(--card-bg) !important;
-    border: none !important;
-    box-shadow: none !important;
-  }
-
-  /* 톱바 */
-  #topbar-wrapper {
-    background-color: var(--topbar-wrapper-bg) !important;
-    backdrop-filter: none !important; /* 배경색 왜곡 방지 */
-  }
-
-  /* 풋터 */
-  footer {
-    background-color: var(--footer-bg) !important;
-    border-top: 1px solid var(--main-border-color) !important;
-    p, a { color: var(--text-muted-color) !important; }
-  }
 }
 
+/* Apply Custom Theme */
+html:not([data-mode]),
+html[data-mode="light"] {
+  @include custom-light;
+}
 
-/* ==========================================================================
-   [PART B] 다크 모드 (Dark Mode) 
-   - 아래 블록을 비워두면, 맨 위에서 로드한 @use 'main'의 다크 테마가 그대로 적용됩니다.
-   - 라이트 모드 설정이 이곳에 간섭하지 않도록 선택자를 분리했습니다.
-   ==========================================================================
-*/
 html[data-mode="dark"] {
-  /* 아무것도 적지 마세요. 
-     Jekyll Chirpy의 원본 Dark Theme가 자동으로 적용됩니다.
-  */
+  @include dark.styles;
 }
 
-
-/* [4] 웹폰트 로드 */
+/* Font Import */
 {% if site.user_custom_theme.font_import_url %}
-  @import url('{{ site.user_custom_theme.font_import_url }}');
+  @import url('#{$font-url}');
   :root {
-    --font-family-sans: {{ site.user_custom_theme.font_family_base | default: "sans-serif" }};
+    --font-family-sans: #{$font-family};
     --font-family-heading: var(--font-family-sans);
   }
 {% endif %}

@@ -7,6 +7,7 @@ import {
     Bold, Italic, Code, List, ListOrdered, Heading1, Heading2, Quote, Link as LinkIcon, Image, Eye, FileCode, Save,
     User, Bot, PenTool, FileSearch
 } from "lucide-react";
+import useNotificationStore from "../../store/useNotificationStore";
 
 export default function MarkdownEditor({
     visible,
@@ -29,6 +30,8 @@ export default function MarkdownEditor({
     const textareaRef = useRef(null);
     const [errorMsg, setErrorMsg] = useState(""); // [New] 에러 메시지 상태
 
+    const { notify } = useNotificationStore();
+
     // [Handler] 모드 변경
     const handleModeSwitch = (mode) => {
         if (mode === sourceMode) return;
@@ -39,7 +42,7 @@ export default function MarkdownEditor({
     const handleLocalSave = () => {
         if (onSaveUser) {
             onSaveUser();
-            alert("현재 상태가 '내 작업'에 임시 저장되었습니다.");
+            notify("현재 상태가 '내 작업'에 임시 저장되었습니다.", "success");
         }
     };
 
@@ -160,7 +163,7 @@ export default function MarkdownEditor({
     ];
 
     return (
-        <div className="flex-1 bg-gray-50 p-4 flex flex-col h-full overflow-hidden font-sans animate-fade-in">
+        <div className="flex-1 bg-gray-50 p-4 flex flex-col h-full overflow-hidden font-sans animate-fade-in markdown-editor">
 
             {/* Top Toolbar: Path info & Mode Tabs */}
             <div className="flex justify-between items-end mb-3 px-1">
@@ -206,6 +209,7 @@ export default function MarkdownEditor({
                     <div className="flex-1 mr-6">
                         <input
                             type="text"
+                            name="title"
                             value={postTitle}
                             onChange={(e) => setPostTitle(e.target.value)}
                             placeholder="글 제목을 입력하세요..."
@@ -266,7 +270,7 @@ export default function MarkdownEditor({
                             onChange={(e) => setMarkdownContent(e.target.value)}
                             onDrop={handleDrop}
                             onDragOver={(e) => e.preventDefault()}
-                            className="w-full h-full p-8 border-none focus:ring-0 font-mono text-[14px] resize-none leading-relaxed custom-scrollbar outline-none text-gray-800 bg-white"
+                            className="w-full h-full p-8 border-none focus:ring-0 font-mono text-[14px] resize-none leading-relaxed custom-scrollbar outline-none text-gray-800 bg-white image-dropzone"
                             placeholder="이곳에 마크다운 내용을 작성하거나 이미지를 드래그 앤 드롭 하세요..."
                             spellCheck={false}
                         />
