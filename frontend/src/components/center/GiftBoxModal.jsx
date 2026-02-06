@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import apiClient from '../../utils/apiClient';
 import useRefreshStore from '../../store/useRefreshStore';
 import { X, Gift, BookOpen, HelpCircle, CheckCircle, AlertCircle } from 'lucide-react';
@@ -8,14 +9,16 @@ const GiftBoxModal = ({ onClose }) => {
 
     const [step, setStep] = useState('closed'); // closed -> opening -> opened
     const [giftContent, setGiftContent] = useState(null);
-    const [activeTab, setActiveTab] = useState('quiz'); // quiz | blog
+    const [activeTab, setActiveTab] = useState('quiz'); // quiz | blog,
 
     // 퀴즈 상태
     const [selectedOption, setSelectedOption] = useState(null);
     const [quizResult, setQuizResult] = useState(null); // null, 'correct', 'incorrect'
     const [explanation, setExplanation] = useState("");
+    const [isCopied, setIsCopied] = useState(false); // [New] 복사 상태
 
     const resultRef = useRef(null);
+    const navigate = useNavigate();
 
     useEffect(() => {
         if (quizResult && resultRef.current) {
@@ -248,13 +251,25 @@ const GiftBoxModal = ({ onClose }) => {
                                     </div>
                                 </div>
 
-                                <div className="bg-[#EBF8FF] p-7 border-[3px] border-[#2D3748] flex items-center gap-6 shadow-[6px_6px_0_0_#BEE3F8]">
+                                <div
+                                    onClick={() => {
+                                        const text = `제목: ${giftContent.blog_item?.title}\n\n${giftContent.blog_item?.outline}`;
+                                        navigator.clipboard.writeText(text);
+                                        setIsCopied(true);
+                                        setTimeout(() => navigate('/blog/post'), 1000);
+                                    }}
+                                    className={`p-7 border-[3px] border-[#2D3748] flex items-center gap-6 shadow-[6px_6px_0_0_#BEE3F8] cursor-pointer transition-all active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${isCopied ? 'bg-[#C6F6D5]' : 'bg-[#EBF8FF] hover:bg-[#bee3f8]'}`}
+                                >
                                     <div className="bg-white p-3 border-2 border-[#2D3748] shadow-[3px_3px_0_0_#2D3748]">
-                                        <BookOpen size={26} className="text-[#3182CE]" />
+                                        {isCopied ? <CheckCircle size={26} className="text-[#2F855A]" /> : <BookOpen size={26} className="text-[#3182CE]" />}
                                     </div>
                                     <div>
-                                        <p className="text-lg font-black text-[#2A4365]" style={{ fontFamily: 'RoundedFixedsys' }}>이 주제로 기록해볼까요?</p>
-                                        <p className="text-base font-bold text-[#2B6CB0]" style={{ fontFamily: 'Umdot' }}>작성 후 퀘스트 보상도 잊지 마세요!</p>
+                                        <p className="text-lg font-black text-[#2A4365]" style={{ fontFamily: 'RoundedFixedsys' }}>
+                                            {isCopied ? "주제가 복사되었습니다!" : "이 주제로 기록해볼까요?"}
+                                        </p>
+                                        <p className="text-base font-bold text-[#2B6CB0]" style={{ fontFamily: 'Umdot' }}>
+                                            {isCopied ? "잠시 후 블로그 작성 페이지로 이동합니다..." : "작성 후 퀘스트 보상도 잊지 마세요!"}
+                                        </p>
                                     </div>
                                 </div>
                             </div>

@@ -1,7 +1,9 @@
 import { useEffect, useState, useRef } from 'react';
 import useRepoStore from '../../store/useRepoStore';
-import { RefreshCw, Palette, Image as ImageIcon, UploadCloud, X } from 'lucide-react';
+import { RefreshCw, Palette, Image as ImageIcon, UploadCloud, X, Loader2 } from 'lucide-react';
 import useNotificationStore from '../../store/useNotificationStore';
+import FloatingBackButton from '../../components/common/FloatingBackButton';
+
 
 export default function BlogCreationSettings({
     repositoryName,
@@ -30,6 +32,10 @@ export default function BlogCreationSettings({
     const [isDragging, setIsDragging] = useState(false);
     const fileInputRef = useRef(null);
 
+    // [New] 단일 컬러 피커 제어 (팝업 위치 고정을 위해)
+    const [pickingColorKey, setPickingColorKey] = useState(null);
+    const hiddenColorInputRef = useRef(null);
+
     useEffect(() => {
         if (blogTemplate === 'docs') {
             fetchRepos();
@@ -52,6 +58,17 @@ export default function BlogCreationSettings({
 
     const handleThemeChange = (key, value) => {
         setCustomTheme(prev => ({ ...prev, [key]: value }));
+    };
+
+    const handleColorClick = (key) => {
+        setPickingColorKey(key);
+        hiddenColorInputRef.current?.click();
+    };
+
+    const handleHiddenColorChange = (e) => {
+        if (pickingColorKey) {
+            handleThemeChange(pickingColorKey, e.target.value);
+        }
     };
 
     const fontOptions = [
@@ -101,7 +118,14 @@ export default function BlogCreationSettings({
     };
 
     return (
-        <div className="w-96 bg-gray-50 p-6 flex flex-col gap-6 h-full overflow-y-auto border-r border-gray-200 scrollbar-hide font-sans blog-settings-container">
+        <div className="relative w-96 bg-white border-r border-gray-200 h-full flex flex-col font-sans shadow-xl z-20 overflow-y-auto scrollbar-hide blog-settings-container">
+            {/* Header */}
+            <FloatingBackButton className="!absolute !top-5 !right-5 !left-auto !p-2 !h-auto !w-auto border-none shadow-none bg-transparent hover:bg-gray-100 text-gray-400 hover:text-gray-900" />
+            <div className="px-6 py-5 border-b border-gray-100 bg-white pr-20">
+                <h2 className="text-xl font-black text-gray-900 tracking-tight">블로그 설정</h2>
+                <p className="text-xs text-gray-400 mt-1 font-medium">블로그의 기본 설정을 구성하세요</p>
+            </div>
+
 
             {/* 1. Template Selection (기존 동일) */}
             <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-200 template-selector">
@@ -209,17 +233,17 @@ export default function BlogCreationSettings({
                         <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
                             {blogTemplate === 'docs' ? (
                                 <div className="space-y-3">
-                                    <ColorRow label="사이드바" value={customTheme.sidebar_bg} onChange={(v) => handleThemeChange('sidebar_bg', v)} />
-                                    <ColorRow label="메인 배경" value={customTheme.main_bg} onChange={(v) => handleThemeChange('main_bg', v)} />
-                                    <ColorRow label="강조 색상" value={customTheme.active_color} onChange={(v) => handleThemeChange('active_color', v)} />
+                                    <ColorRow label="사이드바" value={customTheme.sidebar_bg} onClick={() => handleColorClick('sidebar_bg')} />
+                                    <ColorRow label="메인 배경" value={customTheme.main_bg} onClick={() => handleColorClick('main_bg')} />
+                                    <ColorRow label="강조 색상" value={customTheme.active_color} onClick={() => handleColorClick('active_color')} />
                                 </div>
                             ) : (
                                 <div className="space-y-3">
-                                    <ColorRow label="메인 배경" value={customTheme.main_bg} onChange={(v) => handleThemeChange('main_bg', v)} />
-                                    <ColorRow label="사이드바" value={customTheme.sidebar_bg} onChange={(v) => handleThemeChange('sidebar_bg', v)} />
-                                    <ColorRow label="텍스트" value={customTheme.sidebar_text} onChange={(v) => handleThemeChange('sidebar_text', v)} />
-                                    <ColorRow label="강조 색상" value={customTheme.active_color} onChange={(v) => handleThemeChange('active_color', v)} />
-                                    <ColorRow label="카드 배경" value={customTheme.card_bg} onChange={(v) => handleThemeChange('card_bg', v)} />
+                                    <ColorRow label="메인 배경" value={customTheme.main_bg} onClick={() => handleColorClick('main_bg')} />
+                                    <ColorRow label="사이드바" value={customTheme.sidebar_bg} onClick={() => handleColorClick('sidebar_bg')} />
+                                    <ColorRow label="텍스트" value={customTheme.sidebar_text} onClick={() => handleColorClick('sidebar_text')} />
+                                    <ColorRow label="강조 색상" value={customTheme.active_color} onClick={() => handleColorClick('active_color')} />
+                                    <ColorRow label="카드 배경" value={customTheme.card_bg} onClick={() => handleColorClick('card_bg')} />
                                 </div>
                             )}
                         </div>
@@ -298,19 +322,26 @@ export default function BlogCreationSettings({
                     </button>
                 </div>
             </div>
+            {/* Hidden Color Input (Positioned at bottom-left to force popup location) */}
+            <input
+                type="color"
+                ref={hiddenColorInputRef}
+                className="fixed bottom-10 left-10 w-0 h-0 opacity-0 pointer-events-none"
+                value={pickingColorKey ? customTheme[pickingColorKey] : "#000000"}
+                onChange={handleHiddenColorChange}
+            />
         </div>
     );
 }
 
+// Helper Component for Color Row (Simplified)
+const ColorRow = ({ label, value, onClick }) => (
+    <div className="flex items-center justify-between group cursor-pointer" onClick={onClick}>
 
-// Helper Component for Color Row
-const ColorRow = ({ label, value, onChange }) => (
-    <div className="flex items-center justify-between group">
         <span className="text-[10px] font-bold text-gray-500 group-hover:text-gray-800 transition-colors">{label}</span>
         <div className="flex items-center gap-2">
             <span className="text-[9px] font-mono text-gray-400 uppercase hidden group-hover:inline-block transition-opacity opacity-0 group-hover:opacity-100">{value}</span>
             <div className="relative w-8 h-5 rounded-md overflow-hidden ring-1 ring-gray-200 shadow-sm hover:ring-2 hover:ring-blue-100 transition-all">
-                <input type="color" className="absolute -top-2 -left-2 w-16 h-16 cursor-pointer opacity-0" value={value} onChange={(e) => onChange(e.target.value)} />
                 <div className="w-full h-full" style={{ backgroundColor: value }}></div>
             </div>
         </div>

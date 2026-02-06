@@ -8,15 +8,17 @@ import useRepoStore from '../../store/useRepoStore';
 import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
 import useUserStore from '../../store/useUserStore';
+import useAuthStore from '../../store/useAuthStore';
 import TutorialOverlay from '../../components/common/TutorialOverlay';
 import apiClient from '../../utils/apiClient';
+
 
 export default function BlogCreationPage() {
     const navigate = useNavigate();
     const { fetchRepos } = useRepoStore();
     const { notify } = useNotificationStore();
     const { startDeploy, failDeploy } = useDeploymentStore();
-    const { user } = useUserStore();
+    const { user } = useAuthStore();
 
     // 1. 기본 상태
     const [repositoryName, setRepositoryName] = useState('');
@@ -48,7 +50,15 @@ export default function BlogCreationPage() {
         card_bg: "#ffffff"
     });
 
-    const username = user?.username || "guest";
+
+    const username = user?.username || "my-username"; // Fallback 유지
+
+    // 유저 정보 로드 시 닉네임 기본값 설정
+    useEffect(() => {
+        if (user?.username && !nickname) {
+            setNickname(user.username);
+        }
+    }, [user, nickname]);
 
     // Theme Preset Logic
     useEffect(() => {
@@ -169,7 +179,7 @@ export default function BlogCreationPage() {
 
     return (
         <>
-            <FloatingBackButton />
+
 
             <ConfirmModal
                 isOpen={modalConfig.isOpen}
