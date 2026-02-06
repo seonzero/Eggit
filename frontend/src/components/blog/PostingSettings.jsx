@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import useNotificationStore from "../../store/useNotificationStore";
 
 // ============================================================================
 // [Sub-Component] Source Tree Selector (Docs 모드용 - 기능 복원됨)
@@ -279,6 +280,7 @@ const DocsSettings = ({
     isProcessing, currentTaskType, onClose, docsSourceFiles, onRestoreAI, hasDocsScanHistory,
     onSaveWorkspace, onRestoreUserWorkspace, hasUserWorkspace
 }) => {
+    const { notify } = useNotificationStore();
     const [panelState, setPanelState] = useState('idle');
     const [docsTree, setDocsTree] = useState({ home: null, folders: [], files: [] });
     const [isReordering, setIsReordering] = useState(false);
@@ -329,8 +331,8 @@ const DocsSettings = ({
 
     // [FIX] 스캔 요청 시에도 Context 제공
     const handleScan = () => {
-        if (!data.postTitle) return alert("문서 제목을 입력해주세요.");
-        if (!data.selectedBlog) return alert("블로그를 선택해주세요.");
+        if (!data.postTitle) return notify("문서 제목을 입력해주세요.", "error");
+        if (!data.selectedBlog) return notify("블로그를 선택해주세요.", "error");
 
         // 부모 컴포넌트의 handleGenerateRequest(onGenerate)를 호출
         // payload에 필요한 정보들을 담아 보냄
@@ -349,14 +351,14 @@ const DocsSettings = ({
         if (prevRefs.includes(path)) {
             nextRefs = prevRefs.filter(p => p !== path);
         } else {
-            if (prevRefs.length >= 10) return alert("최대 10개까지 선택 가능합니다.");
+            if (prevRefs.length >= 10) return notify("최대 10개까지 선택 가능합니다.", "error");
             nextRefs = [...prevRefs, path];
         }
         setData({ selectedRefs: nextRefs });
     };
 
     const handleGenerate = () => {
-        if (!data.selectedRefs || data.selectedRefs.length === 0) return alert("참고할 파일을 최소 1개 이상 선택해주세요.");
+        if (!data.selectedRefs || data.selectedRefs.length === 0) return notify("참고할 파일을 최소 1개 이상 선택해주세요.", "error");
         onGenerate({
             type: 'docs_copilot',
             reference_files: data.selectedRefs,
@@ -493,7 +495,7 @@ const DocsSettings = ({
                 )}
             </div>
             <div className="p-4 border-t bg-gray-50">
-                <button onClick={onUpload} disabled={isLoading || !data.selectedBlog} className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold text-sm shadow-xl hover:bg-black disabled:bg-gray-300">
+                <button onClick={onUpload} disabled={isLoading || !data.selectedBlog} className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold text-sm shadow-xl hover:bg-black disabled:bg-gray-300 save-post-button">
                     {data.mode === 'create' ? '발행하기' : '저장하기'}
                 </button>
             </div>
@@ -769,7 +771,7 @@ const TechSettings = ({
             </div>
 
             <div className="p-4 border-t bg-gray-50">
-                <button onClick={onUpload} disabled={isLoading || !data.selectedBlog} className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold text-sm shadow-xl hover:bg-black disabled:bg-gray-300">
+                <button onClick={onUpload} disabled={isLoading || !data.selectedBlog} className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold text-sm shadow-xl hover:bg-black disabled:bg-gray-300 save-post-button">
                     {data.mode === 'create' ? '발행하기' : '저장하기'}
                 </button>
             </div>

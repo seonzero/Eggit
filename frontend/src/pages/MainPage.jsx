@@ -18,6 +18,8 @@ import TitleLogo from '../assets/images/TitleLogo.png';
 import TutorialOverlay from '../components/common/TutorialOverlay';
 import useTutorialStore from '../store/useTutorialStore';
 import { getAnimalNameWithPrefix } from '../utils/avatarUtils';
+import useNotificationStore from '../store/useNotificationStore';
+
 
 // Dynamically import all avatar images
 const avatarImages = import.meta.glob('../assets/images/**/*.png', { eager: true });
@@ -31,6 +33,7 @@ const MainPage = () => {
     const navigate = useNavigate();
     const location = useLocation();
     const { username: targetUsername } = useParams();
+    const { notify } = useNotificationStore();
     const { user, setUser } = useUserStore();
     const [isMe, setIsMe] = useState(true);
     const [targetUserId, setTargetUserId] = useState(null);
@@ -233,7 +236,7 @@ const MainPage = () => {
                 navigate('/login');
             } catch (err) {
                 console.error('회원 탈퇴 실패:', err);
-                alert('회원 탈퇴에 실패했습니다.');
+                notify('회원 탈퇴에 실패했습니다.', 'error');
             }
         }
     };
