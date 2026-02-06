@@ -126,7 +126,7 @@ export default function BlogCreationSettings({
     };
 
     return (
-        <div className="relative w-80 bg-white border-r border-gray-200 h-full flex flex-col font-sans shadow-2xl z-20">
+        <div className="relative w-96 bg-white border-r border-gray-200 h-full flex flex-col font-sans shadow-xl z-20 overflow-y-auto scrollbar-hide blog-settings-container">
             {/* Header */}
             <div className="px-5 py-6 border-b border-gray-100 bg-white relative">
                 <FloatingBackButton className="!absolute !top-5 !right-5 !left-auto !p-2 !h-auto !w-auto border-none shadow-none bg-transparent hover:bg-gray-100 text-gray-400 hover:text-gray-900" />
@@ -431,16 +431,23 @@ export default function BlogCreationSettings({
     );
 }
 
+<<<<<<< HEAD
 
 // Helper Component for Color Row
 const ColorRow = ({ label, value, onClick }) => (
     <div className="flex items-center justify-between group cursor-pointer hover:bg-gray-50 p-1.5 rounded-lg transition-colors" onClick={onClick}>
-        <span className="text-[10px] font-bold text-gray-500 group-hover:text-gray-800 transition-colors">{label}</span>
-        <div className="flex items-center gap-2">
-            <span className="text-[9px] font-mono text-gray-400 uppercase hidden group-hover:inline-block transition-opacity opacity-0 group-hover:opacity-100">{value}</span>
-            <div className="relative w-7 h-4 rounded overflow-hidden ring-1 ring-gray-200 shadow-sm hover:ring-2 hover:ring-black/10 transition-all">
-                <div className="w-full h-full" style={{ backgroundColor: value }}></div>
+=======
+// Helper Component for Color Row (Simplified)
+const ColorRow = ({label, value, onClick}) => (
+        <div className="flex items-center justify-between group cursor-pointer" onClick={onClick}>
+
+>>>>>>> 521d555341918f9a464ec3003f3a5f23d4981baa
+            <span className="text-[10px] font-bold text-gray-500 group-hover:text-gray-800 transition-colors">{label}</span>
+            <div className="flex items-center gap-2">
+                <span className="text-[9px] font-mono text-gray-400 uppercase hidden group-hover:inline-block transition-opacity opacity-0 group-hover:opacity-100">{value}</span>
+                <div className="relative w-7 h-4 rounded overflow-hidden ring-1 ring-gray-200 shadow-sm hover:ring-2 hover:ring-black/10 transition-all">
+                    <div className="w-full h-full" style={{ backgroundColor: value }}></div>
+                </div>
             </div>
         </div>
-    </div>
-);
+        );

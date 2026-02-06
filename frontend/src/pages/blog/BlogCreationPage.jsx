@@ -7,8 +7,11 @@ import ConfirmModal from '../../components/common/ConfirmModal';
 import useRepoStore from '../../store/useRepoStore';
 import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
+import useUserStore from '../../store/useUserStore';
 import useAuthStore from '../../store/useAuthStore';
-import apiClient from '../../utils/apiClient'; // [Fix] 빠진 import 추가 (apiClient)
+import TutorialOverlay from '../../components/common/TutorialOverlay';
+import apiClient from '../../utils/apiClient';
+
 
 export default function BlogCreationPage() {
     const navigate = useNavigate();

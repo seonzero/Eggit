@@ -5,6 +5,7 @@ import InsideBg from '../../assets/images/inside.png';
 import OutsideBg from '../../assets/images/outside.png';
 
 const MainAvatarScene = ({
+
     isMe,
     isOutside,
     setIsOutside,
@@ -18,6 +19,7 @@ const MainAvatarScene = ({
     showLogo = true,
     showToggle = true
 }) => {
+
     return (
         <div className="flex flex-col h-full relative" style={{ zIndex: 0 }}>
             {/* Nest Area */}
@@ -26,8 +28,17 @@ const MainAvatarScene = ({
                     className="absolute inset-0 bg-cover bg-center bg-no-repeat transition-all duration-700 background-feather"
                     style={{ backgroundImage: `url(${isOutside ? OutsideBg : InsideBg})` }}
                 ></div>
-                {isOutside && <div className="outside-light-beam"></div>}
-                <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+
+                {isOutside && isMe && <div className="outside-light-beam"></div>}
+                <div
+                    className="absolute inset-0 opacity-[0.03]"
+                    style={{
+                        backgroundImage: `radial-gradient(#000 1px, transparent 1px)`,
+                        backgroundSize: '24px 24px'
+                    }}
+                ></div>
+
+
 
                 {/* Logo Section */}
                 {showLogo && (
@@ -106,13 +117,33 @@ const MainAvatarScene = ({
                             {/* 일반 상태 - 알 깨기 유도 */}
                             {deployStatus === 'idle' && needsTest && (
                                 <div
-                                    onClick={() => navigate('/test', { state: { mode: 'egg', matchType: avatarData?.match_type } })}
+                                    onClick={() => {
+                                        console.log("[Debug] MainAvatarScene Clicked. AvatarData:", avatarData);
+                                        // DEFAULT 타입이거나 아예 없으면 테스트 처음으로 보내야 함
+                                        const isDefault = !avatarData?.match_type || avatarData.match_type === 'DEFAULT';
+
+                                        if (avatarData?.match_type && !isDefault) {
+                                            console.log("[Debug] Navigating to EGG mode with match_type:", avatarData.match_type);
+                                            navigate('/test', { state: { mode: 'egg', matchType: avatarData.match_type } });
+                                        } else {
+                                            console.warn("[Debug] Default or No match_type found. Navigating to start of test.");
+                                            // 🛠️ 테스트 결과가 없는 경우 테스트 처음으로 보냄
+                                            navigate('/test');
+                                        }
+                                    }}
+
+
                                     className="absolute bottom-[65%] left-1/2 -translate-x-1/2 mb-6 z-50 cursor-pointer hover:scale-105 transition-transform active:scale-95"
                                 >
+
                                     <div className="speech-bubble-tiled p-2 text-center animate-fade-in">
-                                        <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'Umdot' }}>
-                                            알을 깨러 가볼까요? 🥚✨
-                                        </p>
+                                        <div className="flex flex-col items-center justify-center gap-2">
+                                            <p className="text-gray-900 font-bold text-sm leading-relaxed" style={{ fontFamily: 'Umdot' }}>
+                                                알을 깨러 가볼까요?
+                                                <br />
+                                                ( 말풍선을 클릭해주세요! )
+                                            </p>
+                                        </div>
                                     </div>
                                 </div>
                             )}

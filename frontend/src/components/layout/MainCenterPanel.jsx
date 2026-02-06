@@ -7,6 +7,8 @@ import useNotificationStore from '../../store/useNotificationStore';
 import useDeploymentStore from '../../store/useDeploymentStore';
 import useRefreshStore from '../../store/useRefreshStore';
 import { useGeneration } from '../../contexts/GenerationContext';
+import useTutorialStore from '../../store/useTutorialStore';
+
 
 // Sub-components
 import GiftInteractionLayer from '../center/GiftInteractionLayer';
@@ -33,6 +35,8 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
     const { deployStatus, deployMessage, resultUrl, resetStatus, setDeployStatus } = useDeploymentStore();
     const { avatarRefreshKey, questRefreshKey, refreshQuest } = useRefreshStore();
     const { tasks } = useGeneration(); // AI 작업 상태 가져오기
+    const { isActive: isTutorialActive } = useTutorialStore();
+
 
     const [avatarData, setAvatarData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -177,15 +181,30 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
 
         apiClient.get(url)
             .then(res => {
-                setAvatarData(res.data);
                 const stage = res.data.growth_stage?.toUpperCase();
-                if (isMe && (stage === 'EGG' || res.data.level === 1)) {
+                const matchType = res.data.match_type;
+
+                console.log("[Debug] Avatar Load Success:", {
+                    stage,
+                    matchType,
+                    level: res.data.level,
+                    isMe
+                });
+
+                setAvatarData(res.data);
+
+                // 🛠️ 로직 수정: 
+                // 1. match_type이 아예 없으면 -> 성향 검사부터 (needsTest = true)
+                // 2. level 1(EGG)인데 match_type이 있으면 -> 알 깨기부터 (needsTest = true)
+                // 3. 그 외 (level >= 2) -> 알 깨기 불필요 (needsTest = false)
+                if (isMe && (!matchType || stage === 'EGG' || res.data.level === 1)) {
                     setNeedsTest(true);
                 } else {
                     setNeedsTest(false);
                 }
                 setLoading(false);
             })
+
             .catch(err => {
                 console.error('Avatar API Error:', err);
                 if (isMe) {
@@ -194,6 +213,7 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
                 }
                 setLoading(false);
             });
+
     };
 
     const loadGuestbookLogs = async () => {
@@ -202,11 +222,13 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             const res = await apiClient.get(`/guestbook/${targetUserId}`);
             const logs = res.data.map(msg => ({
                 id: `guest-${msg.id}`, dbId: msg.id, type: 'guestbook', authorId: msg.author_id,
+                authorName: msg.author_name,
                 text: `${msg.author_name}: ${msg.content}`,
                 timestamp: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 rawTimestamp: new Date(msg.created_at).getTime(),
                 isPinned: msg.is_pinned === 1
             }));
+
             // Sort: Normal messages by time, then Pinned messages at the very bottom
             // This places pinned messages right above the "Write" input field.
             const sortedLogs = logs.sort((a, b) => {
@@ -343,13 +365,17 @@ const MainCenterPanel = ({ isMe = true, targetUserId = null }) => {
             {/* Help Modal */}
             <HelpModal isOpen={showHelpModal} onClose={() => setShowHelpModal(false)} />
 
-            <GiftInteractionLayer
-                isMe={isMe}
-                giftStatus={giftStatus}
-                showGiftModal={showGiftModal}
-                setShowGiftModal={setShowGiftModal}
-                setGiftStatus={setGiftStatus}
-            />
+            {/* 튜토리얼 중에는 선물 상자 상호작용 레이어를 숨김 */}
+            {!isTutorialActive && (
+                <GiftInteractionLayer
+                    isMe={isMe}
+                    giftStatus={giftStatus}
+                    showGiftModal={showGiftModal}
+                    setShowGiftModal={setShowGiftModal}
+                    setGiftStatus={setGiftStatus}
+                />
+            )}
+
 
             <MainAvatarScene
                 isMe={isMe}
