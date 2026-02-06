@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useLayoutEffect, useCallback, useMemo } fr
 import { useNavigate } from 'react-router-dom';
 import useTutorialStore from '../../store/useTutorialStore';
 import useUserStore from '../../store/useUserStore';
+import { ArrowRight } from 'lucide-react';
 import { getTutorialStep, getTutorialSteps } from '../../config/tutorialSteps';
 import tutorialCursor from '../../assets/images/tutorial_cursor.png';
 
@@ -17,10 +18,25 @@ const getAvatarName = (avatar) => {
  */
 const TutorialOverlay = ({ page }) => {
     const navigate = useNavigate();
-    const { isActive, currentStep, currentPage, nextStep, skipTutorial, endTutorial } = useTutorialStore();
+    const { isActive, currentPage, currentStep, nextStep, skipTutorial, endTutorial } = useTutorialStore();
     const { avatar } = useUserStore();
     const [isMirror, setIsMirror] = useState(false);
     const [showSkipOptions, setShowSkipOptions] = useState(false);
+
+    // [Fix] 현재 렌더링된 컴포넌트의 page 프롭과 스토어의 currentPage가 일치할 때만 활성화
+    const isVisiblePage = isActive && currentPage === page;
+
+    const steps = useMemo(() => getTutorialSteps(page), [page]);
+    const stepData = isVisiblePage ? steps[currentStep] : null;
+
+    // 1. {avatarName} 치환용 로직
+    const step = useMemo(() => {
+        if (!isVisiblePage || !stepData) return null;
+        return {
+            ...stepData,
+            message: stepData.message.replace(/{avatarName}/g, getAvatarName(avatar))
+        };
+    }, [stepData, avatar, isVisiblePage]);
 
     // 💡 성능 최적화를 위한 Ref 접근 (Direct DOM Manipulation)
     const highlightRef = useRef(null);
@@ -31,19 +47,6 @@ const TutorialOverlay = ({ page }) => {
     useEffect(() => {
         setShowSkipOptions(false);
     }, [currentStep, currentPage]);
-
-    // 스토어의 현재 페이지와 전달된 페이지 프롭이 다르면 렌더링하지 않음
-    const isVisiblePage = currentPage === page;
-    const stepData = isVisiblePage ? getTutorialStep(page, currentStep) : null;
-
-    // 1. {avatarName} 치환용 로직
-    const step = useMemo(() => {
-        if (!isVisiblePage || !stepData) return null;
-        return {
-            ...stepData,
-            message: stepData.message.replace(/{avatarName}/g, getAvatarName(avatar))
-        };
-    }, [stepData, avatar, isVisiblePage]);
 
     // [New] 페이지 전환 시 스토어 페이지 상태 강제 동기화
     useEffect(() => {
@@ -149,8 +152,9 @@ const TutorialOverlay = ({ page }) => {
                 }
 
                 if (maskEl) {
-                    // 💡 블로그 포스팅 페이지는 사용자의 자유로운 조작을 위해 마스크를 완전히 제거함 (투명화)
-                    const isMaskDisabled = (page === 'blog-posting');
+                    // 💡 블로그 포스팅 페이지는 사용자의 자유로운 조작을 위해 마스크를 기본적으로 제거함 (투명화)
+                    // 단, 'markdown-intro' 단계(첫 안내)에서는 마스크를 보여줌
+                    const isMaskDisabled = (page === 'blog-posting' && step?.id !== 'markdown-intro');
 
                     if (step.position === 'center' || isMaskDisabled) {
                         maskEl.style.clipPath = 'none';
@@ -246,7 +250,8 @@ const TutorialOverlay = ({ page }) => {
             <div
                 ref={maskRef}
                 className={`fixed inset-0 z-[9990] bg-black/60 transition-all duration-300 
-                    ${(page === 'blog-posting') ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'}`}
+                    ${(page === 'blog-posting' && step.id !== 'markdown-intro') ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'}`}
+
                 onClick={(e) => {
                     if (showSkipOptions) setShowSkipOptions(false);
                     e.preventDefault();
@@ -299,22 +304,6 @@ const TutorialOverlay = ({ page }) => {
                 <div className="bg-[#fffdfd] rounded-[24px] shadow-[0_30px_60px_rgba(255,182,193,0.3)] p-4 border-2 border-[#ffe4e9] relative overflow-visible">
                     <div className="flex justify-end mb-1 gap-2">
                         <button
-                            onClick={() => {
-                                const steps = getTutorialSteps(page);
-                                const currentStepData = steps[currentStep];
-                                if (currentStepData?.nextPage) {
-                                    handleAction();
-                                } else if (currentStep < steps.length - 1) {
-                                    handleAction();
-                                } else {
-                                    endTutorial();
-                                }
-                            }}
-                            className="px-3 py-1 bg-white border border-[#ffe4e9] rounded-full text-[9px] text-gray-400 hover:text-[#ff85a1] hover:border-[#ff85a1] font-black transition-all shadow-sm active:scale-95 tutorial-overlay-ignore"
-                        >
-                            SKIP STEP
-                        </button>
-                        <button
                             onClick={skipTutorial}
                             className="px-3 py-1 bg-white border border-gray-100 rounded-full text-[9px] text-gray-300 hover:text-gray-500 hover:border-gray-500 font-black transition-all shadow-sm active:scale-95 tutorial-overlay-ignore"
                         >
@@ -330,7 +319,7 @@ const TutorialOverlay = ({ page }) => {
                         />
                     </div>
 
-                    <div className="mt-4 flex justify-end items-center">
+                    <div className="mt-4 flex justify-end items-center gap-3">
                         {step.action === 'confirm' ? (
                             <button
                                 onClick={handleAction}
@@ -339,10 +328,21 @@ const TutorialOverlay = ({ page }) => {
                                 {isStartAskStep ? '시작하기' : (isLastStep ? '종료하기' : (isWelcomeStep ? '다음' : '다음'))}
                             </button>
                         ) : (
-                            <div className="px-4 py-1.5 rounded-full bg-[#fff5f7] border border-[#ffe4e9] text-[#ff85a1] text-[10px] font-black animate-pulse flex items-center gap-2">
-                                <span>👆</span>
-                                <span>{page === 'blog-posting' ? '자유롭게 사용해보세요' : '표시된 영역을 누르세요'}</span>
-                            </div>
+                            <>
+                                <div className="px-4 py-1.5 rounded-full bg-[#fff5f7] border border-[#ffe4e9] text-[#ff85a1] text-[10px] font-black flex items-center gap-1.5 shadow-sm">
+                                    <span className="text-sm">👆</span>
+                                    <span>{page === 'blog-posting' ? '자유롭게 사용해보세요' : '해당 영역을 클릭해보세요!'}</span>
+                                </div>
+                                {/* Action Button */}
+                                {(step.action === 'confirm' || (step.action === 'click' && step.nextPage)) && (
+                                    <button
+                                        onClick={handleAction}
+                                        className="p-2.5 bg-[#ff85a1] text-white rounded-xl hover:bg-[#ff6b8d] transition-all shadow-lg shadow-[#ffb3c1]/40 active:scale-90 flex items-center justify-center tutorial-overlay-ignore border-2 border-white/20"
+                                    >
+                                        <ArrowRight size={14} />
+                                    </button>
+                                )}
+                            </>
                         )}
                     </div>
                 </div>

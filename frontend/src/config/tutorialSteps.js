@@ -33,7 +33,7 @@ export const tutorialSteps = {
         {
             id: 'avatar',
             title: '2. 나의 캐릭터',
-            message: '당신의 아바타 **{avatarName}**이에요! \n일정 레벨에 도달하면 멋진 모습으로 **진화**한답니다!\n꾸준한 기록으로 아바타를 성장시켜주세요. ✨',
+            message: '당신의 아바타 **{avatarName}**(이)에요! \n일정 레벨에 도달하면 멋진 모습으로 **진화**한답니다!\n꾸준한 기록으로 아바타를 성장시켜주세요. ✨',
             target: '.avatar-scene-container',
             position: 'bottom',
             action: 'confirm'
@@ -44,7 +44,7 @@ export const tutorialSteps = {
             message: '버튼 하나로 **실내/실외 배경**을 바꿀 수 있어요! ☀️',
             target: '.background-toggle-button',
             position: 'left',
-            action: 'confirm'
+            action: 'click'
         },
         {
             id: 'quests',
@@ -73,7 +73,7 @@ export const tutorialSteps = {
         {
             id: 'friend-manage-edit',
             title: '6. 친구 관리',
-            message: '**EDIT** 버튼을 누르면 친구를 검색하고 추가할 수 있어요!',
+            message: '**EDIT** 버튼을 누르면 친구를 검색하고 추가하고, 관리할 수 있어요!',
             target: '.friend-manage-button',
             position: 'left',
             action: 'confirm'
@@ -99,7 +99,7 @@ export const tutorialSteps = {
         {
             id: 'blog-post-link',
             title: '9. 블로그 포스팅',
-            message: '블로그가 생겼다면, **포스팅 버튼**을 눌러 첫 글을 남겨보세요! ✍️',
+            message: '블로그가 생겼다면, **글쓰기 버튼**을 눌러 첫 글을 남겨보세요! ✍️',
             target: '.blog-post-button',
             position: 'right',
             action: 'click',
@@ -153,7 +153,7 @@ export const tutorialSteps = {
         {
             id: 'blog-setup-free',
             title: '8. 블로그 자유 설정',
-            message: '이곳에서 블로그 테마와 정보를 자유롭게 설정해보세요! 설정을 마쳤다면 맨 아래로 스크롤하여 \'Create Blog\' 버튼을 눌러주세요. 🚀',
+            message: '이곳에서 블로그 테마와 정보를 자유롭게 설정해보세요! 설정을 마쳤다면 맨 아래로 스크롤하여 \'Create Blog\' 버튼을 눌러주세요. 🚀 \n (꼭 Project Name을 작성해야 생성 버튼이 눌러져요)',
             target: '.blog-settings-container',
             trigger: '.create-blog-button',
             position: 'top-right',
@@ -177,15 +177,17 @@ export const tutorialSteps = {
             id: 'markdown-editor-guide',
             title: '11. 자유로운 포스팅',
             message: '작성이 끝나면 상단의 **발행 버튼**을 눌러주세요!\n여러분의 멋진 글이 블로그에 게시될 거예요. 🚀',
-            target: '.markdown-editor',
+            target: '.save-post-button',
             trigger: '.save-post-button',
-            position: 'bottom-right-inner',
+            position: 'right',
             action: 'click',
+
             nextPage: 'main',
-            nextStep: 12 // 'system-logs' 인덱스
+            nextStep: 12
         }
     ]
 };
+
 
 export const getTutorialSteps = (page) => tutorialSteps[page] || [];
 export const getTutorialStep = (page, stepIndex) => getTutorialSteps(page)[stepIndex] || null;

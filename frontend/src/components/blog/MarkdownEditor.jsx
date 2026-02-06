@@ -7,6 +7,7 @@ import {
     Bold, Italic, Code, List, ListOrdered, Heading1, Heading2, Quote, Link as LinkIcon, Image, Eye, FileCode, Save,
     User, Bot, PenTool, FileSearch
 } from "lucide-react";
+import useNotificationStore from "../../store/useNotificationStore";
 
 export default function MarkdownEditor({
     visible,
@@ -29,6 +30,8 @@ export default function MarkdownEditor({
     const textareaRef = useRef(null);
     const [errorMsg, setErrorMsg] = useState(""); // [New] 에러 메시지 상태
 
+    const { notify } = useNotificationStore();
+
     // [Handler] 모드 변경
     const handleModeSwitch = (mode) => {
         if (mode === sourceMode) return;
@@ -39,7 +42,7 @@ export default function MarkdownEditor({
     const handleLocalSave = () => {
         if (onSaveUser) {
             onSaveUser();
-            alert("현재 상태가 '내 작업'에 임시 저장되었습니다.");
+            notify("현재 상태가 '내 작업'에 임시 저장되었습니다.", "success");
         }
     };
 

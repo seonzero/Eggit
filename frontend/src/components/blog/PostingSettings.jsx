@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import useNotificationStore from "../../store/useNotificationStore";
 
 // ============================================================================
 // [Sub-Component] Source Tree Selector (Docs 모드용 - 기능 복원됨)
@@ -279,6 +280,8 @@ const DocsSettings = ({
     isProcessing, currentTaskType, onClose, docsSourceFiles, onRestoreAI, hasDocsScanHistory,
     onSaveWorkspace, onRestoreUserWorkspace, hasUserWorkspace
 }) => {
+    const { notify } = useNotificationStore();
+    const [panelState, setPanelState] = useState('idle');
     const [docsTree, setDocsTree] = useState({ home: null, folders: [], files: [] });
     const [isReordering, setIsReordering] = useState(false);
     const [isCustomCategory, setIsCustomCategory] = useState(false);

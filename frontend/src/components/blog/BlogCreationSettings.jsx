@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import useRepoStore from '../../store/useRepoStore';
 import { RefreshCw, Palette, Image as ImageIcon, UploadCloud, X, Loader2, GitBranch, Book, PenTool, Hash, Layout, UserCircle } from 'lucide-react';
 import FloatingBackButton from '../../components/common/FloatingBackButton';
+import useNotificationStore from '../../store/useNotificationStore';
 
 export default function BlogCreationSettings({
     repositoryName,
@@ -102,6 +103,8 @@ export default function BlogCreationSettings({
         processFile(file);
     };
 
+    const { notify } = useNotificationStore();
+
     const processFile = (file) => {
         if (file && file.type.startsWith('image/')) {
             const reader = new FileReader();
@@ -110,7 +113,7 @@ export default function BlogCreationSettings({
             };
             reader.readAsDataURL(file);
         } else {
-            alert("이미지 파일만 업로드 가능합니다.");
+            notify("이미지 파일만 업로드 가능합니다.", "error");
         }
     };
 
@@ -419,6 +422,7 @@ export default function BlogCreationSettings({
         </div>
     );
 }
+
 
 // Helper Component for Color Row
 const ColorRow = ({ label, value, onClick }) => (

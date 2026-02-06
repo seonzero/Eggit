@@ -3,6 +3,8 @@ import {
     Sparkles, Lightbulb, BookOpen, Code, ArrowRight, Loader2, Copy, Check, GitBranch, FileText, RotateCcw
 } from "lucide-react";
 import SourceTreeSelector from "./SourceTreeSelector";
+import useNotificationStore from "../../store/useNotificationStore";
+
 
 export default function AIAssistant({
     isGenerating,
@@ -19,6 +21,7 @@ export default function AIAssistant({
     initialTitle = "",
     activeDocPath = null
 }) {
+    const { notify } = useNotificationStore();
     const [activeTab, setActiveTab] = useState('topics');
 
     // Tech Inputs
@@ -46,7 +49,7 @@ export default function AIAssistant({
 
     // Handlers
     const handleDocsScan = () => {
-        if (!docTitle.trim()) return alert("문서 주제나 제목을 입력해주세요.");
+        if (!docTitle.trim()) return notify("문서 주제나 제목을 입력해주세요.", "error");
         onGenerate({
             type: 'docs_recommend',
             doc_title: docTitle,
@@ -55,7 +58,7 @@ export default function AIAssistant({
     };
 
     const handleDocsGenerate = () => {
-        if (selectedRefs.length === 0) return alert("참고할 파일을 최소 1개 선택해주세요.");
+        if (selectedRefs.length === 0) return notify("참고할 파일을 최소 1개 선택해주세요.", "error");
         onGenerate({
             type: 'docs_copilot',
             reference_files: selectedRefs,
@@ -66,7 +69,7 @@ export default function AIAssistant({
     const handleSourceToggle = (path) => {
         setSelectedRefs(prev => {
             if (prev.includes(path)) return prev.filter(p => p !== path);
-            if (prev.length >= 10) { alert("최대 10개까지 선택 가능합니다."); return prev; }
+            if (prev.length >= 10) { notify("최대 10개까지 선택 가능합니다.", "error"); return prev; }
             return [...prev, path];
         });
     };

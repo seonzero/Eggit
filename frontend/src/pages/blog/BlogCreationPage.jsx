@@ -86,12 +86,13 @@ export default function BlogCreationPage() {
     }, [blogTemplate, fetchRepos]);
 
     const handleDeploy = async (isForce = false) => {
-        if (!blogTitle.trim()) {
-            notify("블로그 제목을 입력해주세요.", "error");
+        // [Validation] 필수 입력값 체크 보강
+        if (!blogTitle?.trim()) {
+            notify("블로그 제목(Project Name)을 입력해주세요.", "error");
             return;
         }
         if (blogTemplate === 'docs' && !repositoryName) {
-            notify("연동할 레포지토리를 선택해주세요.", "error");
+            notify("연동할 저장소(Repository)를 선택해주세요.", "error");
             return;
         }
 
@@ -102,23 +103,21 @@ export default function BlogCreationPage() {
         setIsLoading(true);
 
         try {
-            const token = localStorage.getItem('access_token');
-
             let urlPath = '';
             let payload = {};
 
             if (blogTemplate === 'tech') {
                 urlPath = '/blog/main';
                 payload = {
-                    blog_title: blogTitle,
-                    blog_tagline: blogTagline || "My Awesome Tech Blog",
-                    description: blogDescription,
-                    author_name: nickname || username,
-                    author_email: email || null,
+                    blog_title: blogTitle.trim(),
+                    blog_tagline: blogTagline?.trim() || "My Awesome Tech Blog",
+                    description: blogDescription?.trim() || "",
+                    author_name: nickname?.trim() || username,
+                    author_email: email?.trim() || null,
                     theme_settings: customTheme,
                     github_username: username,
                     is_force: isForce,
-                    avatar_url: avatarUrl.trim() || null
+                    avatar_url: (avatarUrl && typeof avatarUrl === 'string') ? avatarUrl.trim() : null
                 };
             } else {
                 urlPath = '/blog/docs';
@@ -128,8 +127,8 @@ export default function BlogCreationPage() {
 
                 payload = {
                     target_repo: targetRepo,
-                    project_name: blogTitle,
-                    description: blogDescription,
+                    project_name: blogTitle.trim(),
+                    description: blogDescription?.trim() || "",
                     theme_settings: customTheme,
                     is_force: isForce
                 };
@@ -138,18 +137,23 @@ export default function BlogCreationPage() {
             const response = await apiClient.post(urlPath, payload);
             const data = response.data;
 
-            // 배포 성공 알림 및 전역 상태 갱신
-            notify("🎉 블로그 생성이 시작되었습니다! 메인 화면에서 진행 상황을 확인하세요.", "success");
-            startDeploy(data.task_id, {
-                taskType: 'blog_creation',
-                blogInfo: {
-                    blogName: blogTitle,
-                    blogType: blogTemplate
-                }
-            });
+            // [Deployment] 배포 작업 시작 및 전역 상태 동기화
+            if (data?.task_id) {
+                notify("🚀 블로그 생성이 시작되었습니다! 메인 화면에서 아바타가 진행 상황을 알려줄 거예요.", "success");
+                startDeploy(data.task_id, {
+                    taskType: 'blog_creation',
+                    blogInfo: {
+                        blogName: blogTitle,
+                        blogType: blogTemplate
+                    }
+                });
+            } else {
+                notify("블로그 생성 요청이 접수되었습니다.", "info");
+            }
 
             // 메인 페이지로 이동 (아바타가 진행상황 중계)
             navigate('/');
+
 
         } catch (error) {
             console.error("❌ Deployment Error:", error);
