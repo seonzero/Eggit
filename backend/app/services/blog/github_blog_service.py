@@ -208,6 +208,10 @@ class BlogDeployService:
             self._update_chirpy_config(work_dir, user_info, avatar_path_rel, repo_name)
             
             # 4. Git 배포 진행
+            # [New] CSS Override for Chirpy Font Customization
+            if user_info.get('theme_settings'):
+                self._inject_chirpy_custom_css(work_dir, user_info['theme_settings'])
+            
             repo_url = f"https://{self.user_token}@github.com/{user_info['github_username']}/{repo_name}.git"
             self._git_deploy(work_dir, repo_url, 'main')
             
@@ -217,6 +221,36 @@ class BlogDeployService:
             logger.info("🎉 Chirpy 배포 완료")
         finally:
             shutil.rmtree(work_dir, ignore_errors=True)
+
+    def _inject_chirpy_custom_css(self, work_dir: str, settings: dict):
+        """Chirpy 테마에 커스텀 폰트 CSS 주입"""
+        font_url = settings.get('font_import_url', '')
+        font_family = settings.get('font_family_base', '')
+
+        if not font_url and not font_family:
+            return
+
+        # Chirpy는 assets/css/jekyll-theme-chirpy.scss가 메인이지만
+        # _includes/head.html에서 custom css를 로드하는 로직을 추가하거나
+        # assets/css/style.scss에 덧붙여야 함.
+        # 안전하게 assets/css/style.scss (없으면 생성)에 append.
+        
+        css_path = os.path.join(work_dir, 'assets', 'css', 'style.scss')
+        os.makedirs(os.path.dirname(css_path), exist_ok=True)
+        
+        css_content = ["\n/* Eggit Custom Font Override */"]
+        if font_url:
+            css_content.append(f"@import url('{font_url}');")
+        
+        if font_family:
+            # Chirpy uses --font-family-sans variables usually, but simple override works best
+            css_content.append(f"body {{ font-family: {font_family}, sans-serif !important; }}")
+            css_content.append(f":root {{ --font-family-sans: {font_family}, sans-serif; }}")
+            
+        with open(css_path, 'a', encoding='utf-8') as f:
+            f.write("\n".join(css_content))
+            
+        logger.info(f"✅ Chirpy Custom Font CSS Injected")
 
     # --------------------------------------------------------------------------------
     # Just-the-Docs 관련 메서드 (SCSS 및 Config)

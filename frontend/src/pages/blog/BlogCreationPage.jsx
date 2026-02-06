@@ -54,11 +54,13 @@ export default function BlogCreationPage() {
     const username = user?.username || "my-username"; // Fallback 유지
 
     // 유저 정보 로드 시 닉네임 기본값 설정
+    // 유저 정보 로드 시 닉네임 기본값 설정 (초기 1회만)
     useEffect(() => {
-        if (user?.username && !nickname) {
+        if (user?.username && nickname === '') {
             setNickname(user.username);
         }
-    }, [user, nickname]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.username]); // user가 변경될 때만 실행 (nickname 변경 시에는 실행 X)
 
     // Theme Preset Logic
     useEffect(() => {
@@ -118,7 +120,7 @@ export default function BlogCreationPage() {
                     blog_title: blogTitle.trim(),
                     blog_tagline: blogTagline || "My Awesome Tech Blog",
                     description: blogDescription,
-                    author_name: nickname || username,
+                    author_name: nickname, // [Fix] 빈 값 허용 (GitHub Username과 독립적)
                     author_email: email || null,
                     theme_settings: themePayload, // Mapped Payload 사용
                     github_username: username,
