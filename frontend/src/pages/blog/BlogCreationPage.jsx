@@ -240,6 +240,8 @@ export default function BlogCreationPage() {
                     isTech={blogTemplate === 'tech'}
                 />
             </div>
+
+            <TutorialOverlay page="blog-creation" />
         </>
     );
 }

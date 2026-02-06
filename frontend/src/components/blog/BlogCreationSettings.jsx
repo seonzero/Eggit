@@ -403,7 +403,7 @@ export default function BlogCreationSettings({
                             <button
                                 onClick={onDeploy}
                                 disabled={isLoading || !isValid}
-                                className={`w-full py-3.5 px-4 rounded-xl font-bold text-white text-xs shadow-lg transition-all 
+                                className={`w-full py-3.5 px-4 rounded-xl font-bold text-white text-xs shadow-lg transition-all create-blog-button 
                                 ${isLoading || !isValid
                                         ? 'bg-gray-300 cursor-not-allowed text-gray-500 shadow-none'
                                         : 'bg-gray-900 hover:bg-black hover:scale-[1.02] active:scale-[0.98]'}`}

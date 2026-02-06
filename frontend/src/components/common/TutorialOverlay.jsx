@@ -48,12 +48,12 @@ const TutorialOverlay = ({ page }) => {
         setShowSkipOptions(false);
     }, [currentStep, currentPage]);
 
-    // [New] 페이지 전환 시 스토어 페이지 상태 강제 동기화
-    useEffect(() => {
-        if (isActive && !isVisiblePage && currentPage === null) {
-            useTutorialStore.setState({ currentPage: page });
-        }
-    }, [isActive, isVisiblePage, page, currentPage]);
+    // [Deleted] 페이지 전환 시 스토어 페이지 상태 강제 동기화 로직 제거 (네비게이션 충돌 방지)
+    // useEffect(() => {
+    //     if (isActive && !isVisiblePage) {
+    //         useTutorialStore.setState({ currentPage: page });
+    //     }
+    // }, [isActive, isVisiblePage, page]);
 
     // 2. 툴팁 위치 계산 함수
     const calculateTooltipPosition = useCallback((rect, position) => {
@@ -154,7 +154,7 @@ const TutorialOverlay = ({ page }) => {
                 if (maskEl) {
                     // 💡 블로그 포스팅 페이지는 사용자의 자유로운 조작을 위해 마스크를 기본적으로 제거함 (투명화)
                     // 단, 'markdown-intro' 단계(첫 안내)에서는 마스크를 보여줌
-                    const isMaskDisabled = (page === 'blog-posting' && step?.id !== 'markdown-intro');
+                    const isMaskDisabled = ((page === 'blog-posting' || page === 'blog-creation') && step?.id !== 'markdown-intro');
 
                     if (step.position === 'center' || isMaskDisabled) {
                         maskEl.style.clipPath = 'none';
@@ -223,13 +223,24 @@ const TutorialOverlay = ({ page }) => {
         }
     };
 
+    // [Fix] 이벤트 리스너를 document 수준에서 관리 (타겟이 늦게 렌더링되어도 감지 가능)
     useEffect(() => {
         if (!isActive || !step || step.action !== 'click' || !isVisiblePage) return;
-        const targetElement = document.querySelector(step.target);
-        if (!targetElement) return;
-        targetElement.addEventListener('click', handleTargetClick);
-        return () => targetElement.removeEventListener('click', handleTargetClick);
-    }, [isActive, step, isVisiblePage]);
+
+        const handleGlobalClick = (e) => {
+            const targetElement = document.querySelector(step.target);
+            if (!targetElement) return;
+
+            // 클릭된 요소가 타겟 내부이거나 타겟 자체인 경우
+            if (targetElement.contains(e.target) || e.target.closest(step.target)) {
+                handleTargetClick(e);
+            }
+        };
+
+        // Capture 모드로 등록하여 다른 이벤트보다 먼저 혹은 확실하게 감지
+        document.addEventListener('click', handleGlobalClick, true);
+        return () => document.removeEventListener('click', handleGlobalClick, true);
+    }, [isActive, step?.id, isVisiblePage, page, handleTargetClick]);
 
     // 마지막 단계 체크
     useEffect(() => {
@@ -250,7 +261,7 @@ const TutorialOverlay = ({ page }) => {
             <div
                 ref={maskRef}
                 className={`fixed inset-0 z-[9990] bg-black/60 transition-all duration-300 
-                    ${(page === 'blog-posting' && step.id !== 'markdown-intro') ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'}`}
+                    ${((page === 'blog-posting' || page === 'blog-creation') && step.id !== 'markdown-intro') ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'}`}
 
                 onClick={(e) => {
                     if (showSkipOptions) setShowSkipOptions(false);
@@ -260,7 +271,7 @@ const TutorialOverlay = ({ page }) => {
             />
 
             {/* 🔦 하이라이트 테두리 */}
-            {step.position !== 'center' && (page !== 'blog-posting') && (
+            {step.position !== 'center' && (page !== 'blog-posting' && page !== 'blog-creation') && (
                 <div
                     ref={highlightRef}
                     className="fixed z-[9995] pointer-events-none border-[3px] border-[#ff85a1] rounded-2xl shadow-[0_0_25px_rgba(255,133,161,0.6)] transition-none"

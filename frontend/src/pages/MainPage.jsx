@@ -255,112 +255,34 @@ const MainPage = () => {
         }
     };
 
-    if (isLoading) {
-        return <FriendHomeLoading friendName={friendName} isReturningHome={isReturningHome} />;
-    }
+    const renderContent = () => {
+        if (isLoading) {
+            return <FriendHomeLoading friendName={friendName} isReturningHome={isReturningHome} />;
+        }
 
-    // Mobile Portrait Mode - Simplified vertical view
-    if (isMobilePortrait && isMe) {
-        return (
-            <div className="h-screen flex flex-col font-sans text-gray-900 bg-gray-50 overflow-hidden">
-                <header className="flex-shrink-0 bg-white p-4 border-b border-gray-100 flex justify-center items-center relative">
-                    <img src={TitleLogo} alt="Eggit Logo" className="w-32 h-auto" />
-                </header>
-                <main className="flex-1 overflow-y-auto custom-scrollbar p-0 space-y-4">
-                    {/* Hero Section: Avatar & Stats */}
-                    <div className="bg-white p-6 pb-8 rounded-b-[40px] shadow-sm">
-                        <div className="flex items-center gap-4 mb-6">
-                            <div className="w-16 h-16 rounded-full bg-gray-100 overflow-hidden border-2 border-white shadow-md">
-                                <img src={`https://github.com/${user?.username}.png`} alt="profile" className="w-full h-full object-cover" />
+        // Mobile Portrait Mode - Simplified vertical view
+        if (isMobilePortrait && isMe) {
+            return (
+                <div className="h-screen flex flex-col font-sans text-gray-900 bg-gray-50 overflow-hidden">
+                    <header className="flex-shrink-0 bg-white p-4 border-b border-gray-100 flex justify-center items-center relative">
+                        <img src={TitleLogo} alt="Eggit Logo" className="w-32 h-auto" />
+                    </header>
+                    <main className="flex-1 overflow-y-auto custom-scrollbar p-0 space-y-4">
+                        {/* Hero Section: Avatar & Stats */}
+                        <div className="bg-white p-6 pb-8 rounded-b-[40px] shadow-sm">
+                            <div className="flex items-center gap-4 mb-6">
+                                <div className="w-16 h-16 rounded-full bg-gray-100 overflow-hidden border-2 border-white shadow-md">
+                                    <img src={`https://github.com/${user?.username}.png`} alt="profile" className="w-full h-full object-cover" />
+                                </div>
+                                <div>
+                                    <h1 className="text-xl font-black text-gray-800">{user?.username || 'GUEST'}</h1>
+                                    <p className="text-xs font-bold text-blue-500 bg-blue-50 px-2 py-0.5 rounded-full inline-block">
+                                        Lv.{avatarData?.level || 1} {getAnimalNameWithPrefix(avatarData?.match_type, avatarData?.growth_stage)}
+                                    </p>
+                                </div>
                             </div>
-                            <div>
-                                <h1 className="text-xl font-black text-gray-800">{user?.username || 'GUEST'}</h1>
-                                <p className="text-xs font-bold text-blue-500 bg-blue-50 px-2 py-0.5 rounded-full inline-block">
-                                    Lv.{avatarData?.level || 1} {getAnimalNameWithPrefix(avatarData?.match_type, avatarData?.growth_stage)}
-                                </p>
-                            </div>
-                        </div>
 
-                        <div className="relative aspect-square w-full max-w-[320px] mx-auto bg-gray-50 rounded-3xl shadow-inner overflow-hidden">
-                            <MainAvatarScene
-                                isMe={isMe}
-                                isOutside={isOutside}
-                                setIsOutside={setIsOutside}
-                                avatarData={avatarData}
-                                needsTest={false}
-                                currentQuote={null}
-                                avatarSrc={avatarSrc}
-                                deployStatus="idle"
-                                navigate={navigate}
-                                showLogo={false}
-                            />
-                            {/* Mobile Gift Positioning */}
-                            <GiftInteractionLayer
-                                isMe={isMe}
-                                giftStatus={giftStatus}
-                                showGiftModal={showGiftModal}
-                                setShowGiftModal={setShowGiftModal}
-                                setGiftStatus={setGiftStatus}
-                                customPosition="right-2 bottom-2"
-                            />
-                        </div>
-                    </div>
-
-                    {/* Actions Panel */}
-                    <div className="px-4 pb-12">
-                        <Panel className="w-full">
-                            <div className="p-2">
-                                <BlogActionsSection
-                                    isMe={isMe}
-                                    needsHome={false}
-                                    onNavigate={navigate}
-                                    onVisitBlog={() => user?.username && window.open(`https://${user.username}.github.io`, '_blank')}
-                                    hasBlog={true}
-                                />
-                            </div>
-                        </Panel>
-
-                        {/* Logout for mobile */}
-                        <button
-                            onClick={handleLogout}
-                            className="w-full mt-6 p-4 bg-white border-2 border-red-50 text-red-400 rounded-2xl font-bold flex items-center justify-center gap-2"
-                        >
-                            <LogOut size={18} /> 로그아웃
-                        </button>
-                    </div>
-                </main>
-            </div>
-        );
-    }
-
-    // Mobile Landscape Mode - Simplified View
-    if (isMobileLandscape && isMe) {
-        return (
-            <div className="h-screen flex flex-col font-sans text-gray-900 overflow-hidden">
-                <main className="flex-1 w-full p-4 overflow-hidden">
-                    <div className="grid grid-cols-2 gap-4 h-full">
-                        {/* Left: Blog Actions with Logo above */}
-                        <div className="flex flex-col gap-1 h-full">
-                            <div className="flex-shrink-0 flex justify-center">
-                                <img src={TitleLogo} alt="Eggit Logo" className="w-48 h-auto drop-shadow-sm opacity-90" />
-                            </div>
-                            <div className="flex-1 flex flex-col justify-center min-h-0">
-                                <Panel className="w-full">
-                                    <BlogActionsSection
-                                        isMe={isMe}
-                                        needsHome={false}
-                                        onNavigate={navigate}
-                                        onVisitBlog={() => user?.username && window.open(`https://${user.username}.github.io`, '_blank')}
-                                        hasBlog={true}
-                                    />
-                                </Panel>
-                            </div>
-                        </div>
-
-                        {/* Right: Avatar + Gift + Account Actions */}
-                        <div className="flex flex-col h-full relative">
-                            {/* Avatar Scene (No Logo, No Toggle) */}
-                            <div className="flex-1 relative">
+                            <div className="relative aspect-square w-full max-w-[320px] mx-auto bg-gray-50 rounded-3xl shadow-inner overflow-hidden">
                                 <MainAvatarScene
                                     isMe={isMe}
                                     isOutside={isOutside}
@@ -372,62 +294,148 @@ const MainPage = () => {
                                     deployStatus="idle"
                                     navigate={navigate}
                                     showLogo={false}
-                                    showToggle={false}
                                 />
-                                {/* Gift Button Layer (Aligned to right edge) */}
-                                {!isTutorialActive && (
-                                    <GiftInteractionLayer
+                                {/* Mobile Gift Positioning */}
+                                <GiftInteractionLayer
+                                    isMe={isMe}
+                                    giftStatus={giftStatus}
+                                    showGiftModal={showGiftModal}
+                                    setShowGiftModal={setShowGiftModal}
+                                    setGiftStatus={setGiftStatus}
+                                    customPosition="right-2 bottom-2"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Actions Panel */}
+                        <div className="px-4 pb-12">
+                            <Panel className="w-full">
+                                <div className="p-2">
+                                    <BlogActionsSection
                                         isMe={isMe}
-                                        giftStatus={giftStatus}
-                                        showGiftModal={showGiftModal}
-                                        setShowGiftModal={setShowGiftModal}
-                                        setGiftStatus={setGiftStatus}
-                                        customPosition="right-4"
+                                        needsHome={false}
+                                        onNavigate={navigate}
+                                        onVisitBlog={() => user?.username && window.open(`https://${user.username}.github.io`, '_blank')}
+                                        hasBlog={true}
                                     />
-                                )}
+                                </div>
+                            </Panel>
 
+                            {/* Logout for mobile */}
+                            <button
+                                onClick={handleLogout}
+                                className="w-full mt-6 p-4 bg-white border-2 border-red-50 text-red-400 rounded-2xl font-bold flex items-center justify-center gap-2"
+                            >
+                                <LogOut size={18} /> 로그아웃
+                            </button>
+                        </div>
+                    </main>
+                </div>
+            );
+        }
+
+        // Mobile Landscape Mode - Simplified View
+        if (isMobileLandscape && isMe) {
+            return (
+                <div className="h-screen flex flex-col font-sans text-gray-900 overflow-hidden">
+                    <main className="flex-1 w-full p-4 overflow-hidden">
+                        <div className="grid grid-cols-2 gap-4 h-full">
+                            {/* Left: Blog Actions with Logo above */}
+                            <div className="flex flex-col gap-1 h-full">
+                                <div className="flex-shrink-0 flex justify-center">
+                                    <img src={TitleLogo} alt="Eggit Logo" className="w-48 h-auto drop-shadow-sm opacity-90" />
+                                </div>
+                                <div className="flex-1 flex flex-col justify-center min-h-0">
+                                    <Panel className="w-full">
+                                        <BlogActionsSection
+                                            isMe={isMe}
+                                            needsHome={false}
+                                            onNavigate={navigate}
+                                            onVisitBlog={() => user?.username && window.open(`https://${user.username}.github.io`, '_blank')}
+                                            hasBlog={true}
+                                        />
+                                    </Panel>
+                                </div>
                             </div>
 
-                            {/* Account Actions */}
-                            <div className="flex gap-3 p-4">
-                                <button
-                                    onClick={handleLogout}
-                                    className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-white border-2 border-gray-200 hover:bg-gray-50 rounded-xl font-bold transition-all shadow-sm active:scale-95"
-                                >
-                                    <LogOut size={18} className="text-gray-500" />
-                                    <span className="text-sm text-gray-700">로그아웃</span>
-                                </button>
-                                <button
-                                    onClick={handleDeleteAccount}
-                                    className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-red-50 border-2 border-red-100 hover:bg-red-100 text-red-600 rounded-xl font-bold transition-all shadow-sm active:scale-95"
-                                >
-                                    <UserX size={18} />
-                                    <span className="text-sm">회원 탈퇴</span>
-                                </button>
+                            {/* Right: Avatar + Gift + Account Actions */}
+                            <div className="flex flex-col h-full relative">
+                                {/* Avatar Scene (No Logo, No Toggle) */}
+                                <div className="flex-1 relative">
+                                    <MainAvatarScene
+                                        isMe={isMe}
+                                        isOutside={isOutside}
+                                        setIsOutside={setIsOutside}
+                                        avatarData={avatarData}
+                                        needsTest={false}
+                                        currentQuote={null}
+                                        avatarSrc={avatarSrc}
+                                        deployStatus="idle"
+                                        navigate={navigate}
+                                        showLogo={false}
+                                        showToggle={false}
+                                    />
+                                    {/* Gift Button Layer (Aligned to right edge) */}
+                                    {!isTutorialActive && (
+                                        <GiftInteractionLayer
+                                            isMe={isMe}
+                                            giftStatus={giftStatus}
+                                            showGiftModal={showGiftModal}
+                                            setShowGiftModal={setShowGiftModal}
+                                            setGiftStatus={setGiftStatus}
+                                            customPosition="right-4"
+                                        />
+                                    )}
+
+                                </div>
+
+                                {/* Account Actions */}
+                                <div className="flex gap-3 p-4">
+                                    <button
+                                        onClick={handleLogout}
+                                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-white border-2 border-gray-200 hover:bg-gray-50 rounded-xl font-bold transition-all shadow-sm active:scale-95"
+                                    >
+                                        <LogOut size={18} className="text-gray-500" />
+                                        <span className="text-sm text-gray-700">로그아웃</span>
+                                    </button>
+                                    <button
+                                        onClick={handleDeleteAccount}
+                                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-red-50 border-2 border-red-100 hover:bg-red-100 text-red-600 rounded-xl font-bold transition-all shadow-sm active:scale-95"
+                                    >
+                                        <UserX size={18} />
+                                        <span className="text-sm">회원 탈퇴</span>
+                                    </button>
+                                </div>
                             </div>
+                        </div>
+                    </main>
+                </div>
+            );
+        }
+
+        // Desktop/Normal View
+        return (
+            <div className="h-screen flex flex-col font-sans text-gray-900 overflow-hidden">
+                <main className="flex-1 w-full p-4 overflow-hidden">
+                    <div className="grid grid-cols-12 gap-6 h-full items-stretch pb-2">
+                        <div className="col-span-3 h-full overflow-hidden">
+                            <LeftSidePanel isMe={isMe} targetUserId={targetUserId} />
+                        </div>
+                        <div className="col-span-6 h-full overflow-hidden">
+                            <MainCenterPanel isMe={isMe} targetUserId={targetUserId} />
+                        </div>
+                        <div className="col-span-3 h-full overflow-hidden relative z-50">
+                            <RightSidePanel isMe={isMe} targetUserId={targetUserId} />
                         </div>
                     </div>
                 </main>
             </div>
         );
-    }
+    };
 
-    // Desktop/Normal View
     return (
-        <div className="h-screen flex flex-col font-sans text-gray-900 overflow-hidden">
-            <main className="flex-1 w-full p-4 overflow-hidden">
-                <div className="grid grid-cols-12 gap-6 h-full items-stretch pb-2">
-                    <div className="col-span-3 h-full overflow-hidden">
-                        <LeftSidePanel isMe={isMe} targetUserId={targetUserId} />
-                    </div>
-                    <div className="col-span-6 h-full overflow-hidden">
-                        <MainCenterPanel isMe={isMe} targetUserId={targetUserId} />
-                    </div>
-                    <div className="col-span-3 h-full overflow-hidden relative z-50">
-                        <RightSidePanel isMe={isMe} targetUserId={targetUserId} />
-                    </div>
-                </div>
-            </main>
+        <>
+            {renderContent()}
 
             {/* Tutorial Overlay */}
             {isMe && !targetUsername && (
@@ -435,7 +443,7 @@ const MainPage = () => {
                     page="main"
                 />
             )}
-        </div>
+        </>
     );
 };
 

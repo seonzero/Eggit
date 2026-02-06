@@ -185,8 +185,6 @@ export default function BlogPostingPage() {
 
     // [CRITICAL FIX] Navigation State 처리 (AI 완료 후 복원)
     // blogList가 로드된 이후에만 실행되도록 의존성 관리
-    // [CRITICAL FIX] Navigation State 처리 (AI 완료 후 복원)
-    // blogList가 로드된 이후에만 실행되도록 의존성 관리
     useEffect(() => {
         if (location.state?.aiResult && blogList.length > 0) {
             const { aiResult, restoreId, taskType, blogRepo, sourceRepo, activeTab: restoredTab } = location.state;

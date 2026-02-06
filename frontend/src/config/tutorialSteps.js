@@ -76,7 +76,7 @@ export const tutorialSteps = {
             message: '**EDIT** 버튼을 누르면 친구를 검색하고 추가하고, 관리할 수 있어요!',
             target: '.friend-manage-button',
             position: 'left',
-            action: 'confirm'
+            action: 'click'
         },
         {
             id: 'friend-search-input',

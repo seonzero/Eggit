@@ -458,7 +458,7 @@ const DocsSettings = ({
                 <button
                     onClick={onUpload}
                     disabled={isLoading || !data.selectedBlog}
-                    className="w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transform active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed"
+                    className="w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transform active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed save-post-button"
                 >
                     {data.mode === 'create' ? <MonitorUp size={14} /> : <Save size={14} />}
                     {data.mode === 'create' ? 'Publish Document' : 'Save Changes'}
@@ -714,7 +714,7 @@ const TechSettings = ({
                 <button
                     onClick={onUpload}
                     disabled={isLoading || !data.selectedBlog}
-                    className="w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transform active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed"
+                    className="w-full py-3.5 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-lg hover:shadow-xl transform active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed save-post-button"
                 >
                     {data.mode === 'create' ? <Rocket size={14} /> : <Save size={14} />}
                     {data.mode === 'create' ? 'Publish Post' : 'Safety Update'}

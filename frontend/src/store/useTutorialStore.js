@@ -35,7 +35,8 @@ const useTutorialStore = create((set, get) => ({
      */
     nextStep: (targetPage = null, targetStep = 0) => {
         if (targetPage) {
-            set({ currentPage: targetPage, currentStep: targetStep });
+            set({ isActive: true, currentPage: targetPage, currentStep: targetStep });
+            localStorage.setItem('tutorial_isActive', 'true');
             localStorage.setItem('tutorial_currentPage', targetPage);
             localStorage.setItem('tutorial_currentStep', targetStep.toString());
         } else {
